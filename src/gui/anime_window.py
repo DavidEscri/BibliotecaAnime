@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_window.py"
-__version__ = "0.19"
+__version__ = "0.20"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Ficha de detalle de un anime: la pantalla desde la que se ve un episodio.
@@ -844,6 +844,9 @@ class AnimeWindowViewer:
     def display_anime_info(self):
         """Punto de entrada: vacía el contenido, lee el estado guardado y pinta."""
         self.main_window.clear_frame()
+        # La ficha nueva heredaría el desplazamiento de lo que había. Si es más corta
+        # queda entera fuera de lo visible, y Tk no recalcula el alto de lo que no se ve.
+        self.main_window.content_frame._parent_canvas.yview_moveto(0)
         self.__load_anime_status()
         self.__display_anime_info()
 

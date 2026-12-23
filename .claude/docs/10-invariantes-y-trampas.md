@@ -4,7 +4,7 @@
 |---|---|
 | **Fecha** | 2026-11-08 · rama `feature/reorganizar-trampas` · sobre **`936213f`** |
 | **Cubre** | los **43** módulos con contenido de `src/` (42 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
-| **Última revisión** | 2026-12-23 (**escalado de Windows**): reglas nuevas **R25** (píxeles físicos y lógicos) y **R26** (nada pesado antes del bucle), y R12 y R13 las citan: **26 reglas**. Antes, 2026-11-08 (**reorganización**): las 17 trampas que no eran del código pasan a su documento temático —las 12 de comportamiento de los sitios a [05](05-proveedores-y-scraping.md) (§3, §3b, §5b y §9) y las 5 que engañan a un script o a una medición a [09 §6m](09-verificacion-y-pruebas.md)— y las que quedan se renumeran: **37 trampas**; las reglas R1-R24 no cambian. La numeración de 54 está en `936213f`. Antes, el mismo día (**depuración**): se borran las trampas que ya no pueden darse con el código actual, las resueltas cuya causa sigue viva —la librería, Windows o los sitios— pasan a **reglas** condensadas (R1-R24) y todo se renumera: **54 trampas y 24 reglas**. La numeración anterior (1-84) está en el historial de git, en `2578546`; los planes de `.claude/plan-*` la siguen usando |
+| **Última revisión** | 2026-12-23 (**escalado de Windows**): reglas nuevas **R25** (píxeles físicos y lógicos) y **R26** (nada pesado antes del bucle), que R12 y R13 citan, y **R27** (toda ficha empieza arriba): **27 reglas**. Antes, 2026-11-08 (**reorganización**): las 17 trampas que no eran del código pasan a su documento temático —las 12 de comportamiento de los sitios a [05](05-proveedores-y-scraping.md) (§3, §3b, §5b y §9) y las 5 que engañan a un script o a una medición a [09 §6m](09-verificacion-y-pruebas.md)— y las que quedan se renumeran: **37 trampas**; las reglas R1-R24 no cambian. La numeración de 54 está en `936213f`. Antes, el mismo día (**depuración**): se borran las trampas que ya no pueden darse con el código actual, las resueltas cuya causa sigue viva —la librería, Windows o los sitios— pasan a **reglas** condensadas (R1-R24) y todo se renumera: **54 trampas y 24 reglas**. La numeración anterior (1-84) está en el historial de git, en `2578546`; los planes de `.claude/plan-*` la siguen usando |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -1069,6 +1069,14 @@ entrar en el bucle, y ese `update()` ejecuta los `after(0, …)` pendientes.
 Por eso el arranque maximizado está en `MainWindow.deiconify()` y no en un `after(0, …)`, que pintaba la
 ventana entera ahí dentro (✅ visto fallar con la máquina cargada). Tampoco sirve `state("zoomed")` en
 `__init__`: ese ocultar y mostrar lo deshace.
+
+### R27. Lo que reemplaza el contenido vuelve arriba antes de pintar
+
+El desplazamiento es del lienzo de `content_frame`, no de lo que lleva dentro, así que sobrevive a
+`clear_frame()`. Si lo nuevo es más corto que lo anterior, queda entero fuera de lo visible, y Tk no
+recalcula el alto de lo que no se ve: la ficha salía **en blanco** hasta subir a mano (✅ al abrir un
+relacionado desde el final de «One Piece»). `show_view()` y `display_anime_info()` hacen
+`yview_moveto(0)` antes de construir; quien abre por un episodio se desplaza después.
 
 ---
 

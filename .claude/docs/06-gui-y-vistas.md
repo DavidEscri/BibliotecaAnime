@@ -660,6 +660,8 @@ que se abren:
 animes de A y B que no tengas terminados») y error con **«Reintentar» a mano**. Sin la línea de
 géneros bajo cada póster de la maqueta: ningún resultado de búsqueda los trae.
 
+🆕 **Toda ficha se abre arriba del todo**, venga de donde venga ([regla R27](10-invariantes-y-trampas.md)).
+
 **Abrir un relacionado o una recomendación** reemplaza la ficha y deja **«← Volver a <título>»** arriba
 (P2). Si está guardado, se abre **su fila** con `open_saved_anime(..., history=…)` (trampa 13); si no,
 se pide en un hilo con `strict=True`. Volver reconstruye la anterior desde su `SheetVisit`, **sin red**.
