@@ -101,11 +101,11 @@ class ReadingSummary:
 
 def build_spreads(total: int, landscape: AbstractSet[int] = frozenset(), seams: AbstractSet[int] = frozenset(),
                   shifted: bool = False) -> List[Tuple[int, ...]]:
-    """Reparte las páginas de un capítulo en pliegos de una o dos, de izquierda a derecha.
+    """Reparte las páginas de un capítulo en pliegos de una o dos, cada uno de izquierda a derecha.
 
-    La portada va sola y las apaisadas también. Un dibujo partido manda sobre el
-    emparejamiento: sus dos mitades van juntas y, como el manga se dibuja de derecha
-    a izquierda, con la segunda a la izquierda.
+    Como en un tomo, la primera de cada pareja va a la derecha y la siguiente a su
+    izquierda. La portada va sola y las apaisadas también. Un dibujo partido manda
+    sobre el emparejamiento: sus dos mitades van siempre juntas.
     :param landscape: Páginas más anchas que altas.
     :param seams: Páginas que forman un dibujo con la siguiente.
     :param shifted: Empareja desde la primera, para cuando la portada no cuenta.
@@ -114,22 +114,20 @@ def build_spreads(total: int, landscape: AbstractSet[int] = frozenset(), seams: 
     page = 0
     while page < total:
         following = page + 1
-        if page in seams and following < total:
+        alone = ((page == 0 and not shifted) or page in landscape or following in landscape or following in seams)
+        if following < total and (page in seams or not alone):
             spreads.append((following, page))
             page += 2
-        elif (page == 0 and not shifted) or page in landscape or following >= total or following in landscape or following in seams:
+        else:
             spreads.append((page,))
             page += 1
-        else:
-            spreads.append((page, following))
-            page += 2
     return spreads
 
 
 class MangaReader(ctk.CTkFrame):
     """Lienzo que enseña las páginas de un capítulo y responde a la rueda, el ratón y las teclas.
 
-    Siempre se avanza hacia la derecha. Solo existen los mosaicos cercanos a lo que se
+    Se avanza con la flecha derecha en todos los modos. Solo existen los mosaicos cercanos a lo que se
     ve, así que la memoria no depende de lo largo que sea el capítulo. Sirve para
     varios capítulos seguidos, cada uno con su open(), y hay que cerrarlo con close().
     """
@@ -367,7 +365,8 @@ class MangaReader(ctk.CTkFrame):
         self.__cancel_glide()
         self.__mode = mode
         self.__zoom = 1.0
-        self.__left = 0.0
+        self.__wheel_sum = 0.0
+        self.__left = math.inf
         self.__direction = 1
         if self.__pipeline is not None:
             self.__pipeline.set_paged(mode is not ReaderMode.STRIP, mode is ReaderMode.DOUBLE)
@@ -501,15 +500,15 @@ class MangaReader(ctk.CTkFrame):
             callback()
 
     def __show_spread(self, index: int) -> None:
-        """Enseña un pliego desde arriba y a su tamaño de partida."""
+        """Enseña un pliego a su tamaño de partida y por donde se empieza a leer: arriba a la derecha."""
         if index == self.__spread and self.__zoom == 1.0:
-            self.__scroll_to(0.0, 0.0)
+            self.__scroll_to(0.0, math.inf)
             return
         self.__cancel_glide()
         self.__strip_place = self.__single_page = None
         self.__direction = 1 if index >= self.__spread else -1
         self.__zoom = 1.0
-        self.__top = self.__left = 0.0
+        self.__top, self.__left = 0.0, math.inf
         self.__relayout((min(self.__spreads[index]), 0.0))
 
     def __at_bottom(self) -> bool:

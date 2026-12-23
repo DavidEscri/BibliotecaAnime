@@ -141,9 +141,9 @@ want(mosaicos, páginas) ─► 3 hilos bajan a disco ─► 2 hilos decodifican
 ### 2.2 · Los modos
 
 - **Tira** (`STRIP`), de fábrica: ancho de 420 a 1080, 660 al empezar. **Página** (`PAGED`) y **doble** (`DOUBLE`): ajuste al alto, al ancho u original, y zoom de 0,6 a 2,4.
-- 🔴 **Siempre se avanza hacia la derecha**, y en doble la página menor va a la izquierda.
+- 🔴 **Se avanza con la flecha derecha en los tres modos**, pero en doble **la primera página de la pareja va a la derecha** y la siguiente a su izquierda, como en un tomo (usuario, 2026-12-23, al leer un capítulo).
 - `build_spreads()` reparte la doble: la portada y las apaisadas van solas. `set_shifted()` corre las parejas una página.
-- 🔴 **Un dibujo partido en dos páginas se enseña unido**, con la segunda a la izquierda, y manda sobre el emparejamiento. `edges_match()` compara el borde izquierdo de una página con el derecho de la siguiente: parecido ≥ 0,55
+- 🔴 **Un dibujo partido en dos páginas se enseña unido**: manda sobre el emparejamiento, para que sus dos mitades caigan siempre en el mismo pliego. `edges_match()` compara el borde izquierdo de una página con el derecho de la siguiente: parecido ≥ 0,55
   **y** contraste ≥ 30 en los dos bordes. ✅ 138 parejas de 9 capítulos: 8 de 8 partidas y ninguna de las otras 130. ⚠️ **Solo una venía partida del sitio** (One Piece 1199, 2-3); las otras siete son páginas apaisadas reales cortadas
   por la mitad. Sin el contraste, dos márgenes casi blancos dan 0,85.
 - 🔴 **Tiras pegadas**: si la mediana de alto/ancho pasa de 2, `is_strips()` es `True`, solo se lee en tira y el avance se cuenta con `progress()`, no por páginas.
