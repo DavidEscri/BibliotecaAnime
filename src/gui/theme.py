@@ -61,6 +61,11 @@ class Theme:
     #: Texto **sobre** ACCENT.
     ACCENT_INK: ColorToken = ("#FFFFFF", "#0C1020")
 
+    #: Lo mismo que los tres anteriores, en el modo manga: tinta en vez de azul.
+    MANGA_ACCENT: ColorToken = ("#171A1F", "#ECEEF2")
+    MANGA_ACCENT_SOFT: ColorToken = ("#DFE2E8", "#2B2F38")
+    MANGA_ACCENT_INK: ColorToken = ("#FFFFFF", "#14161A")
+
     #: Identidad partida (el aviso de la ficha).
     WARN: ColorToken = ("#B45309", "#FBBF24")
 
@@ -289,6 +294,15 @@ class Metrics:
     PLAYER_BUTTON: int = 38
     #: Ancho de las tarjetas de estado del recuadro del vídeo.
     PLAYER_CARD_W: int = 450
+
+    #: Lector de manga: ancho de la tira, sus topes y lo que cambia cada paso.
+    READER_STRIP_W: int = 660
+    READER_STRIP_MIN_W: int = 420
+    READER_STRIP_MAX_W: int = 1080
+    READER_STRIP_STEP: int = 60
+    #: Alto del aviso de una página que no ha llegado, y su botón.
+    READER_NOTICE_H: int = 330
+    READER_NOTICE_BUTTON: Tuple[int, int] = (150, 38)
 
     #: Barra de progreso.
     PROGRESS_H: int = 4

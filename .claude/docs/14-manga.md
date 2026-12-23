@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Qué cubre** | Todo lo propio del manga. Hoy, solo la capa de proveedores: **la interfaz no la usa todavía** y la aplicación no carga ninguno de estos módulos |
-| **Última revisión** | 2026-12-23: se crea, con §1 |
+| **Qué cubre** | Todo lo propio del manga. Hoy, la capa de proveedores (§1) y el motor del lector (§2): **la interfaz no los usa todavía** y la aplicación no carga ninguno de estos módulos |
+| **Última revisión** | 2026-12-23: §1 y §2 |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -113,3 +113,104 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 2. **Si ha cambiado de dominio**, está en un solo punto: `BASE_URL` (y `API_URL` en ManhwaWeb). LeerCapitulo lo ha hecho tres veces.
 3. Si ha cambiado de forma, comparar una página de hoy con lo que busca su módulo.
 4. 🔴 **Si pone un reto, se retira.** No se resuelve ni se suplanta a un navegador.
+
+---
+
+## 2. El lector
+
+### 2.1 · Las dos piezas
+
+| Módulo | Qué es |
+|---|---|
+| `gui/components/page_pipeline.py` | `PagePipeline`: baja las páginas, las decodifica y las entrega en mosaicos. **Sin `tkinter`** |
+| `gui/components/manga_reader.py` | `MangaReader`: el lienzo, los tres modos, la rueda, las teclas y los avisos |
+
+Ninguna sabe de sitios, de base de datos ni de fichas. `MangaReader` es a quien lo componga lo que `VideoPlayer` es a la ficha: enseña y avisa, no decide.
+
+🔴 **Todo es una escena de rectángulos en píxeles de pantalla**, y solo existen los mosaicos cercanos a lo que se ve. Un `CTkImage` por página costaba 1 266 MB con 12 tiras.
+
+```
+want(mosaicos, páginas) ─► 3 hilos bajan a disco ─► 2 hilos decodifican y cortan ─► cola de 3 ─► take(): uno por vuelta del bucle de Tk
+```
+
+- **Lo que se quiere se sustituye entero** en cada movimiento: tras un salto no queda trabajo viejo.
+- **El sitio es (página, fracción)**, nunca píxeles. Hasta que la página pedida se ve, manda la pedida (`__pinned`): con los altos supuestos, el lienzo puede ser más corto y recortarla.
+- El bucle espera 1 ms con mosaicos por pintar, 8 con trabajo en marcha y 50 sin nada que hacer.
+- Los bytes van a `%TEMP%\MiBiblioteca\lector\<pid>\<n>`; los borra el último hilo al cerrar. `remove_stale_caches()` limpia los de procesos muertos y **nadie la llama todavía**: lo hará el modo manga al entrar.
+
+### 2.2 · Los modos
+
+- **Tira** (`STRIP`), de fábrica: ancho de 420 a 1080, 660 al empezar. **Página** (`PAGED`) y **doble** (`DOUBLE`): ajuste al alto, al ancho u original, y zoom de 0,6 a 2,4.
+- 🔴 **Se avanza con la flecha derecha en los tres modos**, pero en doble **la primera página de la pareja va a la derecha** y la siguiente a su izquierda, como en un tomo (usuario, 2026-12-23, al leer un capítulo).
+- `build_spreads()` reparte la doble: la portada y las apaisadas van solas. `set_shifted()` corre las parejas una página.
+- 🔴 **Un dibujo partido en dos páginas se enseña unido**: manda sobre el emparejamiento, para que sus dos mitades caigan siempre en el mismo pliego. `edges_match()` compara el borde izquierdo de una página con el derecho de la siguiente: parecido ≥ 0,55
+  **y** contraste ≥ 30 en los dos bordes. ✅ 138 parejas de 9 capítulos: 8 de 8 partidas y ninguna de las otras 130. ⚠️ **Solo una venía partida del sitio** (One Piece 1199, 2-3); las otras siete son páginas apaisadas reales cortadas
+  por la mitad. Sin el contraste, dos márgenes casi blancos dan 0,85.
+- 🔴 **Tiras pegadas**: si la mediana de alto/ancho pasa de 2, `is_strips()` es `True`, solo se lee en tira y el avance se cuenta con `progress()`, no por páginas.
+
+### 2.3 · Avisos
+
+| Aviso | Cuándo |
+|---|---|
+| `on_ready()` | Lo pedido ya se ve. Antes no hay que guardar el sitio |
+| `on_page(position)` | Cambia la página que se lee. Para el rótulo, `current_pages()`: `position()` es lo que hay en el borde de arriba, que es lo que se guarda |
+| `on_end(summary)` | Se **llega** al final, una vez por capítulo. `summary.seen` son las páginas vistas medio segundo o más: distingue leer de saltar |
+| `on_past_end()` | Se intenta **seguir** más allá del final. En tira, con la rueda hacen falta tres muescas |
+| `on_start()` | Se intenta ir antes de la primera |
+| `on_error(motivo)` | No se ve nada: fallan las dos primeras, o pasan 30 s. El lector **ya ha dejado de pedir** |
+| `on_tap()` | Clic en el centro; en tira, en cualquier sitio |
+| `on_layout()` | Ha cambiado el modo, el tamaño o la forma de las páginas |
+
+### 2.4 · Descargas y fallos
+
+- **Se baja lo que se ve, lo que se está preparando y tres páginas más**, no el capítulo entero.
+- Las cabeceras son las de `ChapterPages` y ninguna más.
+- Una página tiene **30 s** en total. Solo se repite lo que no llega o da un 5xx, hasta tres veces. Un 404, un 403 o algo que no es una imagen no se repite.
+- Ante un 401, 403, 404, 410 o 429 llama a `renew()` si existe, como mucho una vez por página y una por minuto.
+- Tras **tres rechazos seguidos** deja de pedir por su cuenta. «Reintentar» pide esa página y solo esa.
+- `report()` va en un hilo aparte. El plazo de 3 s lo pone quien dé esa función.
+
+### 2.5 · Hilos
+
+| Hilo | Cuántos | Vuelve a Tk |
+|---|---|---|
+| `lector` · descarga | 3 por capítulo abierto | No llama a Tk: deja el resultado y el bucle lo recoge |
+| `lector` · decodifica | 2 por capítulo abierto | Igual |
+| Avisos al sitio | 1, solo si `ChapterPages.report` existe | No |
+
+🔴 **Las `PhotoImage` se crean y se sueltan en el hilo de Tk.** `close()` las suelta a mano: si lo hiciera el recolector desde un hilo del canal, `__del__` llamaría a Tk desde fuera ([regla R20](10-invariantes-y-trampas.md), la misma familia).
+
+### 2.6 · Medidas
+
+✅ 2026-12-23, con el componente real, limitado a 4 núcleos y las páginas por HTTP local. «Tiras» son 80 de 800 × 4 000-12 000; «tomo», 45 páginas de 1400 × 2000.
+
+| Medida | Objetivo | 100 % | 125 % |
+|---|---|---|---|
+| Paso a 6 pantallas/s, p95 (máx) | ≤ 16 ms | 6,0 (8,3) | 6,2 (15,0) |
+| Mayor hueco del bucle | ≤ 50 ms | 25 | 25 |
+| Huecos a la vista a esa velocidad | 0 | 0 de 763 | 0 de 752 |
+| Primera página, bajándola | ≤ 150 ms | 121 | 113 |
+| Página vecina, p95 | ≤ 50 ms | 6,9 | 8,8 (doble) |
+| Memoria, pico | ≤ 130 MB | +107 | +116 · doble, +86 |
+| Tras cerrar | ≤ +15 MB | +3 | +3 |
+| 20 capítulos seguidos | no crece | — | +3 MB siempre; mismos objetos de Tk, 0 hilos |
+| Nitidez: diferencia con el original reducido | — | 0,00-0,03 de 255 | 0,00 de 255 |
+
+Al abrir un capítulo de 45 páginas y cerrarlo en la segunda se bajan 7-10.
+
+⚠️ Un solo equipo; el 125 % es el factor de CustomTkinter, no un Windows a ese escalado; y fuera de la aplicación, que ya ocupa 108-131 MB.
+
+### 2.7 · Trampas
+
+| Trampa | Síntoma | Qué se hace |
+|---|---|---|
+| `draft()` reduce el JPEG casi al tamaño final | Al 100 % el dibujo sale algo blando; al 125 %, perfecto | `DRAFT_MARGIN`: solo si sobra 1,5 veces |
+| Un WebP grande con `load()` retiene dos lienzos y los bytes | +149 MB de pico en una tira de 800 × 12 000 | `__decode_webp()`, con atributos privados de Pillow. **Repasarlo al subir de versión** |
+| Una imagen abierta guarda otra copia de sus píxeles | La página ocupa el doble | `image._new(image.im)` |
+| Un mosaico entregado sigue en la lista de lo pedido | El otro hilo lo decodifica otra vez | `take()` lo quita |
+| Un `<MouseWheel>` que sigue su camino | Movería también la ficha de debajo: `CTkScrollableFrame` lo ata a toda la aplicación | Los manejadores del lienzo devuelven `"break"` |
+| `os.kill(pid, 0)` en Windows **mata** el proceso | — | Para saber si vive, `OpenProcess` |
+
+### 2.8 · Probarlo sin la aplicación
+
+`.claude/plan-manga/arnes/lector.py`: `leer` abre un capítulo real; `recorrido`, `veinte` y `paginar` miden; `conservar`, `fallos`, `canal`, `pliegos`, `tiras` y `nitidez` comprueban, contra un servidor local que falla a propósito.
