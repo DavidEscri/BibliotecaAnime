@@ -1,14 +1,14 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "sidebar.py"
-__version__ = "0.4"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Barra lateral del rediseño: navegación, proveedor y apariencia.
 
-Sustituye a los seis ``SidebarButton`` sueltos que se pintaban solos dentro de
-``MainWindow.sidebar_frame``. Los destinos siguen siendo las mismas seis
-vistas: esta clase solo decide cómo se ven y cuál está activo, nunca qué hacen.
+Los destinos, los contadores y los proveedores se los da un ``MediaContext``:
+esta clase solo decide cómo se ven y cuál está activo, nunca qué hacen. Cambiar
+de contexto reapunta lo que ya está pintado, sin recrear ningún widget.
 
 El ancho fijo necesita ``grid_propagate(False)`` *y* un ``minsize`` en la
 columna 0 del padre: sin el segundo, la rejilla de ``MainWindow`` le roba
@@ -19,13 +19,13 @@ apariencia lo resuelve CustomTkinter sin recorrer los hijos a mano. Y todo
 hijos conserva su alto por defecto (200) como tamaño pedido.
 """
 
-from typing import Callable, Dict, List, Optional
+from typing import Callable, List, Optional
 
 import customtkinter as ctk
 
-from APIs.common.animeProviderMgr import AnimeProviderManager
 from dataPersistence.userPersistence import UserPersistence
-from gui.theme import Metrics, Theme
+from gui.media_mode import DestinationKey, MediaContext
+from gui.theme import Accent, Metrics, Theme
 from utils.buttons.utilsButtons import SidebarButton
 from utils.utils import get_resource_path, load_dual_image
 
@@ -40,10 +40,12 @@ class _NavItem:
     olvidarse de alguno.
     """
 
-    def __init__(self, parent: ctk.CTkFrame, destination: SidebarButton,
-                 on_click: Callable[["_NavItem"], None], show_counter: bool):
-        self.destination = destination
-        self.show_counter = show_counter
+    def __init__(self, parent: ctk.CTkFrame, key: DestinationKey, context: MediaContext,
+                 on_click: Callable[["_NavItem"], None]):
+        self.key = key
+        self.destination: SidebarButton = context.destinations[key]
+        self.show_counter: bool = key in context.counters
+        self.__accent: Accent = context.accent
         self.__on_click = on_click
         self.__active = False
         self.__count: Optional[int] = None
@@ -69,13 +71,13 @@ class _NavItem:
         )
         self.accent_bar.grid(row=0, column=0, sticky="ns")
 
-        self.expanded_icon = destination.sidebar_icon((Metrics.NAV_ICON, Metrics.NAV_ICON))
+        self.expanded_icon = self.destination.sidebar_icon((Metrics.NAV_ICON, Metrics.NAV_ICON))
         self.icon_label = ctk.CTkLabel(self.expanded_frame, text="", font=Theme.font(*Theme.T_UI), image=self.expanded_icon)
         self.icon_label.grid(row=0, column=1, padx=(Metrics.NAV_ITEM_PAD_X - 2, Metrics.NAV_ITEM_GAP))
 
         self.text_label = ctk.CTkLabel(
             self.expanded_frame,
-            text=destination.sidebar_text,
+            text=self.destination.sidebar_text,
             font=Theme.font(*Theme.T_UI),
             text_color=Theme.TXT_2,
             anchor="w"
@@ -101,7 +103,7 @@ class _NavItem:
         self.collapsed_frame.grid_rowconfigure(0, minsize=Metrics.NAV_COLLAPSED_SIZE)
         self.collapsed_frame.grid_columnconfigure(0, minsize=Metrics.NAV_COLLAPSED_SIZE)
 
-        self.collapsed_icon = destination.sidebar_icon(
+        self.collapsed_icon = self.destination.sidebar_icon(
             (Metrics.NAV_COLLAPSED_ICON, Metrics.NAV_COLLAPSED_ICON)
         )
         self.collapsed_icon_label = ctk.CTkLabel(
@@ -118,8 +120,8 @@ class _NavItem:
             height=Metrics.NAV_BADGE,
             corner_radius=Metrics.pill_radius(Metrics.NAV_BADGE),
             font=Theme.font(*Theme.T_META),
-            fg_color=Theme.ACCENT_SOFT,
-            text_color=Theme.ACCENT
+            fg_color=self.__accent.soft,
+            text_color=self.__accent.base
         )
 
         for widget in self.__all_widgets():
@@ -162,6 +164,19 @@ class _NavItem:
     # ------------------------------------------------------------------
     # Estado
     # ------------------------------------------------------------------
+    def set_context(self, context: MediaContext) -> None:
+        """Reapunta el ítem a la vista del mismo sitio en otro medio."""
+        self.destination = context.destinations[self.key]
+        self.show_counter = self.key in context.counters
+        self.__accent = context.accent
+        self.expanded_icon = self.destination.sidebar_icon((Metrics.NAV_ICON, Metrics.NAV_ICON))
+        self.icon_label.configure(image=self.expanded_icon)
+        self.collapsed_icon = self.destination.sidebar_icon((Metrics.NAV_COLLAPSED_ICON, Metrics.NAV_COLLAPSED_ICON))
+        self.collapsed_icon_label.configure(image=self.collapsed_icon)
+        self.text_label.configure(text=self.destination.sidebar_text)
+        self.badge_label.configure(fg_color=self.__accent.soft, text_color=self.__accent.base)
+        self.__paint()
+
     def set_active(self, active: bool) -> None:
         """Marca el ítem como activo o no, y repinta solo si cambia.
 
@@ -183,7 +198,7 @@ class _NavItem:
         background = Theme.CARD if self.__active else Theme.TRANSPARENT
         self.expanded_frame.configure(fg_color=background)
         self.collapsed_frame.configure(fg_color=background)
-        self.accent_bar.configure(fg_color=Theme.ACCENT if self.__active else Theme.TRANSPARENT)
+        self.accent_bar.configure(fg_color=self.__accent.base if self.__active else Theme.TRANSPARENT)
         self.text_label.configure(text_color=Theme.TXT if self.__active else Theme.TXT_2)
         self.__paint_count()
 
@@ -228,21 +243,17 @@ class Sidebar(ctk.CTkFrame):
     #: encima y el pie por debajo; si se añade un destino, esta constante sube.
     __SPACER_ROW = 20
 
-    def __init__(self, main_window, destinations: List[SidebarButton],
-                 counter_providers: Dict[str, Callable[[], int]]):
+    def __init__(self, main_window, context: MediaContext):
         """Construye la barra lateral.
 
-        :param main_window: El hub; la barra no toca las listas de animes directamente.
-        :param destinations: Las seis vistas, en el orden en que se muestran.
-        :param counter_providers: Contador por etiqueta de destino; lo que no
-            aparezca aquí se pinta sin número.
+        :param main_window: El hub, del que salen la preferencia de plegado y la apariencia.
+        :param context: Medio que se enseña de entrada.
         """
         super().__init__(main_window, width=Metrics.SIDEBAR_W, corner_radius=0, fg_color=Theme.PANEL)
 
         self.__main_window = main_window
-        self.__anime_provider_mgr: AnimeProviderManager = main_window.anime_provider_mgr
         self.__user_persistence: UserPersistence = main_window.user_persistence
-        self.__counter_providers = counter_providers
+        self.__context: MediaContext = context
 
         self.__collapsed: bool = self.__user_persistence.get_sidebar_collapsed()
 
@@ -252,18 +263,26 @@ class Sidebar(ctk.CTkFrame):
 
         self.__build_header()
         self.__items: List[_NavItem] = [
-            _NavItem(
-                self,
-                destination,
-                on_click=self.__on_item_click,
-                show_counter=destination.sidebar_text in counter_providers
-            )
-            for destination in destinations
+            _NavItem(self, key, context, on_click=self.__on_item_click) for key in context.destinations
         ]
         self.__build_provider_block()
         self.__build_appearance_block()
 
         self.__apply_collapsed_layout()
+        self.refresh_counts()
+
+    def set_context(self, context: MediaContext) -> None:
+        """Pasa a enseñar otro medio: vistas, contadores, proveedores y acento.
+
+        No marca ningún destino como activo: lo hace quien enseñe la vista.
+
+        :param context: Medio nuevo, con las mismas claves de destino que el actual.
+        """
+        self.__context = context
+        for item in self.__items:
+            item.set_context(context)
+        self.__load_providers()
+        self.refresh_pin_button()
         self.refresh_counts()
 
     # ------------------------------------------------------------------
@@ -311,12 +330,8 @@ class Sidebar(ctk.CTkFrame):
         self.__provider_frame = ctk.CTkFrame(self, fg_color=Theme.TRANSPARENT)
         self.__provider_frame.grid_columnconfigure(0, weight=1)
 
-        # El contenido del desplegable sale SIEMPRE del manager: la GUI no
-        # mantiene su propia lista de proveedores.
-        providers_info = self.__anime_provider_mgr.list_providers_info()
         self.provider_optionmenu = ctk.CTkOptionMenu(
             self.__provider_frame,
-            values=[provider_info.name for provider_info in providers_info],
             width=130,
             height=30,
             corner_radius=Metrics.RADIUS_CONTROL,
@@ -329,12 +344,10 @@ class Sidebar(ctk.CTkFrame):
             dropdown_fg_color=Theme.CARD,
             dropdown_hover_color=Theme.CARD_HOVER,
             dropdown_text_color=Theme.TXT,
-            command=self.__main_window.change_anime_provider_event
+            command=lambda provider_name: self.__context.on_provider_change(provider_name)
         )
         self.provider_optionmenu.grid(row=0, column=0, sticky="ew")
-        current_provider_id = self.__anime_provider_mgr.get_default_provider_id()
-        if current_provider_id is not None:
-            self.provider_optionmenu.set(self.__anime_provider_mgr.get_provider_name(current_provider_id))
+        self.__load_providers()
 
         # Los dos estados del pin se distinguen por color (azul fijado / gris sin
         # fijar) y no por relleno frente a contorno: contorneada, la silueta se
@@ -356,9 +369,20 @@ class Sidebar(ctk.CTkFrame):
             corner_radius=Metrics.RADIUS_CONTROL,
             fg_color=Theme.TRANSPARENT,
             hover_color=Theme.CARD_HOVER,
-            command=self.__main_window.toggle_pinned_provider_event
+            command=lambda: self.__context.on_toggle_pin()
         )
         self.pin_provider_button.grid(row=0, column=1, padx=(6, 0))
+
+    def __load_providers(self) -> None:
+        """Llena el desplegable con los proveedores del medio y lo deja en el que está en uso.
+
+        El contenido sale SIEMPRE del registro: la GUI no mantiene su propia lista.
+        """
+        provider_mgr = self.__context.provider_mgr
+        self.provider_optionmenu.configure(values=[info.name for info in provider_mgr.list_providers_info()])
+        current_provider_id = provider_mgr.get_default_provider_id()
+        if current_provider_id is not None:
+            self.provider_optionmenu.set(provider_mgr.get_provider_name(current_provider_id))
 
     def __build_appearance_block(self) -> None:
         """Construye el desplegable de apariencia (claro/oscuro/sistema)."""
@@ -465,22 +489,12 @@ class Sidebar(ctk.CTkFrame):
             is_active = item.destination is destination
             item.set_active(is_active)
 
-    def navigate_to(self, sidebar_text: str) -> bool:
+    def navigate_to(self, key: DestinationKey) -> None:
         """Cambia de vista como si se hubiera pulsado su ítem: activo y pintado.
 
-        Se busca por la etiqueta y no por la clase porque las etiquetas ya son
-        la clave de ``counter_providers`` y viven en cada vista, no aquí.
-
-        :param sidebar_text: Etiqueta del destino («Viendo», «Buscar»…).
-        :return: False si esa etiqueta no es ningún destino; no lanza.
+        :param key: Vista a la que ir, dentro del medio que se está enseñando.
         """
-        for item in self.__items:
-            if item.destination.sidebar_text == sidebar_text:
-                self.set_active(item.destination)
-                item.destination.sidebar_command()
-                return True
-        print(f"Destino de barra lateral desconocido: {sidebar_text!r}")
-        return False
+        self.__on_item_click(next(item for item in self.__items if item.key is key))
 
     # ------------------------------------------------------------------
     # Contadores
@@ -494,13 +508,13 @@ class Sidebar(ctk.CTkFrame):
         if not self.winfo_exists():
             return
         for item in self.__items:
-            provider = self.__counter_providers.get(item.destination.sidebar_text)
-            item.set_count(provider() if provider is not None else None)
+            counter = self.__context.counters.get(item.key)
+            item.set_count(counter() if counter is not None else None)
 
     # ------------------------------------------------------------------
     # Proveedor
     # ------------------------------------------------------------------
-    def refresh_pin_button(self, is_pinned: bool) -> None:
+    def refresh_pin_button(self) -> None:
         """Sincroniza el icono del pin con la selección actual.
 
         Marcado (azul) significa "lo que estás usando es tu predeterminado"; en
@@ -509,7 +523,7 @@ class Sidebar(ctk.CTkFrame):
         if not self.pin_provider_button.winfo_exists():
             return
         self.pin_provider_button.configure(
-            image=self.__pin_icon_pinned if is_pinned else self.__pin_icon_unpinned
+            image=self.__pin_icon_pinned if self.__context.is_pinned() else self.__pin_icon_unpinned
         )
 
     def set_provider_name(self, provider_name: str) -> None:

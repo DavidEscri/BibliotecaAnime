@@ -1,24 +1,22 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "sidebarButtons"
 __module__ = "watchingAnimes.py"
-__version__ = "0.9"
+__version__ = "0.10"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
-import os
 import customtkinter as ctk
 
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional
 
-from APIs.common.animeProviderMgr import AnimeProviderManager, AnimeProviderManagerSingleton
-from dataPersistence.animesPersistence import (AnimesPersistence, AnimesPersistenceSingleton, AnimeRecord,
-                                               AnimeStatus)
-from gui.anime_window import open_saved_anime
+from dataPersistence.library_status import LibraryStatus
 from gui.components.anime_row import AnimeRow, RowAction
 from gui.components.empty_state import EmptyState, ICON_SIZE as EMPTY_ICON_SIZE
-from gui.components.resume_card import resume_progress
 from gui.components.side_panel import SidePanel
 from gui.components.status_pill import StatusPill
 from gui.components.view_header import ViewHeader
+from gui.library_item import LibraryItem
+from gui.media_mode import DestinationKey
+from gui.media_source import LibrarySource
 from gui.theme import Metrics, Theme
 from utils.buttons import utilsButtons
 
@@ -26,85 +24,81 @@ from utils.buttons import utilsButtons
 class WatchingAnimeButton(utilsButtons.SidebarButton):
     """«Viendo»: la vista que sirve para seguir por donde ibas.
 
-    Cascada a la izquierda —una AnimeRow por anime, con progreso— y a la
+    Cascada a la izquierda —una AnimeRow por obra, con progreso— y a la
     derecha el panel de 290 px con lo último que estabas viendo. Sin
     paginador: son pocos y caben de una vez.
 
     Todo lo que se pinta sale de la biblioteca guardada: la vista funciona sin
-    conexión y no espera a nadie. Al entrar pide a ``EpisodeRefresher`` que
-    compruebe sus filas, y repinta en el sitio las que cambien.
+    conexión y no espera a nadie. Al entrar pide que se comprueben sus filas, y
+    repinta en el sitio las que cambien.
     """
 
-    def __init__(self, main_window, icon_path, row, column):
-        # El icono es bicolor (silueta negra, relleno blanco) y se lee sobre los
-        # dos temas; no hay variante clara/oscura porque viendo_light/dark.png
-        # son de tinta negra y una de las dos sería invisible según el tema.
-        icon_path_light = icon_path_dark = os.path.join(icon_path, "viendo.png")
-        super().__init__(main_window.sidebar_frame, "Viendo", row, column, self.__show_watching_animes, icon_path_light, icon_path_dark)
+    def __init__(self, main_window, library: LibrarySource):
+        super().__init__(library.texts.titles[DestinationKey.WATCHING], self.__show_items,
+                         lambda size: library.icon(DestinationKey.WATCHING, size))
 
         self.main_window = main_window
-        self.anime_provider_mgr: AnimeProviderManager = AnimeProviderManagerSingleton()
-        self.animes_persistence: AnimesPersistence = AnimesPersistenceSingleton()
+        self.library: LibrarySource = library
         self.__list_frame: Optional[ctk.CTkFrame] = None
         self.__header: Optional[ViewHeader] = None
         self.__side_panel: Optional[SidePanel] = None
-        #: Filas de la cascada en pantalla, por ``anime_id``.
+        #: Filas de la cascada en pantalla, por ``key``.
         self.__rows: Dict[str, AnimeRow] = {}
         #: Todo «Viendo», no solo lo filtrado: de aquí sale el subtítulo.
-        self.__watching_animes: List[AnimeRecord] = []
-        main_window.episode_refresher.subscribe(self.__on_episodes_refreshed)
+        self.__items: List[LibraryItem] = []
+        library.subscribe(self.__on_item_refreshed)
         # Buscador de la pestaña: coincidencias locales al instante, completadas
-        # después con lo que encuentre el proveedor seleccionado.
-        self.__search = utilsButtons.SavedAnimeSearch(
-            main_window=main_window,
-            anime_provider_mgr=self.anime_provider_mgr,
-            get_saved_animes=self.animes_persistence.get_watching_animes,
-            display_animes=self.__display_animes,
+        # después con lo que encuentren los proveedores.
+        self.__search = utilsButtons.SavedSearch(
+            search_online=library.search_online,
+            get_items=lambda: library.items(LibraryStatus.WATCHING),
+            display_items=self.__display_items,
             is_still_visible=lambda: (self.__list_frame is not None and self.__list_frame.winfo_exists())
         )
 
     def show_frame(self):
-        self.__show_watching_animes()
+        self.__show_items()
 
-    def __show_watching_animes(self):
+    def __show_items(self):
         """Reutiliza la página si «Viendo» no ha cambiado; si no, la reconstruye.
 
-        Los últimos vistos entran en la firma porque deciden qué anime va en el
-        panel lateral. El refresco de episodios se pide igual en los dos casos.
+        Las últimas abiertas entran en la firma porque deciden qué obra va en el
+        panel lateral. El refresco se pide igual en los dos casos.
         """
-        watching_animes: List[AnimeRecord] = self.animes_persistence.get_watching_animes()
-        signature = (utilsButtons.saved_rows_signature(watching_animes),
-                     tuple(self.main_window.user_persistence.get_last_watched_ids()))
-        page = self.main_window.show_view(self, signature)
+        items = self.library.items(LibraryStatus.WATCHING)
+        page = self.main_window.show_view(self, (tuple(items), tuple(self.library.recent_keys())))
         if page is not None:
-            self.__show_browser(page, watching_animes)
+            self.__show_browser(page, items)
             return
-        for anime_row in self.__rows.values():
-            anime_row.refresh_hover()
-        if watching_animes:
-            self.main_window.episode_refresher.refresh(watching_animes, urgent=True)
+        for row in self.__rows.values():
+            row.refresh_hover()
+        if items:
+            self.library.refresh(items, urgent=True)
 
     # ------------------------------------------------------------------
     # Construcción de la vista
     # ------------------------------------------------------------------
-    def __show_browser(self, content: ctk.CTkFrame, watching_animes: List[AnimeRecord]):
-        self.__watching_animes = watching_animes
+    def __show_browser(self, content: ctk.CTkFrame, items: List[LibraryItem]):
+        self.__items = items
         self.__side_panel = None
         self.__rows = {}
 
-        header = ViewHeader(content, "Viendo", self.__subtitle(watching_animes))
+        header = ViewHeader(content, self.library.texts.titles[DestinationKey.WATCHING],
+                            self.library.subtitle(DestinationKey.WATCHING, items))
         header.grid(row=0, column=0, sticky="ew")
         self.__header = header
         self.__build_search_controls(header)
 
-        if not watching_animes:
+        if not items:
+            texts = self.library.texts.empty[DestinationKey.WATCHING]
             empty_state = EmptyState(
                 content,
-                "No tienes nada a medias",
-                icon=StatusPill.icon(AnimeStatus.WATCHING, EMPTY_ICON_SIZE, Theme.TXT_3, gap=0),
-                hint="Marca un anime como «Viendo» desde su ficha y aparecerá aquí.",
-                action_text="Ir a Pendientes",
-                on_action=lambda: self.main_window.navigate_to("Pendientes")
+                texts.message,
+                icon=StatusPill.icon(LibraryStatus.WATCHING, EMPTY_ICON_SIZE, Theme.TXT_3, gap=0),
+                hint=texts.hint,
+                action_text=texts.action,
+                on_action=lambda: self.main_window.navigate_to(texts.target),
+                accent=self.library.accent
             )
             empty_state.grid(row=1, column=0, pady=(60, 0))
             return
@@ -119,28 +113,29 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
         self.__list_frame.grid(row=0, column=0, sticky="new")
         self.__list_frame.grid_columnconfigure(0, weight=1)
 
-        side_record = self.__side_panel_record(watching_animes)
-        if side_record is not None:
+        side_item = self.__side_panel_item(items)
+        if side_item is not None:
             self.__side_panel = SidePanel(
                 body,
-                side_record,
-                provider_name=self.__provider_name(side_record),
-                # El botón lleva al episodio; el póster y el título, a la ficha a
-                # secas. Es el mismo reparto que en la fila: la acción es la que
-                # promete un episodio concreto, y solo ella tiene que cumplirlo.
-                on_action=lambda _anime_id: self.__on_row_action(self.__side_panel.anime_record),
-                on_click=self.__on_anime_click
+                side_item,
+                self.library.texts.side_panel,
+                # El botón lleva a lo siguiente que toca; el póster y el título, a la
+                # ficha a secas. Es el mismo reparto que en la fila: la acción es la
+                # que promete algo concreto, y solo ella tiene que cumplirlo.
+                on_action=self.__on_row_action,
+                on_click=self.library.open,
+                accent=self.library.accent
             )
             self.__side_panel.grid(row=0, column=1, sticky="n", padx=(32, 0))
 
-        self.__display_animes(watching_animes)
-        self.main_window.episode_refresher.refresh(watching_animes, urgent=True)
+        self.__display_items(items)
+        self.library.refresh(items, urgent=True)
 
     def __build_search_controls(self, header: ViewHeader) -> None:
         """Buscador local de la pestaña, en la zona de controles de la cabecera."""
         search_entry = ctk.CTkEntry(
             header.controls_frame,
-            placeholder_text="Buscar en viendo…",
+            placeholder_text=f"Buscar en {self.library.texts.titles[DestinationKey.WATCHING].lower()}…",
             width=260,
             height=34,
             corner_radius=Metrics.RADIUS_CONTROL,
@@ -154,7 +149,7 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
         search_entry.grid(row=0, column=0)
         # Enter además del botón: el buscador es local y responder a la tecla que
         # todo el mundo pulsa no cuesta nada.
-        search_entry.bind("<Return>", lambda _event: self.__search_anime(search_entry))
+        search_entry.bind("<Return>", lambda _event: self.__search_items(search_entry))
 
         search_button = ctk.CTkButton(
             header.controls_frame,
@@ -163,58 +158,35 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
             height=34,
             corner_radius=Metrics.RADIUS_CONTROL,
             font=Theme.font(*Theme.T_UI),
-            fg_color=Theme.ACCENT,
-            hover_color=Theme.ACCENT,
-            text_color=Theme.ACCENT_INK,
-            command=lambda: self.__search_anime(search_entry)
+            fg_color=self.library.accent.base,
+            hover_color=self.library.accent.base,
+            text_color=self.library.accent.ink,
+            command=lambda: self.__search_items(search_entry)
         )
         search_button.grid(row=0, column=1, padx=(9, 0))
 
-    def __subtitle(self, watching_animes: List[AnimeRecord]) -> str:
-        """«N animes a medias · M episodios pendientes».
+    def __side_panel_item(self, items: List[LibraryItem]) -> Optional[LibraryItem]:
+        """Qué obra va en el panel de la derecha.
 
-        Los dos números salen de las filas guardadas; no se pregunta a nadie.
+        Recorre las últimas abiertas y no solo la más reciente: si esa ya no
+        está en «Viendo», sigue valiendo la siguiente. Si ninguna cuadra, la
+        primera de la lista.
+
+        :param items: Obras de la pestaña.
+        :return: La que se enseña en el panel, o None si la lista está vacía.
         """
-        total = len(watching_animes)
-        animes_text = "1 anime a medias" if total == 1 else f"{total} animes a medias"
-        pending = 0
-        for anime_record in watching_animes:
-            _next_episode, episodes, _fraction = resume_progress(anime_record)
-            if episodes:
-                pending += episodes - len(set(anime_record.watched_episodes) & set(anime_record.episodes))
-        if not pending:
-            return animes_text
-        return f"{animes_text} · {pending} episodio{'' if pending == 1 else 's'} pendiente{'' if pending == 1 else 's'}"
-
-    def __side_panel_record(self, watching_animes: List[AnimeRecord]) -> Optional[AnimeRecord]:
-        """Qué anime va en el panel de la derecha.
-
-        Recorre los últimos vistos guardados y no solo el más reciente: si ese
-        ya no está en «Viendo», sigue valiendo el siguiente. Si ninguno cuadra,
-        el primero de la lista.
-
-        :param watching_animes: Animes marcados como «Viendo».
-        :return: Fila a mostrar en el panel, o None si la lista está vacía.
-        """
-        if not watching_animes:
+        if not items:
             return None
-        records_by_id = {str(record.anime_id): record for record in watching_animes}
-        for anime_id in self.main_window.user_persistence.get_last_watched_ids():
-            anime_record = records_by_id.get(str(anime_id))
-            if anime_record is not None:
-                return anime_record
-        return watching_animes[0]
-
-    def __provider_name(self, anime_record: AnimeRecord) -> str:
-        """De qué sitio es la fila. Vacío mientras no se sepa, en vez de «desconocido»."""
-        if anime_record.provider_id is None:
-            return ""
-        return self.anime_provider_mgr.get_provider_name(anime_record.provider_id)
+        items_by_key = {item.key: item for item in items}
+        for key in self.library.recent_keys():
+            if key in items_by_key:
+                return items_by_key[key]
+        return items[0]
 
     # ------------------------------------------------------------------
     # Lista
     # ------------------------------------------------------------------
-    def __display_animes(self, watching_animes: List[AnimeRecord]):
+    def __display_items(self, items: List[LibraryItem]):
         """Repinta la cascada. Lo llaman el arranque de la vista y el buscador.
 
         El panel de la derecha **no** se toca: enseña lo último que veías, que no
@@ -226,10 +198,10 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
             widget.destroy()
         self.__rows = {}
 
-        if not watching_animes:
+        if not items:
             empty_label = ctk.CTkLabel(
                 self.__list_frame,
-                text="Ningún anime de esta pestaña coincide con la búsqueda",
+                text=self.library.texts.no_match,
                 font=Theme.font(*Theme.T_UI),
                 text_color=Theme.TXT_2,
                 anchor="w"
@@ -237,73 +209,57 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
             empty_label.grid(row=0, column=0, sticky="w", pady=(20, 0))
             return
 
-        last_index = len(watching_animes) - 1
-        for index, anime_record in enumerate(watching_animes):
-            anime_row = AnimeRow(
+        last_index = len(items) - 1
+        for index, item in enumerate(items):
+            row = AnimeRow(
                 self.__list_frame,
-                anime_record,
+                item,
                 poster_size=Metrics.ROW_WATCHING_POSTER,
                 show_progress=True,
-                action=self.__row_action(anime_record),
-                on_click=self.__on_anime_click,
-                provider_name=self.__provider_name(anime_record),
-                show_separator=(index != last_index)
+                action=self.__row_action(item),
+                on_click=self.library.open,
+                show_separator=(index != last_index),
+                accent=self.library.accent
             )
-            anime_row.grid(row=index, column=0, sticky="ew")
-            self.__rows[str(anime_record.anime_id)] = anime_row
+            row.grid(row=index, column=0, sticky="ew")
+            self.__rows[item.key] = row
 
-    def __on_episodes_refreshed(self, anime_record: AnimeRecord) -> None:
-        """Repinta en el sitio la fila, el panel y el subtítulo si el anime está en «Viendo».
+    def __on_item_refreshed(self, item: LibraryItem) -> None:
+        """Repinta en el sitio la fila, el panel y el subtítulo si la obra está en «Viendo».
 
-        :param anime_record: Fila ya releída de la BD.
+        :param item: La obra, ya releída de la biblioteca.
         """
-        anime_id = str(anime_record.anime_id)
-        if not any(str(record.anime_id) == anime_id for record in self.__watching_animes):
+        if not any(shown.key == item.key for shown in self.__items):
             return
-        self.__watching_animes = [anime_record if str(record.anime_id) == anime_id else record
-                                  for record in self.__watching_animes]
+        self.__items = [item if shown.key == item.key else shown for shown in self.__items]
 
         if self.__header is not None and self.__header.winfo_exists():
-            self.__header.set_subtitle(self.__subtitle(self.__watching_animes))
-        anime_row = self.__rows.get(anime_id)
-        if anime_row is not None and anime_row.winfo_exists():
-            anime_row.update_record(anime_record, action=self.__row_action(anime_record))
+            self.__header.set_subtitle(self.library.subtitle(DestinationKey.WATCHING, self.__items))
+        row = self.__rows.get(item.key)
+        if row is not None and row.winfo_exists():
+            row.update_item(item, action=self.__row_action(item))
         if (self.__side_panel is not None and self.__side_panel.winfo_exists()
-                and str(self.__side_panel.anime_record.anime_id) == anime_id):
-            self.__side_panel.update_record(anime_record)
+                and self.__side_panel.item.key == item.key):
+            self.__side_panel.update_item(item)
 
-    def __row_action(self, anime_record: AnimeRecord) -> Optional[RowAction]:
+    def __row_action(self, item: LibraryItem) -> Optional[RowAction]:
         """La píldora «Episodio N →» que sale al pasar el ratón por la fila.
 
-        No la lleva un anime del que ya has visto todo: ahí no hay siguiente
-        episodio al que saltar.
+        No la lleva una obra de la que ya no queda nada: ahí no hay a dónde saltar.
         """
-        next_episode, _episodes, _fraction = resume_progress(anime_record)
-        if next_episode is None:
+        if item.progress.row_action is None:
             return None
-        return RowAction(f"Episodio {next_episode} →", self.__on_row_action)
+        return RowAction(item.progress.row_action, self.__on_row_action)
 
     # ------------------------------------------------------------------
     # Navegación
     # ------------------------------------------------------------------
-    def __search_anime(self, search_entry: ctk.CTkEntry):
+    def __search_items(self, search_entry: ctk.CTkEntry):
         # Las dos búsquedas se suman: la local no depende del proveedor y la
         # del proveedor encuentra alias que el título guardado no conoce
-        # ("Solo Leveling" -> "Ore dake Level Up na Ken"). Ver SavedAnimeSearch.
+        # ("Solo Leveling" -> "Ore dake Level Up na Ken"). Ver SavedSearch.
         self.__search.search(search_entry.get())
 
-    def __on_row_action(self, anime_record: AnimeRecord):
-        """Abre la ficha del anime con el próximo episodio ya desplegado.
-
-        No fuerza orden ascendente (al revés que «Empezar» en Pendientes): con
-        un anime largo servido de mayor a menor, forzarlo dejaría fuera de los
-        25 primeros el episodio por el que va el usuario.
-
-        :param anime_record: Fila cuya ficha se abre.
-        """
-        next_episode, _episodes, _fraction = resume_progress(anime_record)
-        open_saved_anime(self.main_window, anime_record.anime_id, focus_episode=next_episode)
-
-    def __on_anime_click(self, anime_id: Union[str, int]):
-        """Abre la ficha de un anime de «Viendo» por el proveedor de su fila."""
-        open_saved_anime(self.main_window, anime_id)
+    def __on_row_action(self, key: str):
+        """Abre la ficha de la obra con lo siguiente que toca ya desplegado."""
+        self.library.open(key, at_next=True)

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "genre_chips.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Fichas de género: la fila de filtros con lo elegido siempre a la vista.
@@ -19,13 +19,13 @@ Los dos glifos —la ✕ y el chevrón— se dibujan con PIL en tiempo de ejecuc
 como el resto de iconos propios de la interfaz.
 """
 
-from typing import Callable, Dict, List, Optional, Tuple
+from enum import Enum
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import customtkinter as ctk
 from PIL import Image, ImageDraw
 
-from APIs.common.models import AnimeGenreFilter
-from gui.theme import ColorToken, Metrics, Theme
+from gui.theme import ANIME_ACCENT, Accent, ColorToken, Metrics, Theme
 from utils.utils import refactor_genre_text
 
 #: Factor de supermuestreo del dibujo de los glifos. Mismo motivo que en las
@@ -129,22 +129,29 @@ class GenreChips(ctk.CTkFrame):
     #: desplegada y los márgenes del contenido.
     FALLBACK_WIDTH: int = Metrics.WINDOW_W - Metrics.SIDEBAR_W - 2 * Metrics.CONTENT_PAD_X
 
-    def __init__(self, parent, on_change: Optional[Callable[[List[AnimeGenreFilter]], None]] = None,
-                 max_width: Optional[int] = None, **kwargs):
+    def __init__(self, parent, genres: Sequence[Enum],
+                 on_change: Optional[Callable[[List[Enum]], None]] = None,
+                 max_width: Optional[int] = None,
+                 accent: Accent = ANIME_ACCENT, **kwargs):
         """Construye la fila de fichas.
 
         :param parent: Normalmente main_window.content_frame.
+        :param genres: Catálogo de géneros del medio, en el orden en que se ofrecen.
+            De cada uno se lee su ``name``.
         :param on_change: Recibe la lista de géneros seleccionados cada vez que cambia.
         :param max_width: Ancho en el que envolver; si se omite, se mide el
             contenedor al pintar y se re-envuelve cuando cambie de tamaño.
+        :param accent: Acento del medio al que pertenece.
         """
         # height=1 por lo de siempre: un CTkFrame sin hijos conserva su alto por
         # defecto (200) como tamaño pedido y estiraría la fila que lo contiene.
         super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
 
+        self.__genres: List[Enum] = list(genres)
+        self.__accent = accent
         self.__on_change = on_change
         self.__max_width = max_width
-        self.__selected: List[AnimeGenreFilter] = []
+        self.__selected: List[Enum] = []
         self.__expanded = False
         self.__chips: List[ctk.CTkButton] = []
         #: Ancho con el que se hizo el último envuelto. Sirve para no repintar
@@ -162,18 +169,18 @@ class GenreChips(ctk.CTkFrame):
     # ------------------------------------------------------------------
     # Estado
     # ------------------------------------------------------------------
-    def selected(self) -> List[AnimeGenreFilter]:
-        """Géneros seleccionados, en el orden del enum. Copia: modificarla no afecta."""
+    def selected(self) -> List[Enum]:
+        """Géneros seleccionados, en el orden del catálogo. Copia: modificarla no afecta."""
         return list(self.__selected)
 
-    def set_selected(self, genres: Optional[List[AnimeGenreFilter]]) -> None:
+    def set_selected(self, genres: Optional[List[Enum]]) -> None:
         """Fija la selección y repinta. **No** llama a ``on_change``.
 
         Lo usa la vista al volver a entrar en la pestaña para recuperar el filtro
         de la última búsqueda sin relanzarla.
         """
         chosen = set(genres or [])
-        self.__selected = [genre for genre in AnimeGenreFilter if genre in chosen]
+        self.__selected = [genre for genre in self.__genres if genre in chosen]
         self.show()
 
     # ------------------------------------------------------------------
@@ -195,7 +202,7 @@ class GenreChips(ctk.CTkFrame):
             chip = self.__build_chip(
                 text=refactor_genre_text(genre.name),
                 selected=is_selected,
-                icon=_glyph_image("cross", Theme.ACCENT) if is_selected else None,
+                icon=_glyph_image("cross", self.__accent.base) if is_selected else None,
                 command=lambda chosen=genre: self.__toggle(chosen)
             )
             row, used = self.__place_chip(chip, row, used, available)
@@ -214,22 +221,22 @@ class GenreChips(ctk.CTkFrame):
         self.configure(width=available,
                        height=(row + 1) * (self.CHIP_H + self.CHIP_GAP) - self.CHIP_GAP)
 
-    def __visible_genres(self) -> List[AnimeGenreFilter]:
+    def __visible_genres(self) -> List[Enum]:
         """Las seleccionadas primero; después, las que toque enseñar.
 
         Las seleccionadas se quedan **siempre** a la vista aunque estén plegadas
         las demás: son el motivo por el que la lista de resultados es la que es.
         """
-        rest = [genre for genre in AnimeGenreFilter if genre not in self.__selected]
+        rest = [genre for genre in self.__genres if genre not in self.__selected]
         if not self.__expanded:
             rest = rest[:max(0, self.VISIBLE_GENRES - len(self.__selected))]
         return self.__selected + rest
 
-    def __hidden_genres(self) -> List[AnimeGenreFilter]:
+    def __hidden_genres(self) -> List[Enum]:
         """Las que no se están viendo ahora mismo."""
         if self.__expanded:
             return []
-        rest = [genre for genre in AnimeGenreFilter if genre not in self.__selected]
+        rest = [genre for genre in self.__genres if genre not in self.__selected]
         return rest[max(0, self.VISIBLE_GENRES - len(self.__selected)):]
 
     def __build_chip(self, text: str, selected: bool, icon: Optional[ctk.CTkImage],
@@ -249,11 +256,11 @@ class GenreChips(ctk.CTkFrame):
             height=self.CHIP_H,
             corner_radius=Metrics.pill_radius(self.CHIP_H),
             font=chip_font,
-            fg_color=Theme.ACCENT_SOFT if selected else Theme.CARD,
-            hover_color=Theme.ACCENT_SOFT if selected else Theme.CARD_HOVER,
-            text_color=Theme.ACCENT if selected else Theme.TXT_2,
+            fg_color=self.__accent.soft if selected else Theme.CARD,
+            hover_color=self.__accent.soft if selected else Theme.CARD_HOVER,
+            text_color=self.__accent.base if selected else Theme.TXT_2,
             border_width=1,
-            border_color=Theme.ACCENT if selected else Theme.LINE,
+            border_color=self.__accent.base if selected else Theme.LINE,
             command=command
         )
 
@@ -321,14 +328,14 @@ class GenreChips(ctk.CTkFrame):
     # ------------------------------------------------------------------
     # Interacción
     # ------------------------------------------------------------------
-    def __toggle(self, genre: AnimeGenreFilter) -> None:
+    def __toggle(self, genre: Enum) -> None:
         """Añade o quita un género de la selección, repinta y avisa a on_change."""
         if genre in self.__selected:
             self.__selected.remove(genre)
         else:
-            # Se mantiene el orden del enum y no el de pulsación: así la fila no
+            # Se mantiene el orden del catálogo y no el de pulsación: así la fila no
             # baila cuando quitas una ficha de en medio y vuelves a ponerla.
-            self.__selected = [candidate for candidate in AnimeGenreFilter
+            self.__selected = [candidate for candidate in self.__genres
                                if candidate in self.__selected or candidate == genre]
         self.show()
         if self.__on_change is not None:

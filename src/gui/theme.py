@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "theme.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Tokens visuales del rediseño: **la única fuente de verdad** de colores, tipografía y medidas.
@@ -20,6 +20,7 @@ reventaría.
 
 import tkinter
 
+from dataclasses import dataclass
 from typing import Dict, List, Tuple
 
 import customtkinter as ctk
@@ -222,6 +223,21 @@ class Theme:
             overflow = overflow[:-1]
         lines.append(overflow.rstrip() + "…")
         return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class Accent:
+    """Los tres tonos del acento de un medio, que siempre van juntos."""
+
+    base: ColorToken
+    #: Fondo suave de lo que está activo.
+    soft: ColorToken
+    #: Texto sobre ``base``.
+    ink: ColorToken
+
+
+ANIME_ACCENT = Accent(Theme.ACCENT, Theme.ACCENT_SOFT, Theme.ACCENT_INK)
+MANGA_ACCENT = Accent(Theme.MANGA_ACCENT, Theme.MANGA_ACCENT_SOFT, Theme.MANGA_ACCENT_INK)
 
 
 class Metrics:
