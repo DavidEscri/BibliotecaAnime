@@ -113,6 +113,7 @@ a = Analysis(
         'gui.media_mode',
         'gui.media_source',
         'gui.provider_queue',
+        'gui.sheet_history',
         'utils.buttons.utilsButtons',
         'utils.covers',
         'utils.db.sqlite',

@@ -25,7 +25,7 @@ import webbrowser
 import customtkinter as ctk
 
 from collections import OrderedDict
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from tkinter import messagebox
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 from PIL import Image
@@ -48,6 +48,7 @@ from gui.components.tab_bar import TabBar
 from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished, player_icon
 from gui.franchise_service import FormatHint, FranchiseLine, closest_related, deduce_format_from_title
 from gui.library_item import statuses_of
+from gui.sheet_history import BackLink, SheetVisit
 from gui.theme import Metrics, Theme
 from utils.utils import refactor_genre_text, download_poster, find_cached_poster_path, \
     load_rounded_image, download_anime_poster_by_status, move_anime_poster_by_status, \
@@ -109,7 +110,6 @@ INFO_GAPS = (16, 18, 18)
 #: «← Volver a …» encima de la ficha y su separación con ella.
 BACK_PAD_TOP = 16
 BACK_GAP = 10
-BACK_TITLE_W = 520
 #: Ancho máximo del bloque de la barra de vistos.
 SEEN_W = 420
 #: Alto del botón «Actualizar a …» del bloque de proveedor.
@@ -188,19 +188,6 @@ GROUP_OVAS = "OVAs y especiales"
 GROUP_ALTERNATIVES = "Versiones alternativas"
 GROUP_UNKNOWN = "Sin formato"
 RELATION_GROUPS = (GROUP_MOVIES, GROUP_SERIES, GROUP_OVAS, GROUP_ALTERNATIVES, GROUP_UNKNOWN)
-
-
-@dataclass(frozen=True)
-class SheetVisit:
-    """Una ficha de la que se ha salido abriendo un relacionado, para poder volver a ella sin red.
-
-    :ivar anime_info: La ficha tal como estaba en pantalla.
-    :ivar provider_id: Proveedor que la sirvió.
-    :ivar anime_record: Fila guardada con la que se abrió, para conservar su identidad de persistencia.
-    """
-    anime_info: AnimeInfo
-    provider_id: Optional[AnimeProviderId]
-    anime_record: Optional[AnimeRecord]
 
 
 # TODO: Agregar botón para alternar entre el manga y el anime.
@@ -843,7 +830,7 @@ class AnimeWindowViewer:
             head = ctk.CTkFrame(content, height=1, fg_color=Theme.TRANSPARENT)
             head.grid(row=0, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X)
             head.grid_columnconfigure(0, weight=1)
-            self.__build_back_button(head)
+            BackLink(head, self.__history).grid(row=0, column=0, sticky="w", pady=(BACK_PAD_TOP, 0))
             sheet = ctk.CTkFrame(head, fg_color=Theme.TRANSPARENT)
             sheet.grid(row=1, column=0, sticky="ew", pady=(BACK_GAP, 0))
         else:
@@ -1321,33 +1308,17 @@ class AnimeWindowViewer:
     # ------------------------------------------------------------------
     # Navegación entre fichas
     # ------------------------------------------------------------------
-    def __build_back_button(self, head: ctk.CTkFrame) -> None:
-        """«← Volver a <título>» de la ficha de la que se viene."""
-        font = Theme.font(Theme.T_UI[0], True)
-        title = Theme.ellipsize(self.__history[-1].anime_info.title or "", font, BACK_TITLE_W, 1)
-        back_button = ctk.CTkButton(
-            head,
-            text=f"← Volver a {title}",
-            width=1,
-            height=26,
-            corner_radius=Metrics.RADIUS_CONTROL,
-            font=font,
-            fg_color=Theme.TRANSPARENT,
-            hover_color=Theme.ACCENT_SOFT,
-            text_color=Theme.ACCENT,
-            command=self.__go_back
-        )
-        back_button.grid(row=0, column=0, sticky="w", pady=(BACK_PAD_TOP, 0))
+    def __visit(self) -> SheetVisit:
+        """Esta ficha tal como está en pantalla y con su fila guardada, para volver a ella sin red."""
+        # Sin capturar self: el historial retendría la ficha entera, con sus widgets ya destruidos.
+        main_window, anime_info = self.main_window, self.anime_info
+        provider_id, anime_record = self.provider_id, self.__anime_record
 
-    def __go_back(self) -> None:
-        """Vuelve a la ficha anterior tal como estaba, en Episodios y sin salir a la red."""
-        if not self.__history:
-            return
-        visit, rest = self.__history[-1], self.__history[:-1]
-        # after() y no una llamada directa: la ficha nueva destruye el botón cuyo clic se está atendiendo.
-        self.main_window.after(0, lambda: AnimeWindowViewer(
-            self.main_window, visit.anime_info, visit.provider_id, anime_record=visit.anime_record,
-            history=rest).display_anime_info())
+        def _reopen(history: List[SheetVisit]) -> None:
+            AnimeWindowViewer(main_window, anime_info, provider_id, anime_record=anime_record,
+                              history=history).display_anime_info()
+
+        return SheetVisit(anime_info.title or "", _reopen)
 
     def __is_on_screen(self) -> bool:
         """Si esta ficha sigue en pantalla: el usuario puede haberse ido a otra vista o a otra ficha."""
@@ -1366,7 +1337,7 @@ class AnimeWindowViewer:
         :param focus_episode: Episodio por el que abrirla, ya desplegado.
         :param force_ascending: Fuerza el orden ascendente de sus episodios.
         """
-        history = self.__history + [SheetVisit(self.anime_info, self.provider_id, self.__anime_record)]
+        history = self.__history + [self.__visit()]
         animes_persistence = self.main_window.animes_persistence
         anime_record = animes_persistence.get_anime_by_anime_id(str(anime_id))
         if anime_record is None:
