@@ -4,7 +4,7 @@ incrustados como un objeto JS dentro de un <script> con `kit.start(app, element,
 no como HTML navegable por selectores. Se extraen con regex, con fallback al DOM.
 """
 __author__ = "Jose David Escribano Orts"
-__subsystem__ = "APIs.animeav1"
+__subsystem__ = "APIs.anime.animeav1"
 __module__ = "animeav1.py"
 __version__ = "0.7"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}

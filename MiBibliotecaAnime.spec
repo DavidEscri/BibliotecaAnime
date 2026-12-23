@@ -44,9 +44,9 @@ a = Analysis(
         ('resources/images/utils', 'resources/images/utils')
     ],
     hiddenimports=[
-        'APIs.animeflv.animeflv',
-        'APIs.animeav1.animeav1',
-        'APIs.jkanime.jkanime',
+        'APIs.anime.animeflv.animeflv',
+        'APIs.anime.animeav1.animeav1',
+        'APIs.anime.jkanime.jkanime',
         'APIs.common.animeProviderMgr',
         'APIs.common.models',
         'APIs.resolvers.base',
