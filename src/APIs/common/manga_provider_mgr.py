@@ -70,6 +70,9 @@ class MangaProvider(ProviderBase, ABC):
     #: False si enlaza imágenes de servidores ajenos, que pueden estar muertas.
     HOSTS_ITS_IMAGES: bool = True
 
+    #: False si tiene tan pocas obras que no da para recomendar.
+    LARGE_CATALOGUE: bool = True
+
     @abstractmethod
     def search_by_query(self, query: str, page: int = 1) -> SearchPage:
         """Busca obras por texto. Puede devolver ruido: comparar títulos es de quien llama.

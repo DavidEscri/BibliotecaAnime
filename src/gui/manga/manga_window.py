@@ -20,7 +20,7 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 import customtkinter as ctk
 from PIL import Image
 
-from APIs.common.manga_models import Capability, MangaGenre, MangaInfo, MangaOrder, PublicationStatus
+from APIs.common.manga_models import Capability, MangaGenre, MangaInfo, MangaOrder, MangaProviderId, PublicationStatus
 from APIs.common.manga_rules import ChapterEntry, Match, chapter_key, chapter_order, counted_numbers, same_work
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
@@ -299,7 +299,8 @@ class MangaSheet:
         if total and upcoming is None:
             caption += " · leído entero" if work.publication.status is PublicationStatus.FINISHED else " · estás al día"
         self.__seen_bar.show(done, total, caption)
-        if upcoming is None:
+        if upcoming is None or not (done or work.position(upcoming) is not None):
+            # Sin empezar no hace falta: para eso está la lista, justo debajo.
             self.__read_button.grid_remove()
         else:
             self.__read_button.configure(text=f"  {self.__read_text(upcoming)}  ")
@@ -308,13 +309,13 @@ class MangaSheet:
         self.__refresh_note()
 
     def __read_text(self, key: str) -> str:
-        """:return: Lo que hace el botón grande: «Continuar por el 49 · 42 %», o «Empezar»."""
+        """:return: Lo que hace el botón grande: «Continuar por el 49 · 42 %»."""
         position = self.__work.position(key)
         if position is not None:
             where = (f"{round(position.ratio * 100)} %" if position.strips or not position.total_pages
                      else f"página {min(position.page + 1, position.total_pages)}")
             return f"Continuar por el {chapter_number(key)} · {where}"
-        return f"Continuar por el {chapter_number(key)}" if self.__work.read_count else "Empezar"
+        return f"Continuar por el {chapter_number(key)}"
 
     def __refresh_note(self) -> None:
         """La línea de debajo del botón: si puede ser una que ya tienes, o por qué sale en la portada sin haberla guardado."""
@@ -398,7 +399,7 @@ class MangaSheet:
         self.__tabs.grid(row=1, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(TABS_PAD_TOP, TABS_PAD_BOTTOM))
         self.__tabs.add_tab(TAB_CHAPTERS, "Capítulos", self.__build_chapters_tab,
                             count=work.total_count if self.__is_painted_ready else None)
-        if self.__is_painted_ready and self.__recommendation_genres():
+        if self.__is_painted_ready and self.__recommendation_source() is not None:
             self.__tabs.add_tab(TAB_RECOMMENDATIONS, "Te puede interesar", self.__build_recommendations_tab)
 
     def __on_tab(self, key: str) -> None:
@@ -622,19 +623,32 @@ class MangaSheet:
     # ------------------------------------------------------------------
     # Te puede interesar
     # ------------------------------------------------------------------
-    def __recommendation_genres(self) -> List[MangaGenre]:
-        """:return: Los géneros por los que buscar en el sitio elegido: los dos primeros que sepa combinar, o uno. Vacío si no filtra."""
-        provider_id = self.__hub.provider_mgr.get_default_provider_id()
-        if provider_id is None:
-            return []
+    def __recommendation_source(self) -> Optional[Tuple[MangaProviderId, List[MangaGenre]]]:
+        """De qué sitio salen las recomendaciones: del elegido, si da para ello, o del primero que sí.
+
+        Da para ello el que filtra por género, sabe cuáles gustan más y tiene muchas obras. Si no hay
+        ninguno, vale el que al menos filtre.
+
+        :return: El sitio y los géneros por los que preguntarle, o None si ninguno filtra por los de esta obra.
+        """
+        manager = self.__hub.provider_mgr
+        chosen = manager.get_default_provider_id()
+        # sorted() respeta el orden de registro: solo pasa delante el elegido.
+        sources = [(provider_id, genres) for provider_id in sorted(manager.list_providers(), key=lambda one: one is not chosen)
+                   if (genres := self.__recommendation_genres(provider_id))]
+        return next(((provider_id, genres) for provider_id, genres in sources
+                     if manager.get(provider_id).LARGE_CATALOGUE
+                     and Capability.ORDER_POPULARITY in manager.get(provider_id).CAPABILITIES), sources[0] if sources else None)
+
+    def __recommendation_genres(self, provider_id: MangaProviderId) -> List[MangaGenre]:
+        """:return: Los géneros por los que buscar en un sitio: los dos primeros que sepa combinar, o uno. Vacío si no filtra."""
         provider, values = self.__hub.provider_mgr.get(provider_id), self.__work.info.genres or []
         genres = sorted((genre for genre in MangaGenre if genre.value in values and provider.can_combine([genre])),
                         key=lambda genre: values.index(genre.value))
         return next((list(pair) for pair in combinations(genres, 2) if provider.can_combine(list(pair))), genres[:1])
 
     def __build_recommendations_tab(self, body: ctk.CTkFrame, _tools: ctk.CTkFrame) -> None:
-        genres, manager = self.__recommendation_genres(), self.__hub.provider_mgr
-        provider_id = manager.get_default_provider_id()
+        (provider_id, genres), manager = self.__recommendation_source(), self.__hub.provider_mgr
         order = (MangaOrder.POPULARITY if Capability.ORDER_POPULARITY in manager.get(provider_id).CAPABILITIES
                  else MangaOrder.RELEVANCE)
 

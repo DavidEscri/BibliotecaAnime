@@ -499,9 +499,14 @@ Una fila por capítulo, sin corte: nombre, estado e interruptor. El estado dice,
 
 ⚠️ **`deactivate()` hay que llamarlo a mano al cambiar de pestaña**: esconder un marco no manda `<Unmap>` a sus hijos.
 
+**El botón grande solo sale si la obra está empezada** («Continuar por el 49 · 42 %»). Sin empezar no hay ninguno: se entra por la lista (decisión del usuario, 2026-12-23).
+
+**«Te puede interesar»** pregunta al sitio elegido si da para recomendar: filtra por algún género de la obra, ordena por popularidad y tiene catálogo (`LARGE_CATALOGUE`). Si no, al primero registrado que cumpla, y si no hay ninguno, al que al menos filtre. Hoy, con LeerCapitulo elegido recomienda ManhwaWeb: LeerCapitulo solo ordena de la A a la Z y daría siempre los
+mismos títulos. Se busca por los dos primeros géneros que ese sitio sepa combinar (`can_combine()`).
+
 ### 5.5 · Leer
 
-Pulsar una fila, el botón grande o un capítulo de la portada abre `MainWindow.show_reader_frame()`: el panel ocupa la columna y la ficha se esconde debajo, sin destruirse. Las páginas se piden **ahí**.
+Pulsar una fila, «Continuar por el…» o un capítulo de la portada abre `MainWindow.show_reader_frame()`: el panel ocupa la columna y la ficha se esconde debajo, sin destruirse. Las páginas se piden **ahí**.
 
 `ReaderHost` prueba las versiones del capítulo en orden, cada una una vez: la de la ficha y luego las demás. Pasa a la siguiente si el sitio no da las páginas o si sus dos primeras imágenes no llegan, y lo dice: «LeerCapitulo no responde. Seguimos en ManhwaWeb». Si no queda ninguna, una tarjeta explica por qué y ofrece el navegador; **no lo abre por su
 cuenta**. Se abre por donde se dejó y, si el otro sitio lo reparte en otras páginas, a la misma altura.
