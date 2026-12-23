@@ -16,15 +16,16 @@ import threading
 from dataclasses import replace
 from datetime import timedelta
 from enum import Enum
-from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set
+from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
-from APIs.common.manga_models import MangaInfo, MangaProviderId
+from APIs.common.manga_models import MangaInfo, MangaProviderId, PublicationStatus
 from APIs.common.manga_provider_mgr import Answer, Outcome
-from APIs.common.manga_rules import ChapterEntry, Match, Verdict, chapter_order, same_work
+from APIs.common.manga_rules import ChapterEntry, Match, Verdict, chapter_order, counted_numbers, same_work
 from dataPersistence.chapter_set import ChapterSet
 from dataPersistence.library_status import LibraryStatus
-from dataPersistence.manga_records import USER, ChapterProgress, Link, MangaRecord, now
+from dataPersistence.manga_records import APP, USER, ChapterProgress, Link, MangaRecord, now
 from gui.library_item import statuses_of
+from gui.manga.manga_texts import volume_of
 
 #: Tiempo durante el que lo mirado de un sitio vale, y durante el que no se vuelve a buscar donde no estaba.
 _LINK_FRESH = timedelta(minutes=30)
@@ -71,6 +72,8 @@ class Work:
         self.state = WorkState.LOADING
         #: Lo último que había visto el usuario al abrirla: de ahí sale qué es nuevo.
         self.seen_until: Optional[str] = None
+        #: Sección de la que ha salido al pasar sola a «Finalizados» en esta visita; None si no ha pasado.
+        self.auto_finished_from: Optional[LibraryStatus] = None
         self.__on_change: Callable[[], None] = lambda: None
         self.__chapters = ChapterSet()
         if record is not None:
@@ -303,6 +306,151 @@ class Work:
         self.__hub.library()
 
     # ------------------------------------------------------------------
+    # Orden de lectura
+    # ------------------------------------------------------------------
+    def __neighbour(self, key: str, step: int) -> Optional[str]:
+        index = next((index for index, entry in enumerate(self.entries) if entry.key == key), None)
+        if index is None or not 0 <= index + step < len(self.entries):
+            return None
+        return self.entries[index + step].key
+
+    def following(self, key: str) -> Optional[str]:
+        """:return: El capítulo que va detrás en la lista, partes incluidas. Tras el último número no van los que no lo llevan."""
+        after = self.__neighbour(key, 1)
+        return after if after is not None and after.startswith("x:") == key.startswith("x:") else None
+
+    def preceding(self, key: str) -> Optional[str]:
+        """:return: El que va delante en la lista, o None si es el primero."""
+        return self.__neighbour(key, -1)
+
+    def is_part(self, key: str) -> bool:
+        """:return: Si es una parte (139.1) de un capítulo que existe entero: puede ser el mismo en otra versión."""
+        season, _, number = key.rpartition(":")
+        whole = number.split(".")[0]
+        return "." in number and whole != "0" and self.entry(f"{season}:{whole}" if season else whole) is not None
+
+    def following_number(self, key: str) -> Optional[str]:
+        """:return: El siguiente capítulo saltándose las partes de éste."""
+        after = self.following(key)
+        while after is not None and self.is_part(after):
+            after = self.following(after)
+        return after
+
+    def missing_before(self, key: str, following: str) -> Optional[Tuple[int, int]]:
+        """:return: Primer y último número que faltan entre dos capítulos seguidos de la lista, o None si no falta ninguno."""
+        (season, number, _), (next_season, next_number, _) = chapter_order(key), chapter_order(following)
+        first, last = int(number) + 1, int(next_number) - 1
+        return (first, last) if season == next_season and first <= last and not following.startswith("x:") else None
+
+    def missing_reason(self) -> str:
+        """:return: Por qué faltan capítulos: nadie los tiene, o es que aún no lo sabemos."""
+        if self.waiting:
+            return "Los estamos buscando en los demás sitios."
+        manager = self.__hub.provider_mgr
+        if self.failures or any(map(manager.is_paused, manager.list_providers())):
+            return "No los tiene ninguno de los sitios que han contestado."
+        return "No los tiene ningún sitio."
+
+    def unread_before(self, key: str) -> List[int]:
+        """Los números sin leer que van antes de un capítulo, para ofrecer marcarlos.
+
+        Solo si el que va justo antes es uno de ellos: a quien empezó por el 86 se le pregunta
+        al acabar el 86, y no otra vez en cada uno de los siguientes.
+        """
+        if key.startswith("x:"):
+            return []
+        season, number, _ = chapter_order(key)
+        by_number: Dict[int, List[str]] = {}
+        for entry in self.entries:
+            order = chapter_order(entry.key)
+            if order[0] == season and 1 <= int(order[1]) < int(number):
+                by_number.setdefault(int(order[1]), []).append(entry.key)
+        prefix = f"t{season}:" if season else ""
+        unread = [number for number, keys in by_number.items()
+                  if f"{prefix}{number}" not in self.read and not all(key in self.read for key in keys)]
+        return unread if unread and unread[-1] == max(by_number) else []
+
+    def volume_of(self, key: str) -> str:
+        """:return: El tomo en el que está un capítulo, o vacío si no se sabe."""
+        return volume_of(self.record.volumes, key) if self.record is not None else ""
+
+    # ------------------------------------------------------------------
+    # Leer
+    # ------------------------------------------------------------------
+    def save_place(self, progress: ChapterProgress) -> bool:
+        """Guarda por dónde va un capítulo. Si la obra no está en la biblioteca, le crea la fila, sin ningún estado.
+
+        Releer uno terminado no cambia nada: por dónde se sigue es por el que toca, no por el que se repasa.
+
+        :return: False si no se ha podido, o si antes hay que preguntar si es otra que ya se tiene.
+        """
+        if progress.chapter_key in self.read:
+            return True
+        if not self.__ensure_record(lambda _record: None):
+            return False
+        if not self.__hub.persistence.save_position(self.record.id, progress):
+            return False
+        self.progress[progress.chapter_key] = progress
+        return True
+
+    def finish(self, progress: ChapterProgress) -> bool:
+        """Marca como leído un capítulo, y solo ése, al terminarlo en el lector.
+
+        La obra que se empieza pasa a «Leyendo»; la que se termina, si ha acabado, a «Finalizados».
+
+        :return: False si no se ha podido guardar.
+        """
+        if progress.chapter_key in self.read:
+            return True
+        if not self.__ensure_record(lambda _record: None):
+            return False
+        persistence = self.__hub.persistence
+        if not persistence.finish_chapter(self.record.id, progress):
+            return False
+        if self.record.library_status in (None, LibraryStatus.PENDING):
+            persistence.set_status(self.record.id, LibraryStatus.WATCHING, True)
+        self.reload()
+        self.__finish_if_read_whole()
+        self.__hub.library()
+        return True
+
+    def is_read_whole(self) -> bool:
+        """:return: Si se ha leído el último capítulo y no queda ninguno desde el primero que se leyó.
+
+        No pide que se empezara por el 1: quien sigue en el 86 después del anime también la termina. Haber
+        abierto solo el último no es leerla.
+        """
+        last = self.__chapters.last_number()
+        first_read = next((key for key in self.read if counted_numbers([key])), None)
+        if last is None or first_read is None or self.__chapters.next_unread(self.read, first_read) is not None:
+            return False
+        return self.read_count > 1 or self.total_count == 1
+
+    def __finish_if_read_whole(self) -> None:
+        """Pasa la obra a «Finalizados» si ha acabado y se ha leído, salvo que el usuario ya dijera que no."""
+        record, last = self.record, self.__chapters.last_number()
+        if (self.publication.status is not PublicationStatus.FINISHED or record.is_finished or not self.is_read_whole()
+                or (record.auto_finish_declined is not None and last <= record.auto_finish_declined)):
+            return
+        previous = record.library_status
+        if self.__hub.persistence.set_status(record.id, LibraryStatus.FINISHED, True, by=APP):
+            self.auto_finished_from = previous
+            self.reload()
+
+    def undo_auto_finish(self) -> None:
+        """Devuelve a su sección la obra que se acaba de pasar sola a «Finalizados»."""
+        self.__hub.persistence.undo_auto_finish(self.record.id, self.auto_finished_from)
+        self.auto_finished_from = None
+        self.reload()
+        self.__hub.library()
+
+    def set_rating(self, rating: Optional[int]) -> bool:
+        saved = self.__hub.persistence.set_rating(self.record.id, rating)
+        self.reload()
+        self.__hub.library()
+        return saved
+
+    # ------------------------------------------------------------------
     # Lo que cambia el usuario
     # ------------------------------------------------------------------
     def __ensure_record(self, ask_same: AskSame) -> bool:
@@ -349,11 +497,12 @@ class Work:
         self.__hub.library()
         return changed
 
-    def set_read(self, key: str, read: bool, ask_same: AskSame) -> Optional[List[str]]:
+    def set_read(self, key: str, read: bool, ask_same: AskSame, finishes: bool = False) -> Optional[List[str]]:
         """Marca un capítulo y todos los anteriores, o desmarca solo ése.
 
         Como en el anime, marcar en una obra sin ningún estado la pone en «Leyendo».
 
+        :param finishes: Si con eso queda leída entera, la da por terminada. Es cosa del lector, no del interruptor.
         :return: Los que han cambiado, para poder deshacerlo; None si no se ha podido guardar.
         """
         if not self.__ensure_record(ask_same):
@@ -363,6 +512,8 @@ class Work:
         if changed and read and not self.statuses:
             persistence.set_status(self.record.id, LibraryStatus.WATCHING, True)
         self.reload()
+        if finishes and changed:
+            self.__finish_if_read_whole()
         self.__hub.library()
         return changed
 

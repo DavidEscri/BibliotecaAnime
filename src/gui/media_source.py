@@ -76,6 +76,17 @@ class MediaFace(ABC):
 # ----------------------------------------------------------------------
 # La biblioteca
 # ----------------------------------------------------------------------
+@dataclass(frozen=True)
+class LibraryNotice:
+    """Algo que le ha pasado a una obra sin que el usuario lo pidiera, y lo que puede hacer."""
+    item: LibraryItem
+    title: str
+    text: str
+    #: Lo que se propone, y dejarlo como estaba.
+    accept_text: str
+    dismiss_text: str
+
+
 class LibrarySource(MediaFace):
     """Lo guardado de un medio: qué hay en cada pestaña y qué se puede hacer con ello."""
 
@@ -118,6 +129,17 @@ class LibrarySource(MediaFace):
     @abstractmethod
     def set_order(self, destination: DestinationKey, order: str) -> None:
         """Guarda el criterio de orden de «Favoritos» o «Pendientes»."""
+
+    def notices(self) -> List[LibraryNotice]:
+        """:return: Lo que hay que contar encima de la lista de lo que se está viendo o leyendo. Por defecto, nada."""
+        return []
+
+    def answer_notice(self, key: str, accept: bool) -> None:
+        """Lo que se contesta a uno de esos avisos.
+
+        :param key: Obra de la que habla.
+        :param accept: True si se acepta lo que propone.
+        """
 
     @abstractmethod
     def refresh(self, items: Sequence[LibraryItem], urgent: bool = False) -> None:

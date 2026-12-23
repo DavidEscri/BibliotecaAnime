@@ -11,12 +11,13 @@ from typing import Dict, List, Optional
 from dataPersistence.library_status import LibraryStatus
 from gui.components.anime_row import AnimeRow, RowAction
 from gui.components.empty_state import EmptyState, ICON_SIZE as EMPTY_ICON_SIZE
+from gui.components.notice_card import NoticeCard
 from gui.components.side_panel import SidePanel
 from gui.components.status_pill import StatusPill
 from gui.components.view_header import ViewHeader
 from gui.library_item import LibraryItem
 from gui.media_mode import DestinationKey
-from gui.media_source import LibrarySource
+from gui.media_source import LibraryNotice, LibrarySource
 from gui.theme import Metrics, Theme
 from utils.buttons import utilsButtons
 
@@ -66,9 +67,10 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
         panel lateral. El refresco se pide igual en los dos casos.
         """
         items = self.library.items(LibraryStatus.WATCHING)
-        page = self.main_window.show_view(self, (tuple(items), tuple(self.library.recent_keys())))
+        notices = self.library.notices()
+        page = self.main_window.show_view(self, (tuple(items), tuple(self.library.recent_keys()), tuple(notices)))
         if page is not None:
-            self.__show_browser(page, items)
+            self.__show_browser(page, items, notices)
             return
         for row in self.__rows.values():
             row.refresh_hover()
@@ -78,7 +80,7 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
     # ------------------------------------------------------------------
     # Construcción de la vista
     # ------------------------------------------------------------------
-    def __show_browser(self, content: ctk.CTkFrame, items: List[LibraryItem]):
+    def __show_browser(self, content: ctk.CTkFrame, items: List[LibraryItem], notices: List[LibraryNotice]):
         self.__items = items
         self.__side_panel = None
         self.__rows = {}
@@ -104,8 +106,13 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
             empty_state.grid(row=1, column=0, pady=(60, 0))
             return
 
+        for row, notice in enumerate(notices, start=1):
+            NoticeCard(content, notice.item, notice.title, notice.text, notice.accept_text, notice.dismiss_text,
+                       lambda accept, key=notice.item.key: self.__answer_notice(key, accept), self.library.accent
+                       ).grid(row=row, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(0, 14))
+
         body = ctk.CTkFrame(content, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
-        body.grid(row=1, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(0, 24))
+        body.grid(row=1 + len(notices), column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(0, 24))
         body.grid_columnconfigure(0, weight=1)
         # El panel no lleva peso: son 290 px fijos y lo que sobra es para la lista.
         body.grid_columnconfigure(1, weight=0, minsize=Metrics.SIDE_PANEL_W)
@@ -255,6 +262,10 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
     # ------------------------------------------------------------------
     # Navegación
     # ------------------------------------------------------------------
+    def __answer_notice(self, key: str, accept: bool) -> None:
+        # after() porque la vista se puede rehacer, y con ella el botón cuyo clic se está atendiendo.
+        self.main_window.after(0, self.library.answer_notice, key, accept)
+
     def __search_items(self, search_entry: ctk.CTkEntry):
         # Las dos búsquedas se suman: la local no depende del proveedor y la
         # del proveedor encuentra alias que el título guardado no conoce

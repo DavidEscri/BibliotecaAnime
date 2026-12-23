@@ -127,6 +127,8 @@ class LeerCapitulo(MangaProvider):
     PROVIDER_SHORT_NAME = "LC"
     BASE_URL = BASE_URL
     CAPABILITIES = frozenset({Capability.LATEST, Capability.GENRES, Capability.ORDER_TITLE})
+    # Encima de sus páginas sale un anuncio que imita un «No soy un robot».
+    CLEAN_WEBSITE = False
 
     def __init__(self):
         self.__client = SiteClient(BASE_URL, BROWSER_USER_AGENT, self.REQUEST_SPACING_S,

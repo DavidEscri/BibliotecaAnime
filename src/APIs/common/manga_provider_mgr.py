@@ -73,6 +73,9 @@ class MangaProvider(ProviderBase, ABC):
     #: False si tiene tan pocas obras que no da para recomendar.
     LARGE_CATALOGUE: bool = True
 
+    #: False si su web pone delante anuncios que engañan: para salir al navegador se prefiere otro sitio.
+    CLEAN_WEBSITE: bool = True
+
     @abstractmethod
     def search_by_query(self, query: str, page: int = 1) -> SearchPage:
         """Busca obras por texto. Puede devolver ruido: comparar títulos es de quien llama.

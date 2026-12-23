@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Qué cubre** | Todo lo propio del manga: los proveedores (§1), el motor del lector (§2), la biblioteca (§3), el modo manga con sus vistas (§4) y la ficha (§5). **El modo está apagado** salvo con `BIBLIOTECA_MANGA=1`. Se puede leer un capítulo, pero todavía no guarda por dónde vas |
-| **Última revisión** | 2026-12-23: §1 a §5 |
+| **Qué cubre** | Todo lo propio del manga: los proveedores (§1), el motor del lector (§2), la biblioteca (§3), el modo manga con sus vistas (§4) y la ficha (§5). **El modo está apagado** salvo con `BIBLIOTECA_MANGA=1` |
+| **Última revisión** | 2026-12-24: §2 y §2b, y lo que cambian en §3 a §5. El resto, 2026-12-23 |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -137,6 +137,8 @@ want(mosaicos, páginas) ─► 3 hilos bajan a disco ─► 2 hilos decodifican
 
 - **Lo que se quiere se sustituye entero** en cada movimiento: tras un salto no queda trabajo viejo.
 - **El sitio es (página, fracción)**, nunca píxeles. Hasta que la página pedida se ve, manda la pedida (`__pinned`): con los altos supuestos, el lienzo puede ser más corto y recortarla.
+- 🔴 **`position()` cuenta por la línea que se lee, no por el borde de arriba**: en tira, esa línea baja por la pantalla con el avance, y al final del capítulo es la última. Así «página 12» es la misma en los controles, en la ficha y en la portada. Al cambiar de ancho, de escala o de ventana se conserva esa línea; cuando solo
+  llegan páginas, el borde de arriba, que es lo que no da saltos.
 - El bucle espera 1 ms con mosaicos por pintar, 8 con trabajo en marcha y 50 sin nada que hacer.
 - Los bytes van a `%TEMP%\MiBiblioteca\lector\<pid>\<n>`; los borra el último hilo al cerrar. `remove_stale_caches()` limpia los de procesos muertos al entrar en el modo manga.
 
@@ -155,13 +157,16 @@ want(mosaicos, páginas) ─► 3 hilos bajan a disco ─► 2 hilos decodifican
 | Aviso | Cuándo |
 |---|---|
 | `on_ready()` | Lo pedido ya se ve. Antes no hay que guardar el sitio |
-| `on_page(position)` | Cambia la página que se lee. Para el rótulo, `current_pages()`: `position()` es lo que hay en el borde de arriba, que es lo que se guarda |
-| `on_end(summary)` | Se **llega** al final, una vez por capítulo. `summary.seen` son las páginas vistas medio segundo o más: distingue leer de saltar |
-| `on_past_end()` | Se intenta **seguir** más allá del final. En tira, con la rueda hacen falta tres muescas |
+| `on_page(position)` | Cambia la página que se lee. `position()` es lo que se guarda; en doble, para rotular las dos, `current_pages()` |
+| `on_end(summary)` | Se **llega** al final. Se repite si se vuelve atrás y se llega otra vez. `summary.seen` son las páginas vistas medio segundo o más: distingue leer de saltar |
+| `on_past_end()` | Se intenta **seguir** más allá del final y de la tarjeta que haya detrás. La rueda, y una tecla que se deja pulsada, se paran antes |
 | `on_start()` | Se intenta ir antes de la primera |
 | `on_error(motivo)` | No se ve nada: fallan las dos primeras, o pasan 30 s. El lector **ya ha dejado de pedir** |
 | `on_tap()` | Clic en el centro; en tira, en cualquier sitio |
 | `on_layout()` | Ha cambiado el modo, el tamaño o la forma de las páginas |
+
+**Detrás de la última página** puede ir un widget: `set_end(tarjeta, beside)`. En tira va a continuación y se desplaza con las páginas; por páginas es una más, sola en el centro o, con `beside`, en el sitio de la página que seguiría. Es hijo del lienzo (`end_parent`) y el lector se lo queda: lo destruye al cambiarlo y al cerrar.
+**`prefetch(pages)`** baja las dos primeras páginas de otro capítulo; `open()` con las mismas `pages` las aprovecha. `add_key()` ata una tecla que solo existe con el teclado en las páginas, y `set_cursor_hiding()` esconde el puntero quieto.
 
 ### 2.4 · Descargas y fallos
 
@@ -219,6 +224,97 @@ Al abrir un capítulo de 45 páginas y cerrarlo en la segunda se bajan 7-10.
 
 ---
 
+## 2b. Leer en la aplicación
+
+### 2b.1 · Las piezas
+
+| Módulo | Qué es |
+|---|---|
+| `gui/manga/reader_host.py` | `ReaderHost`: el que decide. Uno por visita al lector, que vale para todos los capítulos que se lean seguidos |
+| `gui/manga/reading.py` | Sin Tk: `ReadingLog` (cuándo se guarda y qué cuenta como leído) y `chapter_end()` (qué hay detrás de un capítulo) |
+| `gui/manga/work.py` | `save_place()`, `finish()`, `following()`, `unread_before()`, `is_read_whole()`: lo que toca la biblioteca |
+| `gui/components/reader_controls.py` | Los mandos en sus dos formas: `ReaderInfo` y `ReaderBar` dentro de la ventana; `ReaderMargins`, a pantalla completa. Pintan el mismo `ReaderView` y llaman a las mismas `ReaderActions` |
+| `gui/components/chapter_end.py` | `ChapterEndCard`, con lo que diga un `EndContent` |
+| `gui/components/reader_help.py`, `notice_card.py` | La ayuda de las teclas; el aviso de «ha vuelto» en «Leyendo» |
+
+### 2b.2 · Qué se guarda y cuándo
+
+- **El sitio**, a los 2 s de parar, cada 10 s si no se para y siempre al salir: al cambiar de capítulo, de vista o de medio y al cerrar la ventana. ✅ Matando el proceso leyendo sin parar, menos de 10 s perdidos.
+- 🔴 **Nada hasta que el usuario se mueve** (`MangaReader.moved`): abrir el 60 por curiosidad y cerrarlo no puede cambiar que ibas por el 49. Que lleguen páginas mueve un poco el sitio y no cuenta.
+- 🔴 **Releer uno ya leído no guarda nada**: por dónde se sigue es por el que toca, no por el que se repasa.
+- **La obra que no está en la biblioteca** gana su fila, sin estado, la primera vez que hay algo que guardar. Al acabar un capítulo pasa a «Leyendo». Una pendiente, también.
+- Si hay una duda de identidad sin contestar, se pregunta **antes** de abrir el lector: de la respuesta depende en qué fila se guarda.
+- El modo y el ancho valen para todas las obras (`reader_mode`, `reader_width`). Un capítulo en tiras se lee en tira sin cambiar el modo elegido. Se escriben en un hilo (`MangaHub.remember()`).
+- `last_opened_media` apunta lo último abierto de los dos medios. En el anime va en la misma transacción que `last_watched_anime_ids`: sigue siendo una escritura.
+
+### 2b.3 · Leído, y no saltado
+
+🔴 **Llegar al final no basta.** Tienen que haberse visto (medio segundo) el 80 % de las páginas desde donde se abrió, o desde más atrás si se ha vuelto. Con `Fin` o con la barra no se marca, y la tarjeta lo dice y ofrece marcarlo. Quien abre ya por la última página tampoco la marca sin bajar por ella: si hubiera llegado
+leyendo, constaría.
+
+El lector marca **solo ese capítulo**. Los anteriores sin marcar se ofrecen, y solo si el que va justo antes es uno de ellos: a quien empieza por el 86 se le pregunta una vez.
+
+### 2b.4 · Lo que viene después
+
+La tarjeta sale sola al terminar. **El capítulo siguiente no empieza solo**: la rueda se para en ella, y → la pasa.
+
+| Final | Cuándo |
+|---|---|
+| Sigue el N+1 | Lo normal |
+| «El siguiente que hay es el 712» | Faltan capítulos en medio, y se dice por qué |
+| «Después viene el 139.1» | Una parte de un capítulo que existe entero: puede ser otra versión. Ofrece saltar al 140 |
+| «Estás al día» | No hay más y la obra sigue, o no se sabe |
+| «Has terminado …» | La obra ha acabado (§1.5) y está leída desde donde se empezó. **Pasa sola a «Finalizados»**, con «Deshacer» y «Puntuarla» |
+
+- 🔴 Leer solo el último capítulo de una obra acabada no es terminarla (`is_read_whole()`).
+- «Deshacer» se recuerda: no se vuelve a proponer hasta que salga un número nuevo.
+- Si se sale del lector sin haber visto la tarjeta, lo cuenta la ficha.
+- **Una obra que vuelve**: si la dio por terminada **la aplicación** y sale un capítulo, pasa a «Leyendo» y la vista lo cuenta hasta que se lea o se conteste (`returned_manga`). Se descubre gratis, en la portada ya descargada. Lo que terminó el usuario no se mueve nunca.
+- Al 80 % del capítulo se piden las páginas del siguiente y se bajan dos: ✅ en los sitios reales, 114 ms de uno a otro.
+
+### 2b.5 · Teclas
+
+Solo existen con el teclado en las páginas: no hay ningún `bind_all`. La lista está en `reader_help.py`. → ← ↓ ↑ Inicio Fin + − 0 son del motor; N P F H Esc, del anfitrión.
+
+A pantalla completa los mandos van en los márgenes y nunca tapan la página; un clic en el centro los quita. A doble página, la tarjeta del final ocupa el sitio de la página de la izquierda.
+
+### 2b.6 · Si un capítulo no abre
+
+1. El sitio no da las páginas, o no llegan las dos primeras: se prueba el siguiente que lo tenga y se dice.
+2. Fallan tres o más a mitad: lo que ha llegado se sigue leyendo, cada hueco tiene su «Reintentar» y se **ofrece** seguir en otro sitio por la misma altura.
+3. No queda ninguno: el motivo, «Reintentar» y el navegador, que abre en un sitio sin anuncios que engañen si puede (`CLEAN_WEBSITE`).
+
+### 2b.7 · Medidas
+
+✅ 2026-12-24, 4 núcleos, con la aplicación entera alrededor. «Tiras», las 80 de §2.6; «tomo», 45 páginas a doble.
+
+| Medida | Objetivo | Tiras, 100 % | Tiras, 125 % | Tomo |
+|---|---|---|---|---|
+| Del clic a la primera página, sin red | — | 263 ms | 271 | 258 |
+| Paso a 6 pantallas/s, p95 (máx) | ≤ 16 ms | 2,7 (11,5) | 6,6 (11,8) | 6,1 al pasar página |
+| Mayor hueco del bucle leyendo · al abrir | ≤ 50 ms · — | 23 · 71 | 24 · 80 | 20 · 68 |
+| Huecos a la vista | 0 | 0 de 964 | 0 de 946 | 0 |
+| Memoria, pico · tras cerrar | ≤ 130 · ≤ +15 MB | +107 · 0 | +119 · +2 | +26 · +1 |
+
+20 capítulos seguidos: 176-180 MB del quinto al vigésimo, con los dos medios y las doce vistas visitadas (148 MB antes de leer); al cerrar no queda ni un hilo ni una ventana de más.
+
+### 2b.8 · Trampas
+
+| Trampa | Síntoma | Qué se hace |
+|---|---|---|
+| `minsize` de una columna va en píxeles físicos: CustomTkinter no lo escala | Al 125 %, una tarjeta más estrecha que su contenido previsto | `Metrics.strut()`, un marco invisible con su ancho |
+| `CTkFrame.bind()` ata a su lienzo interno | Con el teclado dado al marco, `Esc` no cierra la ayuda | `tkinter.Misc.bind(marco, …)` |
+| `CTkFrame.winfo_children()` se calla su propio lienzo | La rueda encima de una tarjeta no hace nada | `tkinter.Misc.winfo_children()` |
+| Windows repite `<KeyPress>` mientras no se suelta | Dejar pulsada → se salta el final y encadena capítulos | Comparar con la última tecla sin soltar (`__is_repeat()`) |
+| `overrideredirect()` recrea la ventana y se pierde el `<KeyRelease>` | F pulsada un poco de más entra y sale de la pantalla completa | 0,6 s sin atender otra vez a la misma orden |
+| `copy.deepcopy()` de un método copia también su objeto | Una firma de vista con callbacks intentaría copiar la aplicación | Un aviso (`LibraryNotice`) solo lleva datos |
+
+### 2b.9 · Probarlo
+
+`.claude/plan-manga/arnes/gui_lector.py`, sobre una caja de arena y sin red: `progreso`, `finales`, `acabadas`, `huecos`, `seguidos`, `teclas`, `fallos`, `retomar`, `monitor`, `matar` y `fotos` se pueden lanzar a la vez; `tiempos` y `raton`, solos. `real` sale a los dos sitios.
+
+---
+
 ## 3. Datos
 
 ### 3.1 · Las piezas
@@ -252,7 +348,7 @@ Columnas de `MANGAS` que no se explican solas:
 |---|---|---|
 | `chapter_ranges` | Los capítulos que existen entre todos los sitios: `{"n": [[1,1000],[1002,1202]], "x": ["1017.5"]}`. `n` son los enteros, en rangos; `x`, las demás claves | `save_union()` |
 | `read_chapters` | Lo leído, con la misma forma. **Es el único sitio donde se dice qué está leído** | `finish_chapter()`, `set_read()` |
-| `last_read_key`, `last_read_at` | El último capítulo **abierto**, esté terminado o no | `save_position()`, `finish_chapter()` |
+| `last_read_key`, `last_read_at` | El último capítulo **que se ha empezado a leer**, esté terminado o no | `save_position()`, `finish_chapter()` |
 | `seen_until` | El último que había al mirar la ficha; de ahí sale «1 nuevo» | `mark_seen()` |
 | `finished_by` | `"user"` o `"app"`: a lo que terminó el usuario no se le lleva la contraria | `set_status()` |
 | `auto_finish_declined` | Con qué número se pulsó «Deshacer» | `undo_auto_finish()` |
@@ -455,8 +551,10 @@ Se abre siempre por `MangaHub`:
 
 | Entrada | Para qué |
 |---|---|
-| `open_work(work_id, chapter=, ascending=)` | Algo de la biblioteca. Pinta lo guardado en el acto, con red o sin ella |
-| `open_found(infos, chapter=, read=)` | Algo que ha dado un sitio. Si ya está guardado, abre **su fila**. Con `read=True`, abre además ese capítulo en el lector |
+| `open_work(work_id, chapter=, ascending=, read=)` | Algo de la biblioteca. Pinta lo guardado en el acto, con red o sin ella |
+| `open_found(infos, chapter=, read=)` | Algo que ha dado un sitio. Si ya está guardado, abre **su fila** |
+
+Con `read=True`, cualquiera de las dos abre además ese capítulo en el lector. Lo hacen los botones que dicen por dónde seguir («Seguir leyendo», «Capítulo 49 →», «Seguir por el 49», «Empezar») y los capítulos de la portada.
 
 ### 5.2 · La identidad
 
@@ -511,7 +609,7 @@ Pulsar una fila, «Continuar por el…» o un capítulo de la portada abre `Main
 `ReaderHost` prueba las versiones del capítulo en orden, cada una una vez: la de la ficha y luego las demás. Pasa a la siguiente si el sitio no da las páginas o si sus dos primeras imágenes no llegan, y lo dice: «LeerCapitulo no responde. Seguimos en ManhwaWeb». Si no queda ninguna, una tarjeta explica por qué y ofrece el navegador; **no lo abre por su
 cuenta**. Se abre por donde se dejó y, si el otro sitio lo reparte en otras páginas, a la misma altura.
 
-⚠️ **Todavía no guarda el sitio ni marca lo leído**, ni tiene modos, capítulo siguiente ni pantalla completa: es la fase 11.
+Lo demás, en §2b.
 
 ### 5.6 · Hilos
 

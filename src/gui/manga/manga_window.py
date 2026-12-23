@@ -99,6 +99,8 @@ class MangaSheet:
         self.__is_painted_empty = False
         self.__is_seen_noted = False
         self.__reader: Optional[ReaderHost] = None
+        #: Capítulo por el que se entró en el lector.
+        self.__opened_key: Optional[str] = None
         self.__provider_label: Optional[ctk.CTkLabel] = None
         self.__place_label: Optional[ctk.CTkLabel] = None
         self.__text: Optional[SheetText] = None
@@ -479,7 +481,7 @@ class MangaSheet:
                 if this_season != season:
                     season, expected = this_season, 1
                 if number > expected:
-                    rows.append(GapRow(gap_text(expected, number - 1, self.__gap_reason())))
+                    rows.append(GapRow(gap_text(expected, number - 1, work.missing_reason())))
                 expected = max(expected, number + 1)
             is_read = entry.key in work.read
             is_new = not is_read and (entry.key in fresh or (seen is not None and seen < chapter_order(entry.key)
@@ -520,16 +522,6 @@ class MangaSheet:
                 uploaded[day] = uploaded.get(day, 0) + 1
         return {entry.key for entry in self.__work.entries[-_NEW_ROWS:]
                 if (entry.versions[0].published_at or "") >= oldest and uploaded[entry.versions[0].published_at] < _BULK_UPLOAD}
-
-    def __gap_reason(self) -> str:
-        work = self.__work
-        if work.waiting:
-            return "Los estamos buscando en los demás sitios."
-        paused = [provider_id for provider_id in self.__hub.provider_mgr.list_providers()
-                  if self.__hub.provider_mgr.is_paused(provider_id)]
-        if work.failures or paused:
-            return "No los tiene ninguno de los sitios que han contestado."
-        return "No los tiene ningún sitio."
 
     def __sort_text(self) -> str:
         return "Mayor a menor  ↓" if self.__is_descending else "Menor a mayor  ↑"
@@ -599,7 +591,16 @@ class MangaSheet:
         entry = self.__work.entry(key)
         if entry is None or self.__reader is not None:
             return
+        if self.__work.doubt is not None:
+            # Antes de leer y no después: de la respuesta depende dónde se guarda por dónde vas.
+            is_same = self.__ask_same(self.__work.doubt)
+            if is_same is None:
+                return
+            self.__work.answer_doubt(is_same)
+            self.__rebuild()
+            self.__refresh()
         self.__chapters.show_key(key)
+        self.__opened_key = key
         self.__reader = ReaderHost(self.__hub, self.__work, entry, self.__on_reader_closed)
         # after() porque el panel esconde la lista cuyo clic se está atendiendo.
         self.__window.after(0, self.__open_reader)
@@ -611,14 +612,24 @@ class MangaSheet:
             self.__reader = None
 
     def __on_reader_closed(self) -> None:
-        self.__reader = None
-        if self.is_on_screen():
-            self.__window.after(0, self.__after_reading)
+        reader, self.__reader = self.__reader, None
+        if self.is_on_screen() and reader is not None:
+            self.__window.after(0, self.__after_reading, reader.chapter_key, reader.told_finished)
 
-    def __after_reading(self) -> None:
-        if self.is_on_screen() and self.__chapters is not None:
-            self.reload()
-            self.__chapters.focus_rows()
+    def __after_reading(self, key: str, told_finished: bool) -> None:
+        """Vuelve del lector: la lista, por el último capítulo que se ha tenido abierto."""
+        if not self.is_on_screen() or self.__chapters is None:
+            return
+        self.reload()
+        if key != self.__opened_key:
+            self.__chapters.show_key(key)
+        self.__chapters.focus_rows()
+        if self.__work.auto_finished_from is not None and not told_finished:
+            # Ha salido del lector sin llegar a ver la tarjeta que lo cuenta.
+            self.__chapters.show_notice("La obra está acabada y la hemos pasado a «Finalizados».", "Deshacer", self.__undo_finish)
+
+    def __undo_finish(self) -> None:
+        self.__window.after(0, lambda: (self.__work.undo_auto_finish(), self.__chapters.hide_notice(), self.__refresh()))
 
     # ------------------------------------------------------------------
     # Te puede interesar
