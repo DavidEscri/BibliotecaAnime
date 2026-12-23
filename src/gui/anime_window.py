@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_window.py"
-__version__ = "0.22"
+__version__ = "0.23"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Ficha de detalle de un anime: la pantalla desde la que se ve un episodio.
@@ -20,15 +20,14 @@ Es el fichero donde confundir la identidad de visualización con la de
 persistencia (ver ``AnimeWindowViewer``) duplica filas en la biblioteca real.
 """
 
-import re
 import threading
 import webbrowser
 import customtkinter as ctk
 
 from collections import OrderedDict
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from tkinter import messagebox
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 from PIL import Image
 
 from APIs.common.models import AnimeFormat, AnimeGenreFilter, AnimeInfo, AnimeOrderFilter, AnimeProviderId, \
@@ -39,15 +38,22 @@ from APIs.resolvers.base import MediaSource
 from dataPersistence.animesPersistence import AnimeStatus, AnimeRecord
 from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, RelatedCard, RelatedGrid, \
     SeasonCarousel, SeasonLink, format_chip
-from gui.components.poster_grid import PosterGrid, PosterItem
+from gui.components.recommendations_tab import RECOMMENDATION_POSTER, Exclusion, RecommendationsTab
+from gui.components.seen_bar import SeenBar
+from gui.components.sheet_header import SheetHeader
+from gui.components.sheet_poster import SheetPoster
+from gui.components.sheet_text import SheetText
+from gui.components.status_buttons import StatusButtons
 from gui.components.status_pill import StatusPill
 from gui.components.tab_bar import TabBar
 from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished, player_icon
 from gui.franchise_service import FormatHint, FranchiseLine, closest_related, deduce_format_from_title
 from gui.library_item import statuses_of
+from gui.media_source import CatalogItem
+from gui.sheet_history import SheetVisit
 from gui.theme import Metrics, Theme
 from utils.utils import refactor_genre_text, download_poster, find_cached_poster_path, \
-    load_rounded_image, round_image, download_anime_poster_by_status, move_anime_poster_by_status, \
+    load_rounded_image, download_anime_poster_by_status, move_anime_poster_by_status, \
     sync_status_posters
 
 _POSTER_SYNC_LOCK = threading.Lock()
@@ -74,15 +80,6 @@ STATUS_SECTION_NAMES = {
     AnimeStatus.PENDING:   "Pendientes",
 }
 
-#: Orden de los cuatro botones de estado, de izquierda a derecha. El texto y
-#: los colores de cada uno los pone ``StatusPill``.
-STATUS_ORDER: Tuple[AnimeStatus, ...] = (
-    AnimeStatus.FAVOURITE,
-    AnimeStatus.WATCHING,
-    AnimeStatus.PENDING,
-    AnimeStatus.FINISHED,
-)
-
 #: Los tres que se apagan entre sí. ``FAVOURITE`` no está: es independiente y se
 #: puede tener a la vez que cualquiera de estos.
 EXCLUSIVE_STATUSES: Tuple[AnimeStatus, ...] = (
@@ -104,32 +101,13 @@ STATUS_ACTIONS: Dict[AnimeStatus, Tuple[str, str]] = {
 #: otro está el buscador.
 EPISODES_SHOWN = 25
 
-#: Separación entre el póster y la columna de información.
-SHEET_GAP = 30
-#: Aire por encima de la ficha y por debajo de la lista de episodios.
-SHEET_PAD_TOP = 26
+#: Aire por debajo de la lista de episodios.
 SHEET_PAD_BOTTOM = 24
-#: Separación por encima de cada bloque de la columna de información, de arriba
-#: abajo: título, sinopsis, géneros, temporada anterior y siguiente, barra de
-#: vistos y botones de estado. El bloque de proveedor va el primero y no lleva.
-INFO_GAPS = (12, 14, 16, 16, 18, 18)
-#: «← Volver a …» encima de la ficha y su separación con ella.
-BACK_PAD_TOP = 16
-BACK_GAP = 10
-BACK_TITLE_W = 520
+#: Separación por encima de lo que va debajo de los géneros en la columna de
+#: información: temporada anterior y siguiente, barra de vistos y botones de estado.
+INFO_GAPS = (16, 18, 18)
 #: Ancho máximo del bloque de la barra de vistos.
 SEEN_W = 420
-#: Alto de ese bloque. Un CTkFrame necesita alto explícito o conserva los 200 por
-#: defecto como tamaño pedido y estira la fila que lo contenga.
-SEEN_H = 22
-#: Separación entre la barra y su leyenda.
-SEEN_GAP = 12
-#: Fichas de género.
-GENRE_CHIP_H = 26
-GENRE_CHIP_GAP = 7
-GENRE_CHIP_PAD_X = 11
-#: Lado del glifo de los botones de estado.
-STATUS_ICON_SIZE = 14
 #: Alto del botón «Actualizar a …» del bloque de proveedor.
 FIX_BUTTON_H = 30
 #: Cabecera y filas de la lista de episodios.
@@ -140,9 +118,6 @@ EPISODE_NUMBER_W = 96
 #: Controles de la cabecera de episodios.
 EPISODE_CONTROL_H = 32
 EPISODE_SEARCH_W = 160
-#: Umbral por debajo del cual un `<Configure>` no obliga a recolocar. Sin él,
-#: cada redimensionado de la ventana repintaría las fichas decenas de veces.
-RELAYOUT_THRESHOLD = 8
 
 #: Espera antes de desplegar el episodio por el que se ha abierto la ficha y
 #: desplazarse hasta él: le da un turno al bucle de eventos para que la ficha se
@@ -175,15 +150,8 @@ END_CARD_TITLE_W = 150
 TAB_EPISODES = "episodes"
 TAB_RELATIONS = "relations"
 TAB_RECOMMENDATIONS = "recommendations"
-#: «Te puede interesar»: cuántos se enseñan a la vez, por cuántos géneros del
-#: anime se busca, a qué tamaño y la separación entre la explicación, los
-#: pósters y el botón de abajo.
-RECOMMENDATIONS_SHOWN = 4
+#: «Te puede interesar»: por cuántos géneros del anime se busca.
 RECOMMENDATION_GENRES = 2
-RECOMMENDATION_POSTER = Metrics.GRID5_POSTER
-RECOMMENDATIONS_GAP = 12
-#: Lo que la fila de las recomendaciones conserva su alto al repintarse; Tk recoloca en unos 15 ms.
-REC_KEEP_HEIGHT_MS = 200
 #: Separación entre los bloques de la pestaña de relacionados.
 RELATIONS_BLOCK_GAP = 26
 RELATIONS_GROUP_GAP = 20
@@ -211,51 +179,7 @@ GROUP_UNKNOWN = "Sin formato"
 RELATION_GROUPS = (GROUP_MOVIES, GROUP_SERIES, GROUP_OVAS, GROUP_ALTERNATIVES, GROUP_UNKNOWN)
 
 
-@dataclass(frozen=True)
-class SheetVisit:
-    """Una ficha de la que se ha salido abriendo un relacionado, para poder volver a ella sin red.
-
-    :ivar anime_info: La ficha tal como estaba en pantalla.
-    :ivar provider_id: Proveedor que la sirvió.
-    :ivar anime_record: Fila guardada con la que se abrió, para conservar su identidad de persistencia.
-    """
-    anime_info: AnimeInfo
-    provider_id: Optional[AnimeProviderId]
-    anime_record: Optional[AnimeRecord]
-
-
 # TODO: Agregar botón para alternar entre el manga y el anime.
-
-
-#: Fin de línea al estilo Windows o Mac clásico, normalizado a ``\n`` antes que
-#: nada: ninguno de los dos patrones de abajo lo reconocería.
-_CARRIAGE_RETURN = re.compile(r"\r\n?")
-#: Un salto de línea con espacios o tabuladores alrededor, sin otro salto pegado:
-#: es un corte de renglón del sitio de origen, no una separación de párrafos.
-_SOFT_BREAK = re.compile(r"(?<!\n)[ \t]*\n[ \t]*(?!\n)")
-#: Dos o más saltos seguidos, con lo que haya entre medias: eso sí es un párrafo.
-_PARAGRAPH_BREAK = re.compile(r"[ \t]*\n[ \t\n]*\n[ \t]*")
-
-
-def wrap_synopsis(synopsis: Optional[str]) -> Optional[str]:
-    """Normaliza los saltos de línea de la sinopsis para que envuelva bien al pintarla.
-
-    ``wraplength`` no puede deshacer un ``\\n`` explícito, así que un salto
-    suelto del proveedor se convierte en espacio y dos seguidos (un párrafo) se
-    conservan. Se hace al pintar, no al raspar, para que también beneficie a las
-    filas ya guardadas en BD sin migrar nada.
-
-    :param synopsis: Sinopsis tal como la da el proveedor; admite None.
-    :return: Sinopsis normalizada, o None si no había ninguna.
-    """
-    if not synopsis:
-        return synopsis
-    # Primero los párrafos, a un marcador que el texto no puede contener: si se
-    # colapsaran antes los saltos sueltos, el patrón de párrafo no encontraría nada.
-    marker = "\x00"
-    text = _PARAGRAPH_BREAK.sub(marker, _CARRIAGE_RETURN.sub("\n", synopsis).strip())
-    text = _SOFT_BREAK.sub(" ", text)
-    return text.replace(marker, "\n\n")
 
 
 def show_anime_info_error(anime_id: Union[str, int]) -> None:
@@ -722,13 +646,8 @@ class AnimeWindowViewer:
         self.__status_state: Dict[AnimeStatus, bool] = {status: False for status in STATUS_SECTION_NAMES}
 
         # --- Widgets de la ficha ------------------------------------------
-        self.__info_column: Optional[ctk.CTkFrame] = None
-        self.__title_label: Optional[ctk.CTkLabel] = None
-        self.__synopsis_label: Optional[ctk.CTkLabel] = None
-        self.__tags_frame: Optional[ctk.CTkFrame] = None
-        self.__tags: List[ctk.CTkBaseClass] = []
-        self.__seen_frame: Optional[ctk.CTkFrame] = None
-        self.__status_buttons: Dict[AnimeStatus, ctk.CTkButton] = {}
+        self.__seen_bar: Optional[SeenBar] = None
+        self.__status_buttons: Optional[StatusButtons] = None
         self.__episodes_body: Optional[ctk.CTkFrame] = None
         self.__sort_button: Optional[ctk.CTkButton] = None
         self.__episode_rows: Dict[Any, EpisodeRow] = {}
@@ -759,22 +678,6 @@ class AnimeWindowViewer:
         # --- Te puede interesar --------------------------------------------
         #: Géneros por los que se busca: los primeros del anime que tienen equivalente común.
         self.__rec_genres: List[AnimeGenreFilter] = []
-        self.__rec_reason: Optional[ctk.CTkFrame] = None
-        self.__rec_reason_labels: List[ctk.CTkLabel] = []
-        self.__rec_grid: Optional[PosterGrid] = None
-        self.__rec_button: Optional[ctk.CTkButton] = None
-        #: Lo que queda tras filtrar, en el orden del proveedor, con su fila guardada si la tiene.
-        self.__rec_candidates: List[Tuple[AnimeInfo, Optional[AnimeRecord]]] = []
-        #: Slugs ya vistos en alguna página, para no contar dos veces lo que repita el sitio.
-        self.__rec_seen: set = set()
-        self.__rec_dropped_finished: int = 0
-        self.__rec_dropped_franchise: int = 0
-        self.__rec_next_page: int = 1
-        self.__rec_last_page: int = 1
-        #: Primer candidato a la vista: 0 o RECOMMENDATIONS_SHOWN.
-        self.__rec_view: int = 0
-        #: Última búsqueda pedida: una respuesta con otro número llega tarde.
-        self.__rec_request_seq: int = 0
 
         # --- Reproductor acoplado ------------------------------------------
         self.__player: Optional[VideoPlayer] = None
@@ -783,7 +686,7 @@ class AnimeWindowViewer:
         self.__player_episode_label: Optional[ctk.CTkLabel] = None
         self.__player_detail_label: Optional[ctk.CTkLabel] = None
         self.__player_servers_frame: Optional[ctk.CTkFrame] = None
-        self.__player_seen_frame: Optional[ctk.CTkFrame] = None
+        self.__player_seen_bar: Optional[SeenBar] = None
         self.__player_next_frame: Optional[ctk.CTkFrame] = None
         self.__player_next_label: Optional[ctk.CTkLabel] = None
         self.__player_next_number: Optional[ctk.CTkLabel] = None
@@ -799,9 +702,6 @@ class AnimeWindowViewer:
         self.__failed_servers: set = set()
         #: Número de la última resolución pedida: una respuesta con otro número llega tarde.
         self.__play_request_seq: int = 0
-        #: Ancho con el que se midieron por última vez la sinopsis y las fichas de
-        #: género. Sin esto, cada `<Configure>` las recolocaría otra vez.
-        self.__laid_out_width: int = 0
 
     def __incoming_order_is_descending(self) -> bool:
         """Si la lista de episodios llega de mayor a menor.
@@ -879,15 +779,6 @@ class AnimeWindowViewer:
     def __display_anime_info(self):
         """Monta los dos bloques de la ficha en el ``content_frame``."""
         content = self.main_window.content_frame
-        content.grid_columnconfigure(0, weight=1)
-        # content_frame lo comparten todas las vistas y su configuración de rejilla
-        # sobrevive a clear_frame(): una columna o fila con peso y sin widgets
-        # también recibe el espacio sobrante, así que hay que devolverlas a cero.
-        for column in range(1, 4):
-            content.grid_columnconfigure(column, weight=0)
-        for row in range(1, 6):
-            content.grid_rowconfigure(row, weight=0)
-
         self.__build_sheet(content)
         self.__build_tabs(content)
 
@@ -898,253 +789,53 @@ class AnimeWindowViewer:
 
     def __build_sheet(self, content: ctk.CTkFrame) -> None:
         """«← Volver a …» si se viene de otra ficha, y debajo el póster y la columna de información."""
-        if self.__history:
-            # Un marco más solo cuando hace falta: cada widget cuenta al abrir la ficha.
-            head = ctk.CTkFrame(content, height=1, fg_color=Theme.TRANSPARENT)
-            head.grid(row=0, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X)
-            head.grid_columnconfigure(0, weight=1)
-            self.__build_back_button(head)
-            sheet = ctk.CTkFrame(head, fg_color=Theme.TRANSPARENT)
-            sheet.grid(row=1, column=0, sticky="ew", pady=(BACK_GAP, 0))
-        else:
-            sheet = ctk.CTkFrame(content, fg_color=Theme.TRANSPARENT)
-            sheet.grid(row=0, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(SHEET_PAD_TOP, 0))
-        sheet.grid_columnconfigure(1, weight=1)
-        # El póster fija el alto del bloque, para que los botones de estado queden
-        # alineados con su borde inferior.
-        sheet.grid_rowconfigure(0, minsize=Metrics.SHEET_POSTER[1])
-
-        self.__build_poster(sheet)
-
-        info = ctk.CTkFrame(sheet, fg_color=Theme.TRANSPARENT)
-        info.grid(row=0, column=1, sticky="nsew", padx=(SHEET_GAP, 0))
-        info.grid_columnconfigure(0, weight=1)
+        header = SheetHeader(content, self.__history)
+        self.__build_poster(header.frame)
+        info = header.info
         # La fila vacía con peso es la que empuja los botones de estado abajo. Una
         # fila con peso recibe el espacio sobrante aunque no tenga ningún hijo.
         info.grid_rowconfigure(6, weight=1)
-        self.__info_column = info
 
         self.__build_provider_block(info)
-        self.__build_title(info)
+        SheetText(info, 1, self.anime_info.title, self.anime_info.synopsis,
+                  "Este proveedor no ha dado sinopsis de este anime.",
+                  [refactor_genre_text(genre) for genre in self.anime_info.genres or []],
+                  header.expected_info_width)
         self.__build_season_links(info)
         self.__build_seen_bar(info)
-        self.__build_status_buttons(info)
-
-        # El ancho de esta columna cambia al plegar la barra lateral, y de él
-        # dependen el envuelto de la sinopsis y el de las fichas de género.
-        info.bind("<Configure>", self.__on_info_configure)
+        self.__status_buttons = StatusButtons(info, self.__toggle_status, self.__active_statuses())
+        self.__status_buttons.grid(row=7, column=0, sticky="ew", pady=(INFO_GAPS[2], 0))
 
     def __build_poster(self, sheet: ctk.CTkFrame) -> None:
-        """El póster a 248 x 372, con las esquinas redondeadas.
+        """El póster, del disco o descargado en un hilo.
 
-        Si todavía no está en disco se pinta el cuadro gris y se descarga en un
-        hilo. La identidad usada es la de persistencia: el fichero se llama como
-        la fila guardada, no como el slug que sirvió esta ficha.
+        La identidad usada es la de persistencia: el fichero se llama como la fila
+        guardada, no como el slug que sirvió esta ficha.
 
         :param sheet: Bloque de la ficha donde va el póster.
         """
         cached_path = find_cached_poster_path(self.persistence_anime_id)
-        poster_label = ctk.CTkLabel(sheet, text="", font=Theme.font(*Theme.T_UI), image=load_rounded_image(
-            cached_path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER))
-        poster_label.grid(row=0, column=0, sticky="nw")
-        if cached_path is not None:
-            return
-
-        def _show(poster: Image.Image):
-            if poster_label.winfo_exists():
-                poster_label.configure(image=round_image(poster, Metrics.SHEET_POSTER,
-                                                         Metrics.RADIUS_SHEET_POSTER))
-
-        def _download():
-            poster = download_poster(self.persistence_poster_url)
-            if poster is not None and self.main_window.winfo_exists():
-                self.main_window.after(0, _show, poster)
-
-        threading.Thread(target=_download, daemon=True).start()
-
-    def __build_title(self, info: ctk.CTkFrame) -> None:
-        """Título, sinopsis y fichas de género."""
-        self.__title_label = ctk.CTkLabel(
-            info,
-            text=self.anime_info.title,
-            font=Theme.font(*Theme.T_SHEET),
-            text_color=Theme.TXT,
-            justify="left",
-            anchor="w"
-        )
-        self.__title_label.grid(row=1, column=0, sticky="w", pady=(INFO_GAPS[0], 0))
-
-        self.__synopsis_label = ctk.CTkLabel(
-            info,
-            text=(wrap_synopsis(self.anime_info.synopsis)
-                  or "Este proveedor no ha dado sinopsis de este anime."),
-            font=Theme.font(*Theme.T_BODY),
-            text_color=Theme.TXT_2,
-            justify="left",
-            anchor="w"
-        )
-        self.__synopsis_label.grid(row=2, column=0, sticky="ew", pady=(INFO_GAPS[1], 0))
-
-        # height=1 por lo de siempre: un CTkFrame sin hijos conserva sus 200 px
-        # por defecto como tamaño pedido y estiraría la fila que lo contiene.
-        self.__tags_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        self.__tags_frame.grid(row=3, column=0, sticky="ew", pady=(INFO_GAPS[2], 0))
-
-        self.__relayout_text(self.__available_width())
-
-    def __available_width(self) -> int:
-        """Ancho útil de la columna de información, a escala 1.
-
-        Mientras el marco no está mapeado ``winfo_width()`` devuelve 1, así que se
-        reserva el ancho de la ventana menos la barra lateral desplegada, el
-        póster y los márgenes: es el peor caso, y en cuanto llegue el primer
-        `<Configure>` se recalcula con el real.
-        """
-        width = self.__info_column.winfo_width() if self.__info_column is not None else 1
-        if width > 1:
-            return Metrics.to_logical(self.__info_column, width)
-        return (Metrics.WINDOW_W - Metrics.SIDEBAR_W - 2 * Metrics.CONTENT_PAD_X
-                - Metrics.SHEET_POSTER[0] - SHEET_GAP)
-
-    def __relayout_text(self, available: int) -> None:
-        """Reparte el ancho disponible entre título, sinopsis y fichas de género.
-
-        Los tres usan todo el ancho de la columna. Envolver es cosa de
-        wraplength, y para que sirva de algo el texto no puede traer saltos
-        propios: de eso se encarga wrap_synopsis() al construir la etiqueta.
-        """
-        self.__laid_out_width = available
-        if self.__title_label is not None:
-            self.__title_label.configure(wraplength=available)
-        if self.__synopsis_label is not None:
-            self.__synopsis_label.configure(wraplength=available)
-        self.__place_genre_tags(available)
-
-    def __place_genre_tags(self, available: int) -> None:
-        """Pinta los géneros como fichas, envolviendo por ancho.
-
-        Con ``place()`` y no con ``grid()``: las columnas de una rejilla son
-        comunes a todas las filas, así que la tercera ficha de cada fila acabaría
-        compartiendo ancho —el de la más larga— y la fila se abriría en huecos.
-        Es la misma razón por la que ``GenreChips`` lo hace así.
-        """
-        for tag in self.__tags:
-            tag.destroy()
-        self.__tags.clear()
-        if self.__tags_frame is None:
-            return
-
-        genres = self.anime_info.genres or []
-        tag_font = Theme.font(*Theme.T_META)
-        row, used = 0, 0
-        for genre in genres:
-            text = refactor_genre_text(genre)
-            width = tag_font.measure(text) + 2 * GENRE_CHIP_PAD_X
-            if used and used + width > available:
-                row, used = row + 1, 0
-            y = row * (GENRE_CHIP_H + GENRE_CHIP_GAP)
-            # El borde lo pinta un CTkFrame y el texto va encima: CTkLabel no tiene
-            # border_width. El relleno es BG y no transparent porque un CTkFrame
-            # transparente no dibuja su rectángulo y se pierde también el borde.
-            chip = ctk.CTkFrame(
-                self.__tags_frame,
-                width=width,
-                height=GENRE_CHIP_H,
-                corner_radius=Metrics.pill_radius(GENRE_CHIP_H),
-                fg_color=Theme.BG,
-                border_width=1,
-                border_color=Theme.LINE
-            )
-            chip.place(x=used, y=y)
-            # La etiqueta va DENTRO de la ficha, no al lado. Como hermana suya y
-            # del mismo tamaño la tapaba entera —incluido el borde—, porque un
-            # CTkLabel transparente sigue pintando su fondo encima.
-            label = ctk.CTkLabel(
-                chip,
-                text=text,
-                # Más baja que la ficha a propósito: un CTkLabel transparente pinta
-                # el fondo del padre, y a su alto por defecto borraría los tramos
-                # rectos del borde.
-                width=tag_font.measure(text) + 2,
-                height=GENRE_CHIP_H - 8,
-                font=tag_font,
-                fg_color=Theme.TRANSPARENT,
-                text_color=Theme.TXT_2
-            )
-            # Con place() el hijo no arrastra el tamaño del marco, así que la
-            # ficha conserva sus 26 px de alto sin tocar grid_propagate.
-            label.place(relx=0.5, rely=0.5, anchor="center")
-            self.__tags.append(chip)
-            used += width + GENRE_CHIP_GAP
-
-        # Con los hijos colocados por place() el marco no pide alto: hay que
-        # dárselo o las fichas se solapan con lo que venga debajo.
-        height = 0 if not genres else (row + 1) * (GENRE_CHIP_H + GENRE_CHIP_GAP) - GENRE_CHIP_GAP
-        self.__tags_frame.configure(width=available, height=max(1, height))
-
-    def __on_info_configure(self, event) -> None:
-        """Re-envuelve el texto cuando la columna cambia de ancho de verdad (p.ej. al plegar la sidebar)."""
-        width = Metrics.to_logical(self.__info_column, event.width)
-        if abs(width - self.__laid_out_width) <= RELAYOUT_THRESHOLD:
-            return
-        self.__relayout_text(width)
+        image = load_rounded_image(cached_path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER)
+        load = None if cached_path is not None else lambda: download_poster(self.persistence_poster_url)
+        SheetPoster(sheet, image, load).grid(row=0, column=0, sticky="nw")
 
     # ------------------------------------------------------------------
     # Barra de vistos
     # ------------------------------------------------------------------
     def __build_seen_bar(self, info: ctk.CTkFrame) -> None:
         """«N de M vistos», calculado sin tocar la persistencia."""
-        self.__seen_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        self.__seen_frame.grid(row=5, column=0, sticky="w", pady=(INFO_GAPS[4], 0))
+        self.__seen_bar = SeenBar(info, SEEN_W)
+        self.__seen_bar.grid(row=5, column=0, sticky="w", pady=(INFO_GAPS[1], 0))
         self.__refresh_seen_bar()
 
     def __refresh_seen_bar(self) -> None:
         """Repinta la barra de la ficha, y la de la columna del reproductor si está abierto."""
-        self.__paint_seen_bar(self.__seen_frame, SEEN_W)
-        self.__paint_seen_bar(self.__player_seen_frame, Metrics.PLAYER_INFO_W)
-
-    def __paint_seen_bar(self, frame: Optional[ctk.CTkFrame], block_width: int) -> None:
-        """Pinta «N de M vistos» con lo que hay marcado ahora mismo.
-
-        :param frame: Hueco donde va la barra; sin efecto si no existe.
-        :param block_width: Ancho del bloque entero, barra y leyenda.
-        """
-        if frame is None or not frame.winfo_exists():
-            return
-        for widget in frame.winfo_children():
-            widget.destroy()
-
         total = len(self.anime_info.episodes)
-        if not total:
-            return
         watched = sum(1 for episode in self.anime_info.episodes
                       if self.watched_status.get(episode.id, False))
-
-        caption_text = f"{watched} de {total} vistos"
-        caption_font = Theme.font(*Theme.T_SUB)
-        # El ancho de la barra se calcula, no se estira: el texto se queda con lo que necesita.
-        bar_width = max(120, block_width - caption_font.measure(caption_text) - SEEN_GAP)
-
-        progress = ctk.CTkProgressBar(
-            frame,
-            width=bar_width,
-            height=Metrics.PROGRESS_H,
-            corner_radius=Metrics.PROGRESS_RADIUS,
-            fg_color=Theme.LINE,
-            progress_color=Theme.ACCENT
-        )
-        progress.set(watched / total)
-        progress.grid(row=0, column=0, sticky="w")
-
-        caption = ctk.CTkLabel(
-            frame,
-            text=caption_text,
-            font=caption_font,
-            text_color=Theme.TXT_3,
-            anchor="w"
-        )
-        caption.grid(row=0, column=1, sticky="w", padx=(SEEN_GAP, 0))
-        frame.configure(height=SEEN_H)
+        for seen_bar in (self.__seen_bar, self.__player_seen_bar):
+            if seen_bar is not None:
+                seen_bar.show(watched, total, f"{watched} de {total} vistos")
 
     # ------------------------------------------------------------------
     # Proveedor de la ficha
@@ -1418,54 +1109,9 @@ class AnimeWindowViewer:
     # persistence_anime_id, nunca self.anime_info: si no, cambiar de proveedor y
     # pulsar un botón crearía una fila nueva en ANIMES para el mismo anime.
     # ------------------------------------------------------------------
-    def __build_status_buttons(self, info: ctk.CTkFrame) -> None:
-        """Los cuatro botones, en una fila que reparte el ancho a partes iguales."""
-        actions_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        actions_frame.grid(row=7, column=0, sticky="ew", pady=(INFO_GAPS[5], 0))
-        actions_frame.grid_columnconfigure(tuple(range(len(STATUS_ORDER))), weight=1, uniform="status")
-
-        self.__status_buttons.clear()
-        for column, status in enumerate(STATUS_ORDER):
-            # width=1 y sticky="ew": sin decirle un ancho, un CTkButton se queda
-            # con los 140 px de la librería y los cuatro dejan de repartirse la
-            # fila a partes iguales.
-            button = ctk.CTkButton(
-                actions_frame,
-                text=StatusPill.text(status),
-                font=Theme.font(*Theme.T_UI),
-                width=1,
-                height=Metrics.STATUS_BUTTON_H,
-                corner_radius=Metrics.STATUS_BUTTON_RADIUS,
-                compound="left",
-                command=lambda chosen=status: self.__toggle_status(chosen)
-            )
-            padx = (0 if column == 0 else Metrics.STATUS_BUTTON_GAP, 0)
-            button.grid(row=0, column=column, sticky="ew", padx=padx)
-            self.__status_buttons[status] = button
-
-        self.__refresh_status_buttons()
-
-    def __refresh_status_buttons(self) -> None:
-        """Enciende o apaga cada botón según el estado que tenga la fila.
-
-        Encendido: fondo pastel del estado y texto de su color, sin borde.
-        Apagado: fondo de tarjeta, borde y texto secundario.
-        """
-        for status, button in self.__status_buttons.items():
-            if not button.winfo_exists():
-                continue
-            is_on = self.__status_state[status]
-            text_color, background = StatusPill.colors(status)
-            ink = text_color if is_on else Theme.TXT_2
-            button.configure(
-                font=Theme.font(Theme.T_UI[0], is_on),
-                image=StatusPill.icon(status, STATUS_ICON_SIZE, color=ink),
-                fg_color=background if is_on else Theme.CARD,
-                hover_color=background if is_on else Theme.CARD_HOVER,
-                text_color=ink,
-                border_width=0 if is_on else 1,
-                border_color=Theme.LINE
-            )
+    def __active_statuses(self) -> Set[AnimeStatus]:
+        """Los estados que tiene encendidos ahora la ficha."""
+        return {status for status, is_on in self.__status_state.items() if is_on}
 
     def __toggle_status(self, status: AnimeStatus) -> None:
         """Alterna el estado pulsado, llamando a add_to_* o remove_from_* según cómo esté la fila."""
@@ -1475,7 +1121,7 @@ class AnimeWindowViewer:
     def __after_status_change(self) -> None:
         """Repinta los botones, pone al día los pósters en disco y refresca los contadores de la sidebar."""
         sync_saved_posters_async(self.main_window.animes_persistence, self.__persistence_anime_info())
-        self.__refresh_status_buttons()
+        self.__status_buttons.show(self.__active_statuses())
         self.__refresh_hub_lists()
 
     def __refresh_hub_lists(self) -> None:
@@ -1605,33 +1251,17 @@ class AnimeWindowViewer:
     # ------------------------------------------------------------------
     # Navegación entre fichas
     # ------------------------------------------------------------------
-    def __build_back_button(self, head: ctk.CTkFrame) -> None:
-        """«← Volver a <título>» de la ficha de la que se viene."""
-        font = Theme.font(Theme.T_UI[0], True)
-        title = Theme.ellipsize(self.__history[-1].anime_info.title or "", font, BACK_TITLE_W, 1)
-        back_button = ctk.CTkButton(
-            head,
-            text=f"← Volver a {title}",
-            width=1,
-            height=26,
-            corner_radius=Metrics.RADIUS_CONTROL,
-            font=font,
-            fg_color=Theme.TRANSPARENT,
-            hover_color=Theme.ACCENT_SOFT,
-            text_color=Theme.ACCENT,
-            command=self.__go_back
-        )
-        back_button.grid(row=0, column=0, sticky="w", pady=(BACK_PAD_TOP, 0))
+    def __visit(self) -> SheetVisit:
+        """Esta ficha tal como está en pantalla y con su fila guardada, para volver a ella sin red."""
+        # Sin capturar self: el historial retendría la ficha entera, con sus widgets ya destruidos.
+        main_window, anime_info = self.main_window, self.anime_info
+        provider_id, anime_record = self.provider_id, self.__anime_record
 
-    def __go_back(self) -> None:
-        """Vuelve a la ficha anterior tal como estaba, en Episodios y sin salir a la red."""
-        if not self.__history:
-            return
-        visit, rest = self.__history[-1], self.__history[:-1]
-        # after() y no una llamada directa: la ficha nueva destruye el botón cuyo clic se está atendiendo.
-        self.main_window.after(0, lambda: AnimeWindowViewer(
-            self.main_window, visit.anime_info, visit.provider_id, anime_record=visit.anime_record,
-            history=rest).display_anime_info())
+        def _reopen(history: List[SheetVisit]) -> None:
+            AnimeWindowViewer(main_window, anime_info, provider_id, anime_record=anime_record,
+                              history=history).display_anime_info()
+
+        return SheetVisit(anime_info.title or "", _reopen)
 
     def __is_on_screen(self) -> bool:
         """Si esta ficha sigue en pantalla: el usuario puede haberse ido a otra vista o a otra ficha."""
@@ -1650,7 +1280,7 @@ class AnimeWindowViewer:
         :param focus_episode: Episodio por el que abrirla, ya desplegado.
         :param force_ascending: Fuerza el orden ascendente de sus episodios.
         """
-        history = self.__history + [SheetVisit(self.anime_info, self.provider_id, self.__anime_record)]
+        history = self.__history + [self.__visit()]
         animes_persistence = self.main_window.animes_persistence
         anime_record = animes_persistence.get_anime_by_anime_id(str(anime_id))
         if anime_record is None:
@@ -1728,7 +1358,7 @@ class AnimeWindowViewer:
         if prequel is None and sequel is None:
             return
         links = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        links.grid(row=4, column=0, sticky="ew", pady=(INFO_GAPS[3], 0))
+        links.grid(row=4, column=0, sticky="ew", pady=(INFO_GAPS[0], 0))
         links.grid_columnconfigure(1, weight=1)
         records = self.__library_records()
         for column, related_anime, forward in ((0, prequel, False), (2, sequel, True)):
@@ -2000,88 +1630,30 @@ class AnimeWindowViewer:
     # Te puede interesar
     # ------------------------------------------------------------------
     def __build_recommendations_tab(self, body: ctk.CTkFrame, _tools: ctk.CTkFrame) -> None:
-        """Por qué se recomienda, cuatro pósters y el botón para ver otros cuatro.
+        """La búsqueda por géneros se pide aquí, al abrir la pestaña: abrir la ficha no sale a la red."""
+        genres, provider_id = list(self.__rec_genres), self.provider_id
 
-        La búsqueda se pide aquí, al abrir la pestaña: abrir la ficha no sale a la red.
-        """
-        self.__rec_reason = ctk.CTkFrame(body, height=1, fg_color=Theme.TRANSPARENT)
-        self.__rec_reason.grid(row=0, column=0, sticky="w")
-        text_font = Theme.font(*Theme.T_UI)
-        self.__rec_reason_labels = [
-            ctk.CTkLabel(self.__rec_reason, text="", font=text_font, text_color=Theme.TXT_3, height=20),
-            ctk.CTkLabel(self.__rec_reason, text="", font=Theme.font(Theme.T_UI[0], True), text_color=Theme.TXT,
-                         height=20),
-            ctk.CTkLabel(self.__rec_reason, text="", font=text_font, text_color=Theme.TXT_3, height=20),
-        ]
-        for column, label in enumerate(self.__rec_reason_labels):
-            label.grid(row=0, column=column, padx=(0 if column == 0 else 5, 0))
-
-        self.__rec_grid = PosterGrid(body, columns=RECOMMENDATIONS_SHOWN, poster_size=RECOMMENDATION_POSTER,
-                                     on_click=self.__open_recommendation, max_columns=RECOMMENDATIONS_SHOWN)
-        self.__rec_grid.grid(row=1, column=0, sticky="ew", pady=(RECOMMENDATIONS_GAP, 0))
-        self.__rec_button = ctk.CTkButton(
-            body,
-            text="",
-            width=1,
-            height=30,
-            corner_radius=Metrics.RADIUS_CONTROL,
-            font=Theme.font(Theme.T_UI[0], True),
-            fg_color=Theme.TRANSPARENT,
-            hover_color=Theme.ACCENT_SOFT,
-            text_color=Theme.ACCENT,
-            command=self.__on_recommendations_button
-        )
-        self.__request_recommendations(view=0, may_continue=True)
-
-    def __request_recommendations(self, view: int, may_continue: bool) -> None:
-        """Pide en un hilo la página siguiente de la búsqueda por géneros, al proveedor de la ficha y sin fallback.
-
-        :param view: Primer candidato que se enseñará cuando llegue.
-        :param may_continue: Si puede pedir una página más, sin que nadie la pida, cuando
-            tras filtrar no lleguen para llenar la vista.
-        """
-        self.__rec_request_seq += 1
-        request = self.__rec_request_seq
-        page, genres, provider_id = self.__rec_next_page, list(self.__rec_genres), self.provider_id
-        self.__show_recommendations_loading(view)
-        main_window = self.main_window
-
-        def _search():
+        def _search(page: int) -> Tuple[List[AnimeInfo], int]:
             # strict=True: los slugs tienen que ser del proveedor de la ficha, que es con el que se abren.
-            animes, last_page = self.anime_provider_mgr.search_animes_by_genres_and_order(
+            return self.anime_provider_mgr.search_animes_by_genres_and_order(
                 genres, AnimeOrderFilter.CALIFICACIÓN.value, page, provider_id=provider_id, strict=True)
-            try:
-                main_window.after(0, self.__on_recommendations, request, page, animes, last_page, view,
-                                  may_continue)
-            except RuntimeError:
-                pass
 
-        threading.Thread(target=_search, daemon=True).start()
+        RecommendationsTab(
+            body,
+            genres=[refactor_genre_text(genre.name) for genre in genres],
+            noun="animes",
+            provider_name=self.anime_provider_mgr.get_provider_name(provider_id),
+            search=_search,
+            judge=self.__judge_recommendations,
+            find_cover=lambda item: find_cached_poster_path(item.key),
+            load_covers=lambda items, on_cover: self.__load_posters(
+                [(item.key, item.payload.poster or None, None) for item in items], on_cover, RECOMMENDATION_POSTER),
+            # Por el camino de los relacionados: su fila si la tiene, y esta ficha en el historial.
+            on_open=lambda item: self.__open_related(item.payload.id, item.title)
+        )
 
-    def __on_recommendations(self, request: int, page: int, animes: List[AnimeInfo], last_page: int, view: int,
-                             may_continue: bool) -> None:
-        """Filtra la página llegada y pinta. En el hilo de Tk, y puede llegar tarde."""
-        if request != self.__rec_request_seq or self.__rec_grid is None or not self.__rec_grid.winfo_exists():
-            return
-        if not animes:
-            # El gestor devuelve lo mismo cuando el sitio falla que cuando no hay nada, y una
-            # búsqueda por géneros del propio sitio no viene vacía: se trata como un fallo.
-            self.__rec_last_page = page - 1
-            if not self.__rec_seen:
-                self.__show_recommendations_error()
-            else:
-                self.__show_recommendations(view)
-            return
-        self.__rec_next_page, self.__rec_last_page = page + 1, max(1, last_page)
-        self.__add_recommendation_candidates(animes)
-        if (may_continue and len(self.__rec_candidates) < view + RECOMMENDATIONS_SHOWN
-                and self.__rec_next_page <= self.__rec_last_page):
-            self.__request_recommendations(view, may_continue=False)
-            return
-        self.__show_recommendations(view)
-
-    def __add_recommendation_candidates(self, animes: List[AnimeInfo]) -> None:
-        """Quita de la página el propio anime, su franquicia y lo finalizado, y cuenta lo quitado.
+    def __judge_recommendations(self, animes: List[AnimeInfo]) -> List[Tuple[CatalogItem, Optional[Exclusion]]]:
+        """Quita de una página el propio anime y aparta su franquicia y lo finalizado.
 
         La franquicia es la que se conoce sin red: los relacionados de la ficha y lo
         que haya recorrido la pestaña de relacionados. Lo guardado se busca como los
@@ -2091,128 +1663,19 @@ class AnimeWindowViewer:
         records_by_slug = {str(record.anime_id): record for record in records}
         franchise = self.main_window.franchise_service.known_franchise_ids(self.anime_info, self.provider_id)
         own_ids = {str(self.anime_info.id), self.persistence_anime_id}
+        judged: List[Tuple[CatalogItem, Optional[Exclusion]]] = []
         for anime in animes:
             anime_id = str(anime.id)
-            if anime_id in self.__rec_seen or anime_id in own_ids:
+            if anime_id in own_ids:
                 continue
-            self.__rec_seen.add(anime_id)
             if anime_id in franchise:
-                self.__rec_dropped_franchise += 1
+                judged.append((CatalogItem(anime_id, anime.title, payload=anime), Exclusion.SAME_SERIES))
                 continue
             anime_record = records_by_slug.get(anime_id) or find_saved_duplicate(
                 records, anime.title, exclude_anime_id=self.persistence_anime_id)
-            if anime_record is not None and anime_record.is_finished:
-                self.__rec_dropped_finished += 1
-                continue
-            self.__rec_candidates.append((anime, anime_record))
-
-    def __show_recommendations_loading(self, view: int) -> None:
-        """Cuatro pósters vacíos mientras llega la búsqueda."""
-        if view == 0 and not self.__rec_candidates:
-            self.__set_rec_reason(f"Buscando animes de {self.__rec_genres_text(' y ')}…")
-        else:
-            self.__set_rec_reason(f"Buscando otros {RECOMMENDATIONS_SHOWN}…")
-        self.__show_rec_items([PosterItem(key=None, title="") for _ in range(RECOMMENDATIONS_SHOWN)])
-        self.__rec_button.grid_remove()
-
-    def __show_rec_items(self, items: List[PosterItem]) -> None:
-        """Repinta la rejilla de recomendaciones sin que la ficha salte arriba.
-
-        Cada celda nueva pide 200 px hasta que Tk coloca lo que lleva dentro, y ese
-        instante más baja basta para que el lienzo recorte el desplazamiento a cero.
-        La fila conserva su alto mientras tanto.
-        """
-        body = self.__rec_grid.master
-        row = self.__rec_grid.grid_info()["row"]
-        body.grid_rowconfigure(row, minsize=self.__rec_grid.winfo_height() + RECOMMENDATIONS_GAP)
-        self.__rec_grid.show(items)
-        self.main_window.after(REC_KEEP_HEIGHT_MS,
-                               lambda: body.winfo_exists() and body.grid_rowconfigure(row, minsize=0))
-
-    def __show_recommendations(self, view: int) -> None:
-        """Pinta los candidatos a partir de ``view``, con su sello si ya son tuyos, y el botón que toque."""
-        self.__rec_view = view
-        if not self.__rec_candidates:
-            self.__set_rec_reason(f"No hay más animes de {self.__rec_genres_text(' y ')} que no tengas terminados")
-            self.__rec_grid.clear()
-            self.__rec_button.grid_remove()
-            return
-
-        self.__set_rec_reason("Porque te gusta", self.__rec_genres_text(" · "), self.__rec_dropped_text())
-        items: List[PosterItem] = []
-        jobs: List[Tuple[str, Optional[str], Optional[str]]] = []
-        for anime, anime_record in self.__rec_candidates[view:view + RECOMMENDATIONS_SHOWN]:
-            key = str(anime.id)
-            poster_path = find_cached_poster_path(key)
-            status = library_status(anime_record)
-            items.append(PosterItem(key=key, title=anime.title, poster_path=poster_path,
-                                    badge=StatusPill.text(status) if status is not None else None,
-                                    badge_status=status))
-            if poster_path is None:
-                jobs.append((key, anime.poster or None, None))
-        self.__show_rec_items(items)
-        self.__load_posters(jobs, self.__on_recommendation_poster, RECOMMENDATION_POSTER)
-
-        if view > 0:
-            self.__show_rec_button("← Ver los primeros")
-        elif len(self.__rec_candidates) > RECOMMENDATIONS_SHOWN:
-            self.__show_rec_button(f"Ver otros {RECOMMENDATIONS_SHOWN} →")
-        else:
-            self.__rec_button.grid_remove()
-
-    def __show_recommendations_error(self) -> None:
-        """La búsqueda no ha devuelto nada: se dice y se ofrece repetirla, solo a mano."""
-        provider_name = self.anime_provider_mgr.get_provider_name(self.provider_id)
-        self.__set_rec_reason(f"No se han podido buscar animes de {self.__rec_genres_text(' y ')} en {provider_name}.")
-        self.__rec_grid.clear()
-        self.__show_rec_button("Reintentar")
-
-    def __on_recommendations_button(self) -> None:
-        """«Ver otros 4», «← Ver los primeros» o «Reintentar». Solo sale a la red si lo bajado no llega para cuatro más."""
-        if not self.__rec_seen:
-            self.__request_recommendations(view=0, may_continue=True)
-        elif self.__rec_view > 0:
-            self.__show_recommendations(0)
-        elif (len(self.__rec_candidates) < 2 * RECOMMENDATIONS_SHOWN
-              and self.__rec_next_page <= self.__rec_last_page):
-            self.__request_recommendations(RECOMMENDATIONS_SHOWN, may_continue=False)
-        else:
-            self.__show_recommendations(RECOMMENDATIONS_SHOWN)
-
-    def __show_rec_button(self, text: str) -> None:
-        self.__rec_button.configure(text=text)
-        self.__rec_button.grid(row=2, column=0, sticky="e")
-
-    def __set_rec_reason(self, *parts: str) -> None:
-        """Rellena la línea de arriba: texto en gris, géneros en negrita y lo quitado en gris. Lo vacío se esconde."""
-        for label, text in zip(self.__rec_reason_labels, list(parts) + [""] * len(self.__rec_reason_labels)):
-            label.configure(text=text)
-            if text:
-                label.grid()
-            else:
-                label.grid_remove()
-
-    def __rec_genres_text(self, separator: str) -> str:
-        return separator.join(refactor_genre_text(genre.name) for genre in self.__rec_genres)
-
-    def __rec_dropped_text(self) -> str:
-        """«· se han quitado 2 que ya has terminado y 1 de esta misma franquicia», o nada."""
-        parts = []
-        if self.__rec_dropped_finished:
-            parts.append(f"{self.__rec_dropped_finished} que ya has terminado")
-        if self.__rec_dropped_franchise:
-            parts.append(f"{self.__rec_dropped_franchise} de esta misma franquicia")
-        return f"· se han quitado {' y '.join(parts)}" if parts else ""
-
-    def __on_recommendation_poster(self, key: str, image: Image.Image) -> None:
-        if self.__rec_grid is not None and self.__rec_grid.winfo_exists():
-            self.__rec_grid.set_poster(key, image)
-
-    def __open_recommendation(self, key: Any) -> None:
-        """Abre una recomendación por el camino de los relacionados: su fila si la tiene, y esta ficha en el historial."""
-        anime = next((anime for anime, _ in self.__rec_candidates if str(anime.id) == str(key)), None)
-        if anime is not None:
-            self.__open_related(anime.id, anime.title)
+            judged.append((CatalogItem(anime_id, anime.title, status=library_status(anime_record), payload=anime),
+                           Exclusion.FINISHED if anime_record is not None and anime_record.is_finished else None))
+        return judged
 
     # ------------------------------------------------------------------
     # Lista de episodios
@@ -3208,8 +2671,8 @@ class AnimeWindowViewer:
         progress_block.grid(row=7, column=0, sticky="ew", pady=(PLAYER_BLOCK_GAP, 0))
         ctk.CTkLabel(progress_block, text="TU PROGRESO", font=Theme.font(*Theme.T_LABEL),
                      text_color=Theme.TXT_3, anchor="w", height=16).grid(row=0, column=0, sticky="w", pady=(0, 8))
-        self.__player_seen_frame = ctk.CTkFrame(progress_block, height=1, fg_color=Theme.TRANSPARENT)
-        self.__player_seen_frame.grid(row=1, column=0, sticky="w")
+        self.__player_seen_bar = SeenBar(progress_block, Metrics.PLAYER_INFO_W)
+        self.__player_seen_bar.grid(row=1, column=0, sticky="w")
 
         # Un frame con dos etiquetas y no un CTkButton, porque el número va a la
         # derecha. El clic se ata a los tres: los eventos de Tk no burbujean.
