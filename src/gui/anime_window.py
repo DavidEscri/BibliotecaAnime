@@ -39,6 +39,7 @@ from dataPersistence.animesPersistence import AnimeStatus, AnimeRecord
 from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, RelatedCard, RelatedGrid, \
     SeasonCarousel, SeasonLink, format_chip
 from gui.components.poster_grid import PosterGrid, PosterItem
+from gui.components.seen_bar import SeenBar
 from gui.components.sheet_poster import SheetPoster
 from gui.components.sheet_text import SheetText
 from gui.components.status_pill import StatusPill
@@ -119,11 +120,6 @@ BACK_GAP = 10
 BACK_TITLE_W = 520
 #: Ancho máximo del bloque de la barra de vistos.
 SEEN_W = 420
-#: Alto de ese bloque. Un CTkFrame necesita alto explícito o conserva los 200 por
-#: defecto como tamaño pedido y estira la fila que lo contenga.
-SEEN_H = 22
-#: Separación entre la barra y su leyenda.
-SEEN_GAP = 12
 #: Lado del glifo de los botones de estado.
 STATUS_ICON_SIZE = 14
 #: Alto del botón «Actualizar a …» del bloque de proveedor.
@@ -684,7 +680,7 @@ class AnimeWindowViewer:
         self.__status_state: Dict[AnimeStatus, bool] = {status: False for status in STATUS_SECTION_NAMES}
 
         # --- Widgets de la ficha ------------------------------------------
-        self.__seen_frame: Optional[ctk.CTkFrame] = None
+        self.__seen_bar: Optional[SeenBar] = None
         self.__status_buttons: Dict[AnimeStatus, ctk.CTkButton] = {}
         self.__episodes_body: Optional[ctk.CTkFrame] = None
         self.__sort_button: Optional[ctk.CTkButton] = None
@@ -740,7 +736,7 @@ class AnimeWindowViewer:
         self.__player_episode_label: Optional[ctk.CTkLabel] = None
         self.__player_detail_label: Optional[ctk.CTkLabel] = None
         self.__player_servers_frame: Optional[ctk.CTkFrame] = None
-        self.__player_seen_frame: Optional[ctk.CTkFrame] = None
+        self.__player_seen_bar: Optional[SeenBar] = None
         self.__player_next_frame: Optional[ctk.CTkFrame] = None
         self.__player_next_label: Optional[ctk.CTkLabel] = None
         self.__player_next_number: Optional[ctk.CTkLabel] = None
@@ -907,57 +903,18 @@ class AnimeWindowViewer:
     # ------------------------------------------------------------------
     def __build_seen_bar(self, info: ctk.CTkFrame) -> None:
         """«N de M vistos», calculado sin tocar la persistencia."""
-        self.__seen_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        self.__seen_frame.grid(row=5, column=0, sticky="w", pady=(INFO_GAPS[1], 0))
+        self.__seen_bar = SeenBar(info, SEEN_W)
+        self.__seen_bar.grid(row=5, column=0, sticky="w", pady=(INFO_GAPS[1], 0))
         self.__refresh_seen_bar()
 
     def __refresh_seen_bar(self) -> None:
         """Repinta la barra de la ficha, y la de la columna del reproductor si está abierto."""
-        self.__paint_seen_bar(self.__seen_frame, SEEN_W)
-        self.__paint_seen_bar(self.__player_seen_frame, Metrics.PLAYER_INFO_W)
-
-    def __paint_seen_bar(self, frame: Optional[ctk.CTkFrame], block_width: int) -> None:
-        """Pinta «N de M vistos» con lo que hay marcado ahora mismo.
-
-        :param frame: Hueco donde va la barra; sin efecto si no existe.
-        :param block_width: Ancho del bloque entero, barra y leyenda.
-        """
-        if frame is None or not frame.winfo_exists():
-            return
-        for widget in frame.winfo_children():
-            widget.destroy()
-
         total = len(self.anime_info.episodes)
-        if not total:
-            return
         watched = sum(1 for episode in self.anime_info.episodes
                       if self.watched_status.get(episode.id, False))
-
-        caption_text = f"{watched} de {total} vistos"
-        caption_font = Theme.font(*Theme.T_SUB)
-        # El ancho de la barra se calcula, no se estira: el texto se queda con lo que necesita.
-        bar_width = max(120, block_width - caption_font.measure(caption_text) - SEEN_GAP)
-
-        progress = ctk.CTkProgressBar(
-            frame,
-            width=bar_width,
-            height=Metrics.PROGRESS_H,
-            corner_radius=Metrics.PROGRESS_RADIUS,
-            fg_color=Theme.LINE,
-            progress_color=Theme.ACCENT
-        )
-        progress.set(watched / total)
-        progress.grid(row=0, column=0, sticky="w")
-
-        caption = ctk.CTkLabel(
-            frame,
-            text=caption_text,
-            font=caption_font,
-            text_color=Theme.TXT_3,
-            anchor="w"
-        )
-        caption.grid(row=0, column=1, sticky="w", padx=(SEEN_GAP, 0))
-        frame.configure(height=SEEN_H)
+        for seen_bar in (self.__seen_bar, self.__player_seen_bar):
+            if seen_bar is not None:
+                seen_bar.show(watched, total, f"{watched} de {total} vistos")
 
     # ------------------------------------------------------------------
     # Proveedor de la ficha
@@ -3021,8 +2978,8 @@ class AnimeWindowViewer:
         progress_block.grid(row=7, column=0, sticky="ew", pady=(PLAYER_BLOCK_GAP, 0))
         ctk.CTkLabel(progress_block, text="TU PROGRESO", font=Theme.font(*Theme.T_LABEL),
                      text_color=Theme.TXT_3, anchor="w", height=16).grid(row=0, column=0, sticky="w", pady=(0, 8))
-        self.__player_seen_frame = ctk.CTkFrame(progress_block, height=1, fg_color=Theme.TRANSPARENT)
-        self.__player_seen_frame.grid(row=1, column=0, sticky="w")
+        self.__player_seen_bar = SeenBar(progress_block, Metrics.PLAYER_INFO_W)
+        self.__player_seen_bar.grid(row=1, column=0, sticky="w")
 
         # Un frame con dos etiquetas y no un CTkButton, porque el número va a la
         # derecha. El clic se ata a los tres: los eventos de Tk no burbujean.
