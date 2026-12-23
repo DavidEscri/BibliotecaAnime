@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_window.py"
-__version__ = "0.22"
+__version__ = "0.23"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Ficha de detalle de un anime: la pantalla desde la que se ve un episodio.
@@ -40,6 +40,7 @@ from dataPersistence.animesPersistence import AnimeStatus, AnimeRecord
 from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, RelatedCard, RelatedGrid, \
     SeasonCarousel, SeasonLink, format_chip
 from gui.components.poster_grid import PosterGrid, PosterItem
+from gui.components.sheet_poster import SheetPoster
 from gui.components.status_pill import StatusPill
 from gui.components.tab_bar import TabBar
 from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished, player_icon
@@ -47,7 +48,7 @@ from gui.franchise_service import FormatHint, FranchiseLine, closest_related, de
 from gui.library_item import statuses_of
 from gui.theme import Metrics, Theme
 from utils.utils import refactor_genre_text, download_poster, find_cached_poster_path, \
-    load_rounded_image, round_image, download_anime_poster_by_status, move_anime_poster_by_status, \
+    load_rounded_image, download_anime_poster_by_status, move_anime_poster_by_status, \
     sync_status_posters
 
 _POSTER_SYNC_LOCK = threading.Lock()
@@ -935,32 +936,17 @@ class AnimeWindowViewer:
         info.bind("<Configure>", self.__on_info_configure)
 
     def __build_poster(self, sheet: ctk.CTkFrame) -> None:
-        """El póster a 248 x 372, con las esquinas redondeadas.
+        """El póster, del disco o descargado en un hilo.
 
-        Si todavía no está en disco se pinta el cuadro gris y se descarga en un
-        hilo. La identidad usada es la de persistencia: el fichero se llama como
-        la fila guardada, no como el slug que sirvió esta ficha.
+        La identidad usada es la de persistencia: el fichero se llama como la fila
+        guardada, no como el slug que sirvió esta ficha.
 
         :param sheet: Bloque de la ficha donde va el póster.
         """
         cached_path = find_cached_poster_path(self.persistence_anime_id)
-        poster_label = ctk.CTkLabel(sheet, text="", font=Theme.font(*Theme.T_UI), image=load_rounded_image(
-            cached_path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER))
-        poster_label.grid(row=0, column=0, sticky="nw")
-        if cached_path is not None:
-            return
-
-        def _show(poster: Image.Image):
-            if poster_label.winfo_exists():
-                poster_label.configure(image=round_image(poster, Metrics.SHEET_POSTER,
-                                                         Metrics.RADIUS_SHEET_POSTER))
-
-        def _download():
-            poster = download_poster(self.persistence_poster_url)
-            if poster is not None and self.main_window.winfo_exists():
-                self.main_window.after(0, _show, poster)
-
-        threading.Thread(target=_download, daemon=True).start()
+        image = load_rounded_image(cached_path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER)
+        load = None if cached_path is not None else lambda: download_poster(self.persistence_poster_url)
+        SheetPoster(sheet, image, load).grid(row=0, column=0, sticky="nw")
 
     def __build_title(self, info: ctk.CTkFrame) -> None:
         """Título, sinopsis y fichas de género."""
