@@ -10,7 +10,7 @@ import re
 import unicodedata
 
 from datetime import date, datetime
-from typing import Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence
 
 from APIs.common.manga_models import MangaFormat, MangaGenre, MangaInfo, PublicationStatus
 from APIs.common.manga_rules import NO_NUMBER_KEY
@@ -67,6 +67,21 @@ def position_text(position: ChapterProgress) -> str:
     if position.strips or not position.total_pages:
         return f"por el {round(position.ratio * 100)} %"
     return f"página {min(position.page + 1, position.total_pages)} de {position.total_pages}"
+
+
+def volume_of(volumes: Dict[str, List[List[int]]], key: str) -> str:
+    """:param volumes: Rangos de capítulos de cada tomo: {"10": [[48, 49]]}.
+    :return: El tomo de un capítulo, o vacío si no se sabe.
+    """
+    number = int(key) if key.isascii() and key.isdigit() else None
+    return next((name for name, ranges in volumes.items() if number is not None
+                 and any(first <= number <= last for first, last in ranges)), "")
+
+
+def the_chapter(key: str) -> str:
+    """:return: Cómo se nombra un capítulo en medio de una frase: «el capítulo 49», o «el extra» si no lleva número."""
+    name = chapter_name(key)
+    return f"el {name[0].lower()}{name[1:]}"
 
 
 def gap_text(first: int, last: int, why: str) -> str:

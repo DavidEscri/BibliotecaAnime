@@ -114,7 +114,62 @@ def _chevron(pen: _Pen) -> None:
     pen.line((9, 5), (16, 12), (9, 19))
 
 
+def _chevron_left(pen: _Pen) -> None:
+    pen.line((15, 5), (8, 12), (15, 19))
+
+
+def _arrow_left(pen: _Pen) -> None:
+    pen.line((20, 12), (4, 12))
+    pen.line((10, 6), (4, 12), (10, 18))
+
+
+def _close(pen: _Pen) -> None:
+    pen.line((6, 6), (18, 18))
+    pen.line((18, 6), (6, 18))
+
+
+def _box(pen: _Pen, left: float, top: float, right: float, bottom: float) -> None:
+    pen.line((left, top), (right, top), (right, bottom), (left, bottom), (left, top), (right, top))
+
+
+def _strip(pen: _Pen) -> None:
+    pen.line((8, 3), (8, 21))
+    pen.line((16, 3), (16, 21))
+    pen.line((8, 9), (16, 9))
+    pen.line((8, 15), (16, 15))
+
+
+def _page(pen: _Pen) -> None:
+    _box(pen, 6.5, 4, 17.5, 20)
+
+
+def _spread(pen: _Pen) -> None:
+    _box(pen, 3, 5, 12, 19)
+    _box(pen, 12, 5, 21, 19)
+
+
+def _keyboard(pen: _Pen) -> None:
+    _box(pen, 2.5, 6, 21.5, 18)
+    for x in (6.5, 10.2, 13.8, 17.5):
+        pen.dot(x, 10)
+    pen.line((8, 14.2), (16, 14.2))
+
+
+def _expand(pen: _Pen) -> None:
+    for x, y in ((4, 4), (20, 4), (20, 20), (4, 20)):
+        inward_x, inward_y = (5 if x < 12 else -5), (5 if y < 12 else -5)
+        pen.line((x + inward_x, y), (x, y), (x, y + inward_y))
+
+
+def _shrink(pen: _Pen) -> None:
+    for x, y in ((9, 9), (15, 9), (15, 15), (9, 15)):
+        outward_x, outward_y = (-5 if x < 12 else 5), (-5 if y < 12 else 5)
+        pen.line((x + outward_x, y), (x, y), (x, y + outward_y))
+
+
 _GLYPHS: Dict[str, Callable[[_Pen], None]] = {
+    "chevron_left": _chevron_left, "arrow_left": _arrow_left, "close": _close, "strip": _strip, "page": _page,
+    "spread": _spread, "keyboard": _keyboard, "expand": _expand, "shrink": _shrink,
     "clock": _clock, "heart": _heart, "book": _book, "list": _list, "check": _check,
     "magnifier": _magnifier, "play": _play, "swap": _swap, "chevron": _chevron,
 }

@@ -28,9 +28,9 @@ from gui.components.media_icons import manga_nav_icon
 from gui.library_item import LibraryItem, Progress, ReadingPlace, statuses_of
 from gui.manga.manga_catalog import FeedStatus, FoundWork, SearchState
 from gui.manga.manga_texts import (FORMAT_NAMES, PUBLICATION_NAMES, chapter_name, chapter_number, chapters_text,
-                                   genre_name, left_text, plural, position_text)
+                                   genre_name, left_text, plural, position_text, the_chapter, volume_of)
 from gui.media_mode import MANGA_TITLES, DestinationKey
-from gui.media_source import (CatalogItem, CatalogSource, EmptyTexts, HomeState, LibrarySource, MediaFace,
+from gui.media_source import (CatalogItem, CatalogSource, EmptyTexts, HomeState, LibraryNotice, LibrarySource, MediaFace,
                               MediaTexts, SearchPage, SearchRequest)
 from gui.theme import MANGA_ACCENT
 from utils.covers import CoverRequest
@@ -141,8 +141,7 @@ def _place(record: MangaRecord) -> Optional[ReadingPlace]:
         text = f"{where[0].upper()}{where[1:]}{'' if by_pages else ' del capítulo'}"
         steps = min(position.total_pages, _RULE_STEPS) if by_pages else _RULE_STEPS
         ratio = (position.page + 1) / position.total_pages if by_pages else position.ratio
-    volume = next((name for name, ranges in record.volumes.items()
-                   if key.isdigit() and any(first <= int(key) <= last for first, last in ranges)), "")
+    volume = volume_of(record.volumes, key)
     return ReadingPlace(
         when=left_text(record.last_read_at, datetime.now()),
         unit=f"{chapter_name(key)} de {record.total_count}",
@@ -262,8 +261,8 @@ class MangaLibrarySource(_MangaFace, LibrarySource):
     # Acciones
     # ------------------------------------------------------------------
     def open(self, key: str, at_next: bool = False) -> None:
-        """Abre la ficha de una obra guardada, con el capítulo que toca a la vista si se pide."""
-        self.__hub.open_work(int(key), self.__next_key(key) if at_next else None)
+        """Abre la ficha de una obra guardada. Si se pide lo siguiente, con el capítulo que toca ya en el lector."""
+        self.__hub.open_work(int(key), self.__next_key(key) if at_next else None, read=at_next)
 
     def __next_key(self, key: str) -> Optional[str]:
         """:return: Clave del capítulo por el que toca seguir una obra."""
@@ -278,8 +277,35 @@ class MangaLibrarySource(_MangaFace, LibrarySource):
         self.__hub.library()
         # La obra ya no está en «Pendientes», así que se sigue donde sí está.
         self.__hub.main_window.navigate_to(DestinationKey.WATCHING)
-        # De menor a mayor, para que lo que toca sea lo primero de la lista.
-        self.__hub.open_work(int(key), self.__next_key(key), ascending=True)
+        # De menor a mayor, para que al volver del lector lo que toca sea lo primero de la lista.
+        self.__hub.open_work(int(key), self.__next_key(key), ascending=True, read=True)
+
+    def notices(self) -> List[LibraryNotice]:
+        """Las obras que se dieron por terminadas y han vuelto, mientras no se haga nada con ellas."""
+        notices: List[LibraryNotice] = []
+        for work_id, key in self.__hub.returned.items():
+            record = self.__hub.last_library.get(work_id)
+            if record is None or not record.is_watching or key in record.read:
+                self.__hub.set_returned(work_id, None)
+                continue
+            number = chapter_number(key)
+            notices.append(LibraryNotice(
+                self.to_items([record])[0], f"{record.title} ha vuelto",
+                f"La dabas por terminada, pero ha salido {the_chapter(key)}. La hemos devuelto a «Leyendo».",
+                f"Leer el {number}", "Dejarla en Finalizados"))
+        return notices
+
+    def answer_notice(self, key: str, accept: bool) -> None:
+        """«Leer el 272» lo abre en el lector; «Dejarla en Finalizados» la devuelve allí, y ya no se vuelve a mover sola."""
+        work_id = int(key)
+        chapter = self.__hub.returned.get(work_id)
+        if accept:
+            self.__hub.open_work(work_id, chapter, read=True)
+            return
+        self.__hub.persistence.set_status(work_id, LibraryStatus.FINISHED, True)
+        self.__hub.set_returned(work_id, None)
+        self.__hub.library()
+        self.__hub.main_window.navigate_to(DestinationKey.WATCHING)
 
     def set_rating(self, key: str, rating: Optional[int]) -> bool:
         return self.__hub.persistence.set_rating(int(key), rating)

@@ -349,6 +349,14 @@ class Metrics:
     READER_STRIP_MIN_W: int = 420
     READER_STRIP_MAX_W: int = 1080
     READER_STRIP_STEP: int = 60
+    #: Márgenes del lector a pantalla completa: los lados, el pie y los botones de avanzar.
+    READER_MARGIN_W: int = 178
+    READER_FOOTER_H: int = 52
+    READER_BIG_BUTTON: int = 64
+    #: Tarjeta del final de un capítulo: topes de su ancho, que por lo demás es el de la tira.
+    READER_END_W: Tuple[int, int] = (480, 660)
+    #: Ancho de la ayuda de las teclas.
+    READER_HELP_W: int = 760
     #: Alto del aviso de una página que no ha llegado, y su botón.
     READER_NOTICE_H: int = 330
     READER_NOTICE_BUTTON: Tuple[int, int] = (150, 38)
@@ -381,6 +389,17 @@ class Metrics:
         :return: La misma medida a escala 1, redondeada hacia abajo para no pedir de más.
         """
         return int(pixels / ctk.ScalingTracker.get_widget_scaling(widget))
+
+    @staticmethod
+    def strut(parent, width: int) -> ctk.CTkFrame:
+        """Un marco invisible que da a la columna donde se coloque un ancho mínimo.
+
+        Es lo que hay que usar en vez de ``minsize``: ese va en píxeles físicos, no lo escala
+        CustomTkinter y al 125 % se queda corto.
+
+        :param width: Ancho, a escala 1.
+        """
+        return ctk.CTkFrame(parent, width=width, height=0, corner_radius=0, fg_color=Theme.TRANSPARENT)
 
     @staticmethod
     def pill_radius(height: int) -> int:

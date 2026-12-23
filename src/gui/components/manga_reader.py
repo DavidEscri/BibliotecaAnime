@@ -62,6 +62,12 @@ STRIP_SAMPLE = 3
 DEFAULT_RATIO = 1.45
 #: Movimiento a partir del cual pulsar deja de ser un clic y es arrastrar.
 DRAG_PX = 5
+#: Tiempo sin mover el ratón tras el que se esconde el puntero, si se ha pedido.
+CURSOR_HIDE_MS = 2500
+#: Hueco que queda por debajo de lo que va detrás de la última página, a escala 1.
+END_PAD_PX = 40
+#: Parte de la pantalla que puede ocupar, para que al llegar se siga viendo el final del capítulo.
+END_SHARE = 0.7
 _SUPERSAMPLE = 4
 
 _COUNT_WORDS = {2: "dos", 3: "tres"}
@@ -85,10 +91,15 @@ class ReaderFit(Enum):
 
 @dataclass(frozen=True)
 class ReadingPosition:
-    """Sitio exacto del capítulo: página, desde 0, y qué parte de ella queda por encima."""
+    """Sitio exacto del capítulo: la página que se está leyendo, desde 0, y qué parte de ella se ha leído."""
     page: int = 0
     fraction: float = 0.0
     total: int = 0
+
+    @property
+    def ratio(self) -> float:
+        """:return: Qué parte del capítulo se ha recorrido, de 0 a 1."""
+        return min(1.0, (self.page + self.fraction) / self.total) if self.total else 0.0
 
 
 @dataclass(frozen=True)
@@ -144,8 +155,9 @@ class MangaReader(ctk.CTkFrame):
         """
         :param on_ready: La página por la que se abrió ya está en su sitio. Antes no hay que guardar nada.
         :param on_page: Ha cambiado la página que se está leyendo.
-        :param on_end: Se ha llegado al final, una vez por capítulo.
-        :param on_past_end: Se intenta seguir más allá del final.
+        :param on_end: Se ha llegado al final. Se repite si se vuelve atrás y se llega otra vez.
+        :param on_past_end: Se intenta seguir más allá del final, y de lo que haya puesto set_end(). La rueda, y una
+            tecla que se deja pulsada, se paran antes.
         :param on_start: Se intenta ir antes del principio.
         :param on_error: El capítulo no enseña nada; el lector ya ha dejado de intentarlo.
         :param on_tap: Clic en el centro, o en cualquier sitio si se lee en tira.
@@ -165,6 +177,13 @@ class MangaReader(ctk.CTkFrame):
         self.__shifted = False
 
         self.__pipeline: Optional[PagePipeline] = None
+        #: Capítulo cuyo principio se está bajando por adelantado.
+        self.__ahead: Optional[Tuple[ChapterPages, PagePipeline]] = None
+        self.__end_card: Optional[tkinter.Misc] = None
+        #: Tecla que sigue pulsada: Windows repite sus pulsaciones.
+        self.__held_key: Optional[str] = None
+        self.__hides_cursor = False
+        self.__cursor_job: Optional[str] = None
         self.__loop_job: Optional[str] = None
         self.__glide_job: Optional[str] = None
         self.__reset_chapter(0)
@@ -177,13 +196,32 @@ class MangaReader(ctk.CTkFrame):
                 ("<Configure>", self.__on_configure), ("<MouseWheel>", self.__on_wheel),
                 ("<Control-MouseWheel>", self.__on_zoom_wheel), ("<ButtonPress-1>", self.__on_press),
                 ("<B1-Motion>", self.__on_drag), ("<ButtonRelease-1>", self.__on_release), ("<Motion>", self.__on_motion),
-                ("<Right>", lambda _event: self.go_next()), ("<Left>", lambda _event: self.go_previous()),
+                ("<Right>", lambda event: self.__step(1, self.__is_repeat(event))),
+                ("<Left>", lambda event: self.__step(-1, self.__is_repeat(event))),
                 ("<Down>", lambda _event: self.__on_arrow(1)), ("<Up>", lambda _event: self.__on_arrow(-1)),
                 ("<Home>", lambda _event: self.go_to(0)), ("<End>", lambda _event: self.go_to_end()),
                 ("<plus>", lambda _event: self.change_size(1)), ("<KP_Add>", lambda _event: self.change_size(1)),
                 ("<minus>", lambda _event: self.change_size(-1)), ("<KP_Subtract>", lambda _event: self.change_size(-1)),
                 ("<Key-0>", lambda _event: self.change_size(0)), ("<KP_0>", lambda _event: self.change_size(0))):
             self.__view.bind(sequence, self.__stopping(handler))
+        for sequence in ("<KeyRelease>", "<FocusOut>"):
+            self.__view.bind(sequence, lambda _event: self.__release_key(), add="+")
+
+    def add_key(self, sequence: str, handler: Callable[[], None]) -> None:
+        """Ata una tecla que solo funciona con el teclado en las páginas. Dejarla pulsada cuenta como una vez."""
+        def _on_key(event) -> None:
+            if not self.__is_repeat(event):
+                handler()
+
+        self.__view.bind(sequence, self.__stopping(_on_key))
+
+    def __is_repeat(self, event) -> bool:
+        """:return: True si la tecla ya estaba pulsada."""
+        repeated, self.__held_key = self.__held_key == event.keysym, event.keysym
+        return repeated
+
+    def __release_key(self) -> None:
+        self.__held_key = None
 
     @staticmethod
     def __stopping(handler: Callable) -> Callable:
@@ -208,11 +246,19 @@ class MangaReader(ctk.CTkFrame):
         self.__spread = 0
         self.__top = self.__left = 0.0
         self.__height = self.__width = 1
+        #: Dónde acaba la última página; con algo detrás, el lienzo sigue.
+        self.__pages_height = 1
+        #: Alto del lienzo con el que está colocado todo. Al cambiar la ventana va un paso por detrás del suyo.
+        self.__view_h = 1
+        #: Lo que va detrás de la última página, y si por páginas se está viendo.
+        self.__end_item: Optional[int] = None
+        self.__end_beside = False
+        self.__at_end_card = False
         self.__direction = 1
         self.__glide_to: Optional[float] = None
         self.__glided_at = 0.0
-        #: Sitio pedido al abrir. Manda hasta que se ve o el usuario se mueve: con los altos
-        #: aún supuestos, el lienzo puede ser más corto y recortarlo.
+        #: Sitio pedido al abrir, como lo da position(). Manda hasta que se ve o el usuario se mueve:
+        #: con los altos aún supuestos, el lienzo puede ser más corto y recortarlo.
         self.__pinned: Optional[Tuple[int, float]] = None
         #: Sitio al que volver si se sale de la tira y se vuelve sin haber pasado de página.
         self.__strip_place: Optional[Tuple[int, float]] = None
@@ -229,6 +275,7 @@ class MangaReader(ctk.CTkFrame):
 
         self.__opened_at = time.monotonic()
         self.__opened_page = 0
+        self.__moved = False
         self.__ready = self.__stopped = self.__end_told = False
         self.__told_page = -1
         self.__seen: Set[int] = set()
@@ -243,16 +290,23 @@ class MangaReader(ctk.CTkFrame):
     # Capítulo
     # ------------------------------------------------------------------
 
-    def open(self, pages: ChapterPages, position: Optional[ReadingPosition] = None) -> None:
-        """Enseña un capítulo y suelta el anterior. El modo y el tamaño se conservan.
+    def open(self, pages: ChapterPages, position: Optional[ReadingPosition] = None, mode: Optional[ReaderMode] = None) -> None:
+        """Enseña un capítulo y suelta el anterior. El tamaño se conserva.
 
-        :param pages: Páginas recién pedidas al sitio.
+        :param pages: Páginas recién pedidas al sitio, o las que se dieron a prefetch().
         :param position: Sitio por el que abrir; por defecto, el principio.
+        :param mode: Forma de leerlo; por defecto, la que haya. Si viene en tiras, acaba en tira.
         """
+        ahead, self.__ahead = self.__ahead, None
         self.__release()
         total = len(pages.urls)
         self.__reset_chapter(total)
-        self.__pipeline = PagePipeline(pages, new_cache_dir())
+        if mode is not None and mode is not self.__mode:
+            self.__mode, self.__zoom = mode, 1.0
+        if ahead is not None and ahead[0] is not pages:
+            ahead[1].close()
+            ahead = None
+        self.__pipeline = ahead[1] if ahead is not None else PagePipeline(pages, new_cache_dir())
         self.__pipeline.set_paged(self.__mode is not ReaderMode.STRIP, self.__mode is ReaderMode.DOUBLE)
         place = (0, 0.0)
         if position is not None and total:
@@ -267,11 +321,26 @@ class MangaReader(ctk.CTkFrame):
         self.__release()
         self.__reset_chapter(0)
 
+    def prefetch(self, pages: ChapterPages, count: int = 2) -> None:
+        """Baja las primeras páginas de otro capítulo, para que open() las tenga ya. No decodifica nada.
+
+        :param pages: Páginas del capítulo que viene; hay que dar las mismas a open().
+        """
+        if self.__ahead is not None:
+            self.__ahead[1].close()
+        pipeline = PagePipeline(pages, new_cache_dir())
+        pipeline.want([], range(min(count, pipeline.total)))
+        self.__ahead = (pages, pipeline)
+
     def __release(self) -> None:
-        for job in (self.__loop_job, self.__glide_job):
+        for job in (self.__loop_job, self.__glide_job, self.__cursor_job):
             if job is not None:
                 self.after_cancel(job)
-        self.__loop_job = self.__glide_job = None
+        self.__loop_job = self.__glide_job = self.__cursor_job = None
+        if self.__ahead is not None:
+            self.__ahead[1].close()
+            self.__ahead = None
+        self.__drop_end_card()
         if self.__pipeline is not None:
             self.__pipeline.close()
             self.__pipeline = None
@@ -300,29 +369,49 @@ class MangaReader(ctk.CTkFrame):
     # ------------------------------------------------------------------
 
     def position(self) -> ReadingPosition:
-        """:return: Sitio exacto por el que volver a abrir. Hasta on_ready(), el que se pidió."""
-        page, fraction = self.__place()
-        return ReadingPosition(page, fraction, self.__total)
+        """El sitio exacto por el que volver a abrir. Hasta on_ready(), el que se pidió.
+
+        Se cuenta por la línea que se está leyendo y no por el borde de arriba: así la página es la
+        misma que dicen los controles, y al final del capítulo es la última.
+        """
+        if self.__pinned is not None or self.__mode is not ReaderMode.STRIP or not self.__total:
+            return ReadingPosition(*self.__place(), self.__total)
+        line, last = self.__reading_line(), self.__total - 1
+        page = next((page for page, (_x, y, _w, h) in self.__scene.items() if y + h > line), last)
+        _x, y, _w, height = self.__scene[page]
+        return ReadingPosition(page, min(1.0, max(0.0, (line - y) / height)), self.__total)
 
     def current_pages(self) -> List[int]:
         """:return: La página que se está leyendo, o las dos del pliego, desde 0 y en orden."""
         if self.__mode is not ReaderMode.STRIP:
             return sorted(self.__spreads[self.__spread]) if self.__spreads else [0]
-        # La línea de lectura baja con el avance: arriba al empezar y abajo al terminar.
-        line = self.__top + self.__view.winfo_height() * self.progress()
-        return [next((page for page, (_x, y, _w, h) in self.__scene.items() if y + h > line), max(0, self.__total - 1))]
+        return [self.position().page]
+
+    def __reading_line(self) -> float:
+        """:return: Altura por la que se va leyendo una tira: arriba al empezar el capítulo y abajo al terminarlo."""
+        return self.__top + self.__view_h * self.progress()
 
     def progress(self) -> float:
         """:return: Parte del capítulo ya recorrida, de 0 a 1."""
         if self.__mode is not ReaderMode.STRIP:
             return (max(self.__spreads[self.__spread]) + 1) / self.__total if self.__spreads else 0.0
-        span = self.__height - self.__view.winfo_height()
+        span = self.__pages_height - self.__view_h
         return min(1.0, self.__top / span) if span > 0 else 1.0
 
     def summary(self) -> ReadingSummary:
         """:return: Páginas vistas y páginas que han fallado hasta ahora."""
         self.__track_seen()
         return ReadingSummary(frozenset(self.__seen), frozenset(self.__failures), self.__total)
+
+    @property
+    def is_ready(self) -> bool:
+        """:return: True desde on_ready(): lo que se ve es un sitio de verdad."""
+        return self.__ready and not self.__stopped
+
+    @property
+    def moved(self) -> bool:
+        """:return: Si el usuario se ha movido desde que se abrió el capítulo. Que lleguen páginas no cuenta."""
+        return self.__moved
 
     def is_strips(self) -> Optional[bool]:
         """:return: Si el capítulo viene en tiras de páginas pegadas, que solo se leen en tira; None si aún no se sabe."""
@@ -364,6 +453,7 @@ class MangaReader(ctk.CTkFrame):
             self.__single_page = place[0]
         self.__cancel_glide()
         self.__mode = mode
+        self.__at_end_card = False
         self.__zoom = 1.0
         self.__wheel_sum = 0.0
         self.__left = math.inf
@@ -383,7 +473,7 @@ class MangaReader(ctk.CTkFrame):
         self.__strip_width = min(max(width, Metrics.READER_STRIP_MIN_W), Metrics.READER_STRIP_MAX_W)
         if self.__mode is ReaderMode.STRIP:
             self.__cancel_glide()
-            self.__relayout()
+            self.__relayout_same_line()
         self.__tell_layout()
 
     def set_zoom(self, zoom: float, x: Optional[int] = None, y: Optional[int] = None) -> None:
@@ -392,7 +482,7 @@ class MangaReader(ctk.CTkFrame):
         :param x: Punto del lienzo que no se mueve al ampliar; por defecto, el centro.
         :param y: Lo mismo, en vertical.
         """
-        if self.__mode is ReaderMode.STRIP or not self.__scene:
+        if self.__mode is ReaderMode.STRIP or not self.__scene or self.__at_end_card:
             return
         self.__cancel_glide()
         x = self.__view.winfo_width() / 2 if x is None else x
@@ -425,9 +515,113 @@ class MangaReader(ctk.CTkFrame):
         self.configure(fg_color=background)
         self.__view.configure(bg=self._apply_appearance_mode(background))
 
-    def focus_pages(self) -> None:
-        """Da el teclado a las páginas."""
-        self.__view.focus_set()
+    def focus_pages(self, force: bool = False) -> None:
+        """Da el teclado a las páginas.
+
+        :param force: También si la ventana lo ha perdido, como al recrearse para la pantalla completa.
+        """
+        self.__view.focus_force() if force else self.__view.focus_set()
+
+    def set_cursor_hiding(self, hides: bool) -> None:
+        """Esconde el puntero cuando lleva un rato quieto sobre las páginas, o deja de hacerlo."""
+        self.__hides_cursor = hides
+        self.__set_cursor("")
+
+    # ------------------------------------------------------------------
+    # Lo que va detrás de la última página
+    # ------------------------------------------------------------------
+
+    @property
+    def end_parent(self) -> tkinter.Misc:
+        """:return: El padre que tiene que tener lo que se le dé a set_end()."""
+        return self.__view
+
+    @property
+    def shows_end(self) -> bool:
+        """:return: True si se está viendo entero lo que va detrás de la última página."""
+        if self.__end_card is None:
+            return False
+        return self.__at_bottom() if self.__mode is ReaderMode.STRIP else self.__at_end_card
+
+    def end_page_size(self) -> Tuple[int, int]:
+        """:return: Ancho y alto, a escala 1, que tendría lo que se pusiera al lado de la última página."""
+        width, height = next(iter(self.__end_scene(True).values()))[2:]
+        return Metrics.to_logical(self, width), Metrics.to_logical(self, height)
+
+    def set_end(self, card: tkinter.Misc, beside: bool = False) -> None:
+        """Pone algo detrás de la última página: en tira, a continuación; por páginas, como una página más.
+
+        El lector se lo queda: lo destruye al cambiarlo, al abrir otro capítulo y al cerrarse.
+
+        :param card: Widget hijo de end_parent.
+        :param beside: Por páginas, en el hueco de la izquierda de la última y a su tamaño, en vez de solo y centrado.
+        """
+        self.__drop_end_card()
+        self.__end_card, self.__end_beside = card, beside
+        self.__end_item = self.__view.create_window(0, 0, window=card, state="hidden")
+        self.__forward_wheel(card)
+        # Lo que mide depende de su texto, y puede cambiar estando a la vista.
+        card.bind("<Configure>", lambda _event: self.after_idle(self.__place_end_again, card), add="+")
+        card.update_idletasks()
+        self.__relayout()
+
+    def show_end(self) -> None:
+        """Va a lo que haya puesto set_end()."""
+        if self.__end_card is None or self.shows_end:
+            return
+        if self.__mode is ReaderMode.STRIP:
+            self.__glide(self.__height)
+            return
+        self.__cancel_glide()
+        self.__zoom, self.__at_end_card = 1.0, True
+        self.__spread = len(self.__spreads) - 1
+        self.__top = self.__left = 0.0
+        self.__relayout()
+
+    def __drop_end_card(self) -> None:
+        card, self.__end_card = self.__end_card, None
+        if self.__end_item is not None and self.__view.winfo_exists():
+            self.__view.delete(self.__end_item)
+        self.__end_item = None
+        if card is not None and card.winfo_exists():
+            card.destroy()
+
+    def __forward_wheel(self, widget: tkinter.Misc) -> None:
+        """Con el ratón encima de la tarjeta, la rueda sigue siendo la de las páginas."""
+        tkinter.Misc.bind(widget, "<MouseWheel>", self.__stopping(self.__on_wheel))
+        # El de CTkFrame se calla su propio lienzo, que es donde cae el ratón.
+        for child in tkinter.Misc.winfo_children(widget):
+            self.__forward_wheel(child)
+
+    def __place_end_again(self, card: tkinter.Misc) -> None:
+        if card is self.__end_card and card.winfo_exists() and self.__end_height() != self.__placed_end_height:
+            self.__relayout()
+
+    def __end_height(self) -> int:
+        """:return: Alto que se añade al lienzo de una tira por lo que va detrás, en píxeles de pantalla."""
+        if self.__end_card is None:
+            return 0
+        return max(self.__end_card.winfo_reqheight() + self.__px(END_PAD_PX), round(self.__view.winfo_height() * END_SHARE))
+
+    def __place_end(self) -> None:
+        """Coloca lo que va detrás de la última página según el modo, o lo esconde si no toca."""
+        self.__placed_end_height = self.__end_height()
+        if self.__end_item is None:
+            return
+        view, item = self.__view, self.__end_item
+        view_w, view_h = view.winfo_width(), view.winfo_height()
+        if self.__mode is ReaderMode.STRIP:
+            view.itemconfigure(item, anchor="n", width=0, height=0, state="normal")
+            view.coords(item, view_w // 2, self.__pages_height)
+        elif not self.__at_end_card:
+            view.itemconfigure(item, state="hidden")
+        elif self.__end_beside:
+            x, y, width, height = self.__scene[self.__total - 1]
+            view.itemconfigure(item, anchor="nw", width=width, height=height, state="normal")
+            view.coords(item, x - width, y)
+        else:
+            view.itemconfigure(item, anchor="center", width=0, height=0, state="normal")
+            view.coords(item, view_w // 2, view_h // 2)
 
     # ------------------------------------------------------------------
     # Moverse
@@ -450,8 +644,13 @@ class MangaReader(ctk.CTkFrame):
         if not self.__total:
             return
         page = min(max(0, page), self.__total - 1)
+        self.__moved = True
         self.__cancel_glide()
         self.__strip_place = self.__single_page = None
+        if self.__mode is ReaderMode.STRIP and fraction >= 1.0 and self.__ready:
+            # El final es el de las páginas, no el de lo que pueda ir detrás.
+            self.__scroll_to(self.__scene[page][1] + self.__scene[page][3] - self.__view.winfo_height())
+            return
         if self.__mode is ReaderMode.STRIP or not self.__spreads:
             self.__relayout((page, fraction))
         else:
@@ -468,10 +667,11 @@ class MangaReader(ctk.CTkFrame):
         """
         if self.__mode is ReaderMode.STRIP:
             self.__cancel_glide()
-            self.__pinned = None
-            self.__scroll_to(progress * (self.__height - self.__view.winfo_height()))
+            self.__pinned, self.__moved = None, True
+            self.__scroll_to(progress * (self.__pages_height - self.__view.winfo_height()))
         else:
-            self.go_to(math.ceil(progress * self.__total) - 1)
+            # La resta deshace el redondeo de quien dividió entre el total para llegar aquí.
+            self.go_to(math.ceil(progress * self.__total - 1e-6) - 1)
 
     def retry(self, page: int) -> None:
         """Vuelve a pedir una página que falló, y solo esa."""
@@ -479,18 +679,29 @@ class MangaReader(ctk.CTkFrame):
             self.__pipeline.retry(page)
             self.__refresh_pages()
 
-    def __step(self, direction: int) -> None:
+    def __step(self, direction: int, held: bool = False) -> None:
+        """Avanza o retrocede un paso.
+
+        :param held: Viene de una tecla que se ha dejado pulsada: se para en los extremos del capítulo.
+        """
         if not self.__total:
             return
         if self.__mode is ReaderMode.STRIP:
-            if (self.__at_bottom() if direction > 0 else self.__top <= 0):
-                self.__tell_edge(direction)
-            else:
+            if not (self.__at_bottom() if direction > 0 else self.__top <= 0):
                 self.__glide(direction * self.__view.winfo_height() * SCREEN_STEP)
+            elif not held:
+                self.__tell_edge(direction)
+            return
+        if self.__at_end_card and direction < 0:
+            self.__show_spread(self.__spread)
             return
         target = self.__spread + direction
         if 0 <= target < len(self.__spreads):
             self.__show_spread(target)
+        elif held:
+            return
+        elif direction > 0 and self.__end_card is not None and not self.__at_end_card:
+            self.show_end()
         else:
             self.__tell_edge(direction)
 
@@ -501,12 +712,14 @@ class MangaReader(ctk.CTkFrame):
 
     def __show_spread(self, index: int) -> None:
         """Enseña un pliego a su tamaño de partida y por donde se empieza a leer: arriba a la derecha."""
-        if index == self.__spread and self.__zoom == 1.0:
+        if index == self.__spread and self.__zoom == 1.0 and not self.__at_end_card:
             self.__scroll_to(0.0, math.inf)
             return
+        self.__moved = True
         self.__cancel_glide()
         self.__strip_place = self.__single_page = None
         self.__direction = 1 if index >= self.__spread else -1
+        self.__at_end_card = False
         self.__zoom = 1.0
         self.__top, self.__left = 0.0, math.inf
         self.__relayout((min(self.__spreads[index]), 0.0))
@@ -530,7 +743,7 @@ class MangaReader(ctk.CTkFrame):
 
     def __glide(self, pixels: float) -> None:
         """Desplaza con suavidad; varias llamadas seguidas se suman."""
-        self.__pinned = None
+        self.__pinned, self.__moved = None, True
         start = self.__glide_to if self.__glide_to is not None else self.__top
         self.__glide_to = min(max(0.0, start + pixels), max(0.0, self.__height - self.__view.winfo_height()))
         if self.__glide_job is None:
@@ -573,15 +786,26 @@ class MangaReader(ctk.CTkFrame):
             return self.__pinned
         if self.__mode is not ReaderMode.STRIP:
             return (min(self.__spreads[self.__spread]) if self.__spreads else 0), 0.0
-        for page, (_x, y, _w, h) in self.__scene.items():
-            if y + h > self.__top:
-                return page, max(0.0, (self.__top - y) / h)
-        return max(0, self.__total - 1), 0.0
+        if not self.__scene:
+            return 0, 0.0
+        # Con lo que va detrás ya arriba del todo no queda ninguna página: se cuenta desde la última.
+        page = next((page for page, (_x, y, _w, h) in self.__scene.items() if y + h > self.__top), self.__total - 1)
+        _x, y, _w, height = self.__scene[page]
+        return page, max(0.0, (self.__top - y) / height)
 
-    def __relayout(self, place: Optional[Tuple[int, float]] = None) -> None:
+    def __relayout_same_line(self) -> None:
+        """Recoloca tras cambiar el ancho, la escala o la ventana, sin perder la línea por la que se iba."""
+        if self.__mode is ReaderMode.STRIP and self.__ready and 0 < self.progress() < 1:
+            position = self.position()
+            self.__relayout((position.page, position.fraction), by_line=True)
+        else:
+            self.__relayout()
+
+    def __relayout(self, place: Optional[Tuple[int, float]] = None, by_line: bool = False) -> None:
         """Recoloca todo tras cambiar algo de lo que dependen los tamaños.
 
         :param place: Sitio que tiene que quedar a la vista; por defecto, el de ahora.
+        :param by_line: El sitio es el de la línea de lectura, como lo da position(), y no el del borde de arriba.
         """
         view_w, view_h = self.__view.winfo_width(), self.__view.winfo_height()
         if not self.__total:
@@ -591,22 +815,29 @@ class MangaReader(ctk.CTkFrame):
         if view_w < 10:
             return
         page, fraction = self.__place() if place is None else place
+        self.__view_h = view_h
         if self.__mode is ReaderMode.STRIP:
             glide_left = self.__glide_to - self.__top if self.__glide_to is not None else None
             self.__scene = self.__strip_scene(view_w)
             last = self.__scene[self.__total - 1]
-            self.__height, self.__width = last[1] + last[3], max(1, view_w)
+            self.__pages_height, self.__width = last[1] + last[3], max(1, view_w)
+            self.__height = self.__pages_height + self.__end_height()
             _x, y, _w, h = self.__scene[page]
             self.__top, self.__left = y + fraction * h, 0.0
+            if by_line or self.__pinned is not None:
+                # La línea de lectura baja por la pantalla con el avance: es progress() al revés.
+                self.__top *= max(0, self.__pages_height - view_h) / self.__pages_height
             if glide_left is not None:
-                self.__glide_to = self.__top + glide_left
+                # Quien iba al principio va al principio, cambie lo que cambie el alto de las páginas.
+                self.__glide_to = self.__top + glide_left if self.__glide_to > 0 else 0.0
         else:
             self.__spreads = self.__make_spreads()
             self.__spread = next(index for index, spread in enumerate(self.__spreads) if page in spread)
-            self.__scene = self.__spread_scene(self.__spread)
-            self.__height = max(view_h, max(y + h for _x, y, _w, h in self.__scene.values()))
-            self.__width = max(view_w, max(x + w for x, _y, w, _h in self.__scene.values()))
+            self.__scene = self.__end_scene(self.__end_beside) if self.__at_end_card else self.__spread_scene(self.__spread)
+            self.__height = max([view_h, *(y + h for _x, y, _w, h in self.__scene.values())])
+            self.__width = max([view_w, *(x + w for x, _y, w, _h in self.__scene.values())])
         self.__view.configure(scrollregion=(0, 0, self.__width, self.__height))
+        self.__place_end()
         self.__paint_holes()
         for tile, (_photo, item) in self.__live.items():
             self.__put_tile(tile, item)
@@ -652,6 +883,17 @@ class MangaReader(ctk.CTkFrame):
             scene[page] = (x, y, width, height)
             x += width
         return scene
+
+    def __end_scene(self, beside: bool) -> Dict[int, Rect]:
+        """:return: Lo que se ve junto a lo que va detrás: la última página, a la derecha, o nada."""
+        if not beside:
+            return {}
+        last = self.__total - 1
+        view_w, view_h = max(1, self.__view.winfo_width()), max(1, self.__view.winfo_height())
+        shape = self.__sizes[last][0] / self.__sizes[last][1] if last in self.__sizes else 1 / DEFAULT_RATIO
+        height = max(1, round(min(view_h, view_w / 2 / shape)))
+        width = max(1, round(height * shape))
+        return {last: (view_w // 2, (view_h - height) // 2, width, height)}
 
     def __scene_box(self) -> Rect:
         """:return: Rectángulo que ocupa el pliego entero."""
@@ -798,7 +1040,7 @@ class MangaReader(ctk.CTkFrame):
             near.sort(key=lambda page: abs(self.__scene[page][1] + self.__scene[page][3] / 2 - center)
                       if not self.__scene[page][1] <= center < self.__scene[page][1] + self.__scene[page][3] else 0)
         else:
-            near = list(self.__scene)
+            near = list(self.__scene) or list(self.__spreads[self.__spread])
             for index in (self.__spread + self.__direction, self.__spread + 2 * self.__direction, self.__spread - self.__direction):
                 if 0 <= index < len(self.__spreads):
                     near += self.__spreads[index]
@@ -810,7 +1052,7 @@ class MangaReader(ctk.CTkFrame):
         self.__needed = set(tiles)
         self.__pipeline.want([tile for tile in tiles if tile not in self.__live], pages)
         # Por páginas, lo anterior se queda hasta que lo nuevo esté entero.
-        if self.__mode is ReaderMode.STRIP or self.__covered():
+        if self.__mode is ReaderMode.STRIP or not self.__scene or self.__covered():
             self.__drop_tiles()
 
     def __drop_tiles(self) -> None:
@@ -920,10 +1162,13 @@ class MangaReader(ctk.CTkFrame):
             return
         if time.monotonic() - self.__seen_checked_at > 0.1:
             self.__track_seen()
-        if not self.__end_told and self.__reached_end():
+        reached = self.__reached_end()
+        if reached and not self.__end_told:
             self.__end_told = True
             if self.__on_end is not None:
                 self.__on_end(self.summary())
+        elif not reached:
+            self.__end_told = False
 
     def __reached_end(self) -> bool:
         """:return: Si se ve el final de verdad, y no el de un capítulo cuyo alto aún se supone."""
@@ -931,8 +1176,9 @@ class MangaReader(ctk.CTkFrame):
         if last not in self.__sizes and last not in self.__failures:
             return False
         if self.__mode is ReaderMode.STRIP:
-            return self.__at_bottom() and self.__covered()
-        return last in self.__spreads[self.__spread] and self.__covered()
+            # Con la tarjeta ya entera a la vista puede no quedar ninguna página.
+            return self.progress() >= 1.0 and (self.__end_told or self.__covered())
+        return self.__at_end_card or (last in self.__spreads[self.__spread] and self.__covered())
 
     def __track_seen(self) -> None:
         """Da por vista la página que lleva a la vista, y con imagen, el tiempo suficiente."""
@@ -961,7 +1207,7 @@ class MangaReader(ctk.CTkFrame):
     # ------------------------------------------------------------------
 
     def __on_configure(self, _event) -> None:
-        self.__relayout()
+        self.__relayout_same_line()
 
     def __fits(self) -> bool:
         """:return: Si el pliego cabe entero de alto."""
@@ -979,9 +1225,6 @@ class MangaReader(ctk.CTkFrame):
             return
         notches = -event.delta / 120
         if self.__mode is ReaderMode.STRIP or not self.__fits():
-            if self.__mode is ReaderMode.STRIP and notches > 0 and self.__at_bottom():
-                self.__wheel_past_end(notches)
-                return
             self.__wheel_sum = 0.0
             self.__glide(notches * self.__px(WHEEL_PX))
             return
@@ -992,18 +1235,8 @@ class MangaReader(ctk.CTkFrame):
         if abs(self.__wheel_sum) >= 1 and now - self.__wheel_page_at >= WHEEL_PAGE_S:
             direction = 1 if self.__wheel_sum > 0 else -1
             self.__wheel_sum, self.__wheel_page_at = 0.0, now
-            self.__step(direction)
-
-    def __wheel_past_end(self, notches: float) -> None:
-        """Insistir con la rueda al final cuenta como querer seguir; una sola muesca, no."""
-        now = time.monotonic()
-        if now - self.__wheel_page_at > 1:
-            self.__wheel_sum = 0.0
-        self.__wheel_page_at = now
-        self.__wheel_sum += notches
-        if self.__wheel_sum >= 3:
-            self.__wheel_sum = 0.0
-            self.__tell_edge(1)
+            # La rueda llega hasta la tarjeta del final y ahí se para: el capítulo siguiente no empieza solo.
+            self.__step(direction, held=self.__at_end_card and direction > 0)
 
     def __on_zoom_wheel(self, event) -> None:
         steps = event.delta / 120
@@ -1019,9 +1252,17 @@ class MangaReader(ctk.CTkFrame):
                      if left <= x < left + width and top <= y < top + height), None)
 
     def __on_motion(self, event) -> None:
-        cursor = "hand2" if self.__button_at(event.x, event.y) is not None else ""
-        if self.__view.cget("cursor") != cursor:
+        self.__set_cursor("hand2" if self.__button_at(event.x, event.y) is not None else "")
+
+    def __set_cursor(self, cursor: str) -> None:
+        """Cambia el puntero y vuelve a contar el tiempo que falta para esconderlo."""
+        if self.__cursor_job is not None:
+            self.after_cancel(self.__cursor_job)
+            self.__cursor_job = None
+        if str(self.__view.cget("cursor")) != cursor:
             self.__view.configure(cursor=cursor)
+        if self.__hides_cursor and cursor != "none":
+            self.__cursor_job = self.after(CURSOR_HIDE_MS, self.__set_cursor, "none")
 
     def __on_press(self, event) -> None:
         self.__view.focus_set()
@@ -1036,7 +1277,7 @@ class MangaReader(ctk.CTkFrame):
         if not self.__dragging and max(abs(event.x - x), abs(event.y - y)) < DRAG_PX:
             return
         self.__dragging = True
-        self.__pinned = None
+        self.__pinned, self.__moved = None, True
         self.__scroll_to(top - (event.y - y), left - (event.x - x))
 
     def __on_release(self, event) -> None:
@@ -1066,7 +1307,6 @@ class MangaReader(ctk.CTkFrame):
         self.__paint_holes()
 
     def _set_scaling(self, *args, **kwargs):
-        place = self.__place() if self.__total else None
         super()._set_scaling(*args, **kwargs)
         self.__cancel_glide()
-        self.__relayout(place)
+        self.__relayout_same_line()

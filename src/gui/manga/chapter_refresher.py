@@ -24,7 +24,8 @@ from typing import Callable, Iterable, List, Optional, Tuple
 from APIs.common.manga_models import MangaInfo, MangaProviderId
 from APIs.common.manga_provider_mgr import Answer, Outcome
 from APIs.common.manga_rules import chapter_order
-from dataPersistence.manga_records import AUTO, Link, now
+from dataPersistence.library_status import LibraryStatus
+from dataPersistence.manga_records import APP, AUTO, Link, MangaRecord, now
 from gui.manga.manga_catalog import FeedStatus
 from gui.provider_queue import ProviderQueue, ProviderTask
 
@@ -154,10 +155,32 @@ class ChapterRefresher:
         self.__announce(work_id)
         return True
 
+    def __reopen_if_returned(self, before: MangaRecord) -> None:
+        """Devuelve a «Leyendo» una obra que la aplicación dio por terminada y ha seguido. Lo que terminó el usuario, no se toca.
+
+        :param before: La obra antes de sumarle los capítulos que acaban de llegar.
+        """
+        after, last = self.__hub.persistence.get_work(before.id), before.chapters.last_number()
+        if not before.is_finished or before.finished_by != APP or after is None or (after.chapters.last_number() or 0) <= (last or 0):
+            return
+        key = after.chapters.next_unread(after.read, str(last))
+        if key is not None and self.__hub.persistence.set_status(before.id, LibraryStatus.WATCHING, True, by=APP):
+            print(f"«{after.title}» ha vuelto con el capítulo {key}")
+            self.__hub.set_returned(before.id, key)
+
+    def check(self, work_id: int, provider_id: MangaProviderId) -> None:
+        """Encola el vínculo de una obra con un sitio, si no se ha mirado hace poco."""
+        recent = now(timedelta(seconds=self.__queue.FRESH_FOR_S))
+        self.__queue.add([ProviderTask(link.provider_id, (work_id, link.manga_id))
+                          for link in self.__hub.last_library.links_by_work.get(work_id, [])
+                          if link.provider_id is provider_id and (link.checked_at or "") < recent])
+
     def __announce(self, work_id: int) -> None:
         """Rehace la cuenta de capítulos de una obra y avisa si ha cambiado algo de ella."""
         before = self.__hub.library().get(work_id)
         self.__hub.update_union(work_id)
+        if before is not None:
+            self.__reopen_if_returned(before)
         after = self.__hub.library().get(work_id)
         if before is None or after is None or before == after:
             return

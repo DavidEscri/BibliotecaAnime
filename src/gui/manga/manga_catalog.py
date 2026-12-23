@@ -364,20 +364,22 @@ class MangaCatalog:
         return same[0] if len(same) == 1 else None
 
     def pages(self, versions: Sequence[Tuple[str, ChapterInfo]], on_ready: Callable[[ChapterPages, int], None],
-              on_failed: Callable[[], None]) -> None:
+              on_failed: Callable[[List[Answer]], None]) -> None:
         """Pide las páginas de un capítulo, probando cada versión una vez y en orden.
 
         :param versions: Id de la obra en cada sitio y el capítulo en ese sitio, la preferida primero.
         :param on_ready: Recibe en el hilo de Tk las páginas y qué versión las ha dado.
-        :param on_failed: Se llama en el hilo de Tk si no las da ninguna.
+        :param on_failed: Si no las da ninguna, recibe en el hilo de Tk lo que ha contestado cada una.
         """
         def _ask() -> None:
+            answers: List[Answer] = []
             for index, (manga_id, chapter) in enumerate(versions):
                 answer = self.__provider_mgr.ask(chapter.provider_id, "get_chapter_pages", manga_id, chapter)
                 if answer.ok:
                     self.__post(on_ready, answer.value, index)
                     return
-            self.__post(on_failed)
+                answers.append(answer)
+            self.__post(on_failed, answers)
 
         threading.Thread(target=_ask, daemon=True).start()
 

@@ -10,11 +10,12 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 que se entra en el modo. Es también el único que nombra sitios concretos.
 """
 
+import threading
 import weakref
 
 from datetime import date
 from tkinter import messagebox
-from typing import Any, Callable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from APIs.common.manga_models import Capability, MangaInfo, MangaProviderId
 from APIs.common.manga_provider_mgr import MangaProviderManager, MangaProviderManagerSingleton
@@ -22,12 +23,13 @@ from APIs.common.manga_rules import ChapterEntry, Evidence, Match, Verdict, merg
 from APIs.common.models import MediaType, ProviderInfo
 from APIs.manga.leercapitulo.leercapitulo import LeerCapituloSingleton
 from APIs.manga.manhwaweb.manhwaweb import ManhwaWebSingleton
+from dataPersistence.chapter_set import ChapterSet
 from dataPersistence.library_status import LibraryStatus
-from dataPersistence.manga_records import Link
+from dataPersistence.manga_records import APP, Link
 from dataPersistence.mangasPersistence import MangasPersistence, MangasPersistenceSingleton
 from gui.components.page_pipeline import remove_stale_caches
 from gui.manga.chapter_refresher import ChapterRefresher
-from gui.manga.manga_catalog import MangaCatalog
+from gui.manga.manga_catalog import Feed, MangaCatalog
 from gui.manga.manga_home import MangaHomeView
 from gui.manga.manga_source import MangaCatalogSource, MangaLibrarySource
 from gui.manga.manga_window import MangaSheet
@@ -57,6 +59,7 @@ class MangaHub:
         :param main_window: Hub de la aplicación.
         """
         self.main_window = main_window
+        self.__remember_lock = threading.Lock()
         self.persistence: MangasPersistence = MangasPersistenceSingleton()
         self.persistence.start()
 
@@ -80,6 +83,9 @@ class MangaHub:
         self.refresher: ChapterRefresher = ChapterRefresher(self)
         self.__sheet: Optional["weakref.ref[MangaSheet]"] = None
         self.refresher.subscribe(self.__on_work_refreshed)
+        #: Obras que se dieron por terminadas y han vuelto, con el capítulo que ha salido.
+        self.returned: Dict[int, str] = main_window.user_persistence.get_returned_manga()
+        self.catalog.subscribe(self.__look_for_returned)
         self.library_source: MangaLibrarySource = MangaLibrarySource(self)
         self.catalog_source: MangaCatalogSource = MangaCatalogSource(self)
         self.__home: Optional[MangaHomeView] = None
@@ -125,6 +131,18 @@ class MangaHub:
     def close(self) -> None:
         """Cierra la biblioteca de manga. Hay que llamarla al cerrar la ventana."""
         self.persistence.close()
+
+    def remember(self, save: Callable[[], Any]) -> None:
+        """Guarda una preferencia en un hilo: en un disco mecánico son más de 100 ms.
+
+        :param save: Tiene que leer el valor al ejecutarse: tras dos seguidas, las dos guardan el último.
+        """
+        def _save() -> None:
+            with self.__remember_lock:
+                save()
+
+        # Sin daemon: cerrar justo después de cambiarla no puede dejarla a medias.
+        threading.Thread(target=_save).start()
 
     # ------------------------------------------------------------------
     # Biblioteca
@@ -188,18 +206,19 @@ class MangaHub:
     # Ficha
     # ------------------------------------------------------------------
     def open_work(self, work_id: int, chapter: Optional[str] = None, ascending: bool = False,
-                  history: Sequence[SheetVisit] = ()) -> None:
+                  history: Sequence[SheetVisit] = (), read: bool = False) -> None:
         """Abre la ficha de una obra de la biblioteca, con lo guardado: sin red también.
 
         :param chapter: Clave del capítulo que tiene que quedar a la vista.
         :param ascending: Empieza la lista por el primer capítulo.
         :param history: Fichas de las que se viene, para «← Volver a …».
+        :param read: Abre además ese capítulo en el lector, por donde se dejó.
         """
         record = self.library().get(work_id)
         if record is None:
             print(f"La obra {work_id} ya no está en la biblioteca")
             return
-        self.__show_sheet(Work(self, record=record), chapter, False, ascending, history)
+        self.__show_sheet(Work(self, record=record), chapter, read, ascending, history)
 
     def open_found(self, infos: Sequence[MangaInfo], chapter: Optional[str] = None, read: bool = False,
                    history: Sequence[SheetVisit] = ()) -> None:
@@ -211,6 +230,28 @@ class MangaHub:
         index = self.library()
         record = next((record for record, match in map(index.find, infos) if match is Match.SAME), None)
         self.__show_sheet(Work(self, infos, record), chapter, read, False, history)
+
+    # ------------------------------------------------------------------
+    # Obras que vuelven
+    # ------------------------------------------------------------------
+    def set_returned(self, work_id: int, key: Optional[str]) -> None:
+        """Anota que una obra terminada ha vuelto con un capítulo, o con None, que ya no hay nada que contar."""
+        if self.returned.get(work_id) == key:
+            return
+        self.returned = {**{each: chapter for each, chapter in self.returned.items() if each != work_id},
+                         **({work_id: key} if key is not None else {})}
+        self.remember(lambda: self.main_window.user_persistence.set_returned_manga(self.returned))
+
+    def __look_for_returned(self, feed: Feed) -> None:
+        """Mira en una portada, que ya está pagada, si ha seguido algo que la aplicación dio por terminado."""
+        index = self.library()
+        for info in feed.items:
+            record, match = index.find(info)
+            if match is not Match.SAME or not record.is_finished or record.finished_by != APP:
+                continue
+            newest = ChapterSet(chapter.key for chapter in info.latest_chapters or []).last_number()
+            if newest is not None and newest > (record.chapters.last_number() or 0):
+                self.refresher.check(record.id, info.provider_id)
 
     def set_sheet(self, sheet: MangaSheet) -> None:
         """Anota qué ficha hay abierta, para avisarla si el refresco cambia su obra. No la retiene: sus widgets se destruyen."""
