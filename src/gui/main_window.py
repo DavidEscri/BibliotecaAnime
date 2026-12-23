@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "main_window.py"
-__version__ = "0.13"
+__version__ = "0.14"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import copy
@@ -20,7 +20,7 @@ from APIs.anime.animeav1.animeav1 import AnimeAV1Singleton
 from APIs.anime.animeflv.animeflv import AnimeFLVSingleton
 from APIs.anime.jkanime.jkanime import JKAnimeSingleton
 from APIs.common.animeProviderMgr import AnimeProviderManagerSingleton, AnimeProviderManager
-from APIs.common.models import AnimeInfo, AnimeProviderId
+from APIs.common.models import AnimeInfo, AnimeProviderId, MediaType
 from dataPersistence.animesPersistence import AnimesPersistenceSingleton, AnimesPersistence, AnimeRecord
 from dataPersistence.userPersistence import UserPersistenceSingleton, UserPersistence
 from gui.sidebarButtons.favouriteAnimes.favouriteAnimes import FavouritesButton
@@ -33,8 +33,9 @@ from gui.anime_source import AnimeCatalogSource, AnimeLibrarySource
 from gui.components.sidebar import Sidebar
 from gui.episode_refresher import EpisodeRefresher
 from gui.franchise_service import FranchiseService
+from gui.media_mode import DestinationKey, MediaContext
 from gui.media_source import SearchPage
-from gui.theme import Metrics, Theme
+from gui.theme import ANIME_ACCENT, Metrics, Theme
 
 from utils.utils import get_resource_path, download_images_progress, download_animes_poster
 
@@ -45,6 +46,30 @@ class ViewPage:
 
     frame: ctk.CTkFrame
     signature: Any
+
+
+@dataclass(frozen=True)
+class _Panel:
+    """Lo que ocupa la columna de contenido encima de la vista, o en su lugar."""
+
+    frame: ctk.CTkFrame
+    owner: Any
+    #: Para lo que el dueño tenga en marcha. El marco lo retira el hub después.
+    close: Callable[[], None]
+    #: Lo reajusta al cambiar el tamaño de la ventana.
+    relayout: Callable[[], None]
+    #: Si tapa la vista entera, en vez de dejarla debajo, encogida.
+    hides_content: bool
+
+
+@dataclass(frozen=True)
+class _FullscreenRestore:
+    """Lo que hay que devolver a su sitio al salir de la pantalla completa."""
+
+    panel: _Panel
+    geometry: str
+    was_zoomed: bool
+    sidebar_minsize: int
 
 
 class MainWindow(ctk.CTk):
@@ -97,11 +122,6 @@ class MainWindow(ctk.CTk):
         self.__recent_animes_generation: int = 0
 
         self.__recent_animes_button: RecentAnimeButton | None = None
-        self.__favourites_animes_button: FavouritesButton | None = None
-        self.__finished_animes_button: FinishedAnimeButton | None = None
-        self.__watching_animes_button: WatchingAnimeButton | None = None
-        self.__pending_animes_button: PendingAnimeButton | None = None
-        self.__search_animes_button: SearchButton | None = None
 
         self.recent_animes: List[AnimeRecord | AnimeInfo] = []
         self.favourite_animes: List[AnimeRecord] = []
@@ -176,8 +196,7 @@ class MainWindow(ctk.CTk):
     def __config_main_frames(self):
         """Prepara el contenedor de contenido; la barra lateral se construye después.
 
-        sidebar_frame se declara ya a None porque las seis vistas se instancian
-        antes que la barra y guardan una referencia a este atributo.
+        sidebar_frame se declara ya a None porque se consulta antes de que exista.
         """
         self.sidebar_frame: Sidebar | None = None
         self.content_frame: ctk.CTkScrollableFrame = self.create_content_frame()
@@ -190,11 +209,10 @@ class MainWindow(ctk.CTk):
             corner_radius=0,
             fg_color=Theme.BG
         )
-        #: Quien tiene el reproductor abierto; su close() lo para y lo retira.
-        self.__player_owner: Optional[Any] = None
-        #: Geometría, maximizado y ancho mínimo de la barra lateral de antes de
-        #: la pantalla completa; None fuera de ella.
-        self.__fullscreen_restore: Optional[Tuple[str, bool, int]] = None
+        #: El panel abierto, si lo hay. Solo puede haber uno.
+        self.__panel: Optional[_Panel] = None
+        #: Cómo estaba todo antes de la pantalla completa; None fuera de ella.
+        self.__fullscreen_restore: Optional[_FullscreenRestore] = None
         #: Página de cada vista de la barra lateral, por vista. Viven toda la sesión.
         self.__view_pages: Dict[Any, ViewPage] = {}
 
@@ -202,10 +220,10 @@ class MainWindow(ctk.CTk):
         """Vacía el content_frame: esconde las páginas de las vistas y destruye lo demás.
 
         Lo demás es la ficha, que se rehace cada vez. Cambiar de vista pasa
-        siempre por aquí, así que también cierra el reproductor si estaba
-        abierto: si no, mpv seguiría sonando debajo.
+        siempre por aquí, así que también cierra el panel que hubiera abierto:
+        si no, mpv seguiría sonando debajo.
         """
-        self.close_player()
+        self.close_panel()
         page_frames = [page.frame for page in self.__view_pages.values()]
         for widget in self.content_frame.winfo_children():
             if any(widget is frame for frame in page_frames):
@@ -264,84 +282,109 @@ class MainWindow(ctk.CTk):
         return main_frame
 
     # ------------------------------------------------------------------
-    # Reproductor acoplado encima de la ficha
+    # Paneles: el reproductor, acoplado encima de la ficha
     # ------------------------------------------------------------------
     def show_player_frame(self, owner: Any) -> ctk.CTkFrame:
         """Muestra el panel del reproductor en la fila de encima de content_frame.
 
         content_frame no se destruye: encoge y la ficha sigue debajo tal y como
-        estaba. Si otro dueño tenía el panel, se le cierra primero.
+        estaba. Si otro dueño tenía un panel abierto, se le cierra primero.
 
         :param owner: Objeto con ``close_player()``, que para el reproductor, y
             ``relayout_player()``, que lo reajusta al cambiar el tamaño de la ventana.
         :return: El frame donde el dueño compone el panel.
         """
-        if self.__player_owner is not None and self.__player_owner is not owner:
-            self.close_player()
-        self.__player_owner = owner
-        self.grid_rowconfigure(0, weight=0)
-        self.player_frame.grid(row=0, column=1, sticky="ew",
-                               padx=Metrics.CONTENT_PAD_X, pady=(Metrics.PLAYER_PAD_TOP, Metrics.PLAYER_PAD_BOTTOM))
-        self.content_frame.grid(row=1, column=1, rowspan=7, sticky=ctk.NSEW)
+        self.__show_panel(_Panel(self.player_frame, owner, owner.close_player, owner.relayout_player,
+                                 hides_content=False))
         return self.player_frame
-
-    def hide_player_frame(self) -> None:
-        """Retira el panel del reproductor y devuelve a content_frame toda la columna.
-
-        La fila 0 recupera su peso: la configuración de rejilla sobrevive a que
-        se quiten sus widgets.
-        """
-        if self.__fullscreen_restore is not None:
-            self.exit_player_fullscreen()
-        self.__player_owner = None
-        for widget in self.player_frame.winfo_children():
-            widget.destroy()
-        self.player_frame.grid_remove()
-        self.content_frame.grid(row=0, column=1, rowspan=8, sticky=ctk.NSEW)
-        self.grid_rowconfigure(0, weight=1)
 
     def close_player(self) -> None:
         """Cierra el reproductor si hay uno abierto y retira su panel. Sin efecto si no lo hay."""
-        owner, self.__player_owner = self.__player_owner, None
-        if owner is not None:
-            try:
-                owner.close_player()
-            except Exception as exc:
-                print(f"Error al cerrar el reproductor: {exc}")
-        if self.player_frame.winfo_manager():
-            self.hide_player_frame()
+        self.close_panel()
 
     def is_player_fullscreen(self) -> bool:
         """:return: True mientras el reproductor ocupa la pantalla entera."""
         return self.__fullscreen_restore is not None
 
     def enter_player_fullscreen(self) -> None:
-        """Deja solo el panel del reproductor, a pantalla completa en el monitor de la ventana.
+        """Deja solo el reproductor, a pantalla completa."""
+        self.enter_panel_fullscreen()
+
+    def exit_player_fullscreen(self) -> None:
+        """Devuelve el reproductor a su sitio, encima de la ficha."""
+        self.exit_panel_fullscreen()
+
+    def __show_panel(self, panel: _Panel) -> None:
+        """Abre un panel, cerrando antes el que hubiera si es de otro dueño."""
+        if self.__panel is not None and self.__panel.owner is not panel.owner:
+            self.close_panel()
+        self.__panel = panel
+        self.__dock_panel(panel)
+
+    def __dock_panel(self, panel: _Panel) -> None:
+        """Coloca un panel en la columna de contenido, encima de la vista o en su lugar."""
+        if panel.hides_content:
+            self.grid_rowconfigure(0, weight=1)
+            panel.frame.grid(row=0, column=1, columnspan=1, rowspan=8, sticky="nsew", padx=0, pady=0)
+            self.content_frame.grid_remove()
+            return
+        self.grid_rowconfigure(0, weight=0)
+        panel.frame.grid(row=0, column=1, columnspan=1, rowspan=1, sticky="ew",
+                         padx=Metrics.CONTENT_PAD_X, pady=(Metrics.PLAYER_PAD_TOP, Metrics.PLAYER_PAD_BOTTOM))
+        self.content_frame.grid(row=1, column=1, rowspan=7, sticky=ctk.NSEW)
+
+    def close_panel(self) -> None:
+        """Cierra el panel abierto, si lo hay, y devuelve a content_frame toda la columna.
+
+        La fila 0 recupera su peso: la configuración de rejilla sobrevive a que
+        se quiten sus widgets.
+        """
+        # Se suelta antes de avisar al dueño: su cierre puede volver a pasar por aquí.
+        panel, self.__panel = self.__panel, None
+        if panel is None:
+            return
+        try:
+            panel.close()
+        except Exception as exc:
+            print(f"Error al cerrar el panel: {exc}")
+        if self.__fullscreen_restore is not None:
+            self.exit_panel_fullscreen()
+        for widget in panel.frame.winfo_children():
+            widget.destroy()
+        panel.frame.grid_remove()
+        self.content_frame.grid(row=0, column=1, rowspan=8, sticky=ctk.NSEW)
+        self.grid_rowconfigure(0, weight=1)
+
+    def enter_panel_fullscreen(self) -> None:
+        """Deja solo el panel abierto, a pantalla completa en el monitor de la ventana.
 
         No usa ``-fullscreen``, que con dos monitores lleva la ventana al
         principal: quita el marco y ocupa el rectángulo del monitor donde está.
         """
-        if self.__fullscreen_restore is not None:
+        if self.__fullscreen_restore is not None or self.__panel is None:
             return
         left, top, right, bottom = self.__monitor_rect()
         was_zoomed = self.state() == "zoomed"
         if was_zoomed:
             self.state("normal")
             self.update_idletasks()
-        # tkinter.Tk y no CTk: la de CTk aplica el escalado de DPI y el
-        # rectángulo del monitor ya viene en píxeles físicos.
-        saved_geometry = tkinter.Tk.wm_geometry(self)
-        sidebar_minsize = int(self.grid_columnconfigure(0).get("minsize", 0))
-        self.__fullscreen_restore = (saved_geometry, was_zoomed, sidebar_minsize)
+        self.__fullscreen_restore = _FullscreenRestore(
+            panel=self.__panel,
+            # tkinter.Tk y no CTk: la de CTk aplica el escalado de DPI y el
+            # rectángulo del monitor ya viene en píxeles físicos.
+            geometry=tkinter.Tk.wm_geometry(self),
+            was_zoomed=was_zoomed,
+            sidebar_minsize=int(self.grid_columnconfigure(0).get("minsize", 0))
+        )
 
         if self.sidebar_frame is not None:
             self.sidebar_frame.grid_remove()
         self.content_frame.grid_remove()
         # El minsize de la columna de la barra sobrevive a quitarla: sin esto
-        # quedaría una franja del ancho de la barra a la izquierda del vídeo.
+        # quedaría una franja del ancho de la barra a la izquierda del panel.
         self.grid_columnconfigure(0, minsize=0)
         self.grid_rowconfigure(0, weight=1)
-        self.player_frame.grid(row=0, column=0, columnspan=2, rowspan=8, sticky="nsew", padx=0, pady=0)
+        self.__panel.frame.grid(row=0, column=0, columnspan=2, rowspan=8, sticky="nsew", padx=0, pady=0)
 
         self.overrideredirect(True)
         self.__keep_taskbar_button()
@@ -349,28 +392,24 @@ class MainWindow(ctk.CTk):
         tkinter.Tk.wm_geometry(self, f"{right - left}x{bottom - top}+{left}+{top}")
         self.update_idletasks()
 
-    def exit_player_fullscreen(self) -> None:
+    def exit_panel_fullscreen(self) -> None:
         """Vuelve de la pantalla completa a la ventana y la disposición de antes.
 
         La barra lateral vuelve plegada o desplegada como estaba: ese estado es
         suyo y aquí no se toca.
         """
-        if self.__fullscreen_restore is None:
+        restore, self.__fullscreen_restore = self.__fullscreen_restore, None
+        if restore is None:
             return
-        saved_geometry, was_zoomed, sidebar_minsize = self.__fullscreen_restore
-        self.__fullscreen_restore = None
 
         self.overrideredirect(False)
         self.__drop_topmost()
-        tkinter.Tk.wm_geometry(self, saved_geometry)
-        if was_zoomed:
+        tkinter.Tk.wm_geometry(self, restore.geometry)
+        if restore.was_zoomed:
             self.state("zoomed")
 
-        self.grid_columnconfigure(0, minsize=sidebar_minsize)
-        self.grid_rowconfigure(0, weight=0)
-        self.player_frame.grid(row=0, column=1, columnspan=1, rowspan=1, sticky="ew",
-                               padx=Metrics.CONTENT_PAD_X, pady=(Metrics.PLAYER_PAD_TOP, Metrics.PLAYER_PAD_BOTTOM))
-        self.content_frame.grid(row=1, column=1, rowspan=7, sticky=ctk.NSEW)
+        self.grid_columnconfigure(0, minsize=restore.sidebar_minsize)
+        self.__dock_panel(restore.panel)
         if self.sidebar_frame is not None:
             self.sidebar_frame.grid()
         self.update_idletasks()
@@ -445,49 +484,48 @@ class MainWindow(ctk.CTk):
                      f'if {{"%W" eq "{self._w}"}} {{{ctk_command}; {own_command}}}')
 
     def __on_window_configure(self) -> None:
-        """Reajusta el reproductor al cambiar el tamaño de la ventana, también solo en alto."""
-        if self.__player_owner is not None:
-            self.__player_owner.relayout_player()
+        """Reajusta el panel abierto al cambiar el tamaño de la ventana, también solo en alto."""
+        if self.__panel is not None:
+            self.__panel.relayout()
 
     def __on_close(self) -> None:
-        """Cierra la aplicación parando antes el reproductor, para no dejar mpv vivo."""
-        self.close_player()
+        """Cierra la aplicación parando antes el panel abierto, para no dejar mpv vivo."""
+        self.close_panel()
         self.destroy()
 
     def load_sidebar_buttons(self) -> None:
-        """Instancia las seis vistas y construye la barra lateral con ellas.
-
-        El orden de la lista es el orden en que se ven en la barra.
-        """
+        """Instancia las seis vistas y construye la barra lateral con ellas."""
         library, catalog = AnimeLibrarySource(self), AnimeCatalogSource(self)
         self.__recent_animes_button: RecentAnimeButton = RecentAnimeButton(self, library, catalog)
-        self.__favourites_animes_button: FavouritesButton = FavouritesButton(self, library)
-        self.__watching_animes_button: WatchingAnimeButton = WatchingAnimeButton(self, library)
-        self.__pending_animes_button: PendingAnimeButton = PendingAnimeButton(self, library)
-        self.__finished_animes_button: FinishedAnimeButton = FinishedAnimeButton(self, library)
-        self.__search_animes_button: SearchButton = SearchButton(self, catalog)
+        context = MediaContext(
+            media=MediaType.ANIME,
+            destinations={
+                DestinationKey.HOME:       self.__recent_animes_button,
+                DestinationKey.FAVOURITES: FavouritesButton(self, library),
+                DestinationKey.WATCHING:   WatchingAnimeButton(self, library),
+                DestinationKey.PENDING:    PendingAnimeButton(self, library),
+                DestinationKey.FINISHED:   FinishedAnimeButton(self, library),
+                DestinationKey.SEARCH:     SearchButton(self, catalog),
+            },
+            # Los contadores salen de las listas cacheadas del hub, no de la BD.
+            counters={
+                DestinationKey.HOME:       lambda: len(self.recent_animes),
+                DestinationKey.FAVOURITES: lambda: len(self.favourite_animes),
+                DestinationKey.WATCHING:   lambda: len(self.watching_animes),
+                DestinationKey.PENDING:    lambda: len(self.pending_animes),
+                DestinationKey.FINISHED:   lambda: len(self.finished_animes),
+            },
+            provider_mgr=self.anime_provider_mgr,
+            on_provider_change=self.change_anime_provider_event,
+            on_toggle_pin=self.toggle_pinned_provider_event,
+            is_pinned=self.__is_provider_pinned,
+            accent=ANIME_ACCENT
+        )
 
-        destinations = [
-            self.__recent_animes_button,
-            self.__favourites_animes_button,
-            self.__watching_animes_button,
-            self.__pending_animes_button,
-            self.__finished_animes_button,
-            self.__search_animes_button,
-        ]
-        # Los contadores salen de las listas cacheadas del hub, no de la BD.
-        counter_providers = {
-            self.__recent_animes_button.sidebar_text:     lambda: len(self.recent_animes),
-            self.__favourites_animes_button.sidebar_text: lambda: len(self.favourite_animes),
-            self.__watching_animes_button.sidebar_text:   lambda: len(self.watching_animes),
-            self.__pending_animes_button.sidebar_text:    lambda: len(self.pending_animes),
-            self.__finished_animes_button.sidebar_text:   lambda: len(self.finished_animes),
-        }
-
-        self.sidebar_frame = Sidebar(self, destinations, counter_providers)
+        self.sidebar_frame = Sidebar(self, context)
         self.sidebar_frame.grid(row=0, column=0, rowspan=8, sticky="nsew")
         self.sidebar_frame.set_active(self.__recent_animes_button)
-        self.__refresh_pin_provider_button()
+        self.sidebar_frame.refresh_pin_button()
         ctk.set_appearance_mode("System")
 
     def refresh_sidebar_counts(self) -> None:
@@ -500,18 +538,14 @@ class MainWindow(ctk.CTk):
         if self.sidebar_frame is not None:
             self.sidebar_frame.refresh_counts()
 
-    def navigate_to(self, sidebar_text: str) -> bool:
-        """Abre otra vista por su etiqueta de barra lateral.
+    def navigate_to(self, destination: DestinationKey) -> None:
+        """Abre otra vista del medio en uso.
 
         Es lo que usan los botones de los estados vacíos («Ir a Pendientes»,
         «Buscar un anime»): navegar desde el contenido tiene que dejar la barra
         marcando el destino igual que si se hubiera pulsado allí.
-
-        :return: ``False`` si no hay barra todavía o la etiqueta no existe.
         """
-        if self.sidebar_frame is None:
-            return False
-        return self.sidebar_frame.navigate_to(sidebar_text)
+        self.sidebar_frame.navigate_to(destination)
 
     def retry_recent_animes(self) -> None:
         """Vuelve a pedir los estrenos al proveedor. Lo llama «Reintentar».
@@ -567,7 +601,7 @@ class MainWindow(ctk.CTk):
 
         self.anime_provider_mgr.set_default(provider_info.id)
         print(f"Proveedor de anime cambiado a {new_provider_name} (solo esta sesión)")
-        self.__refresh_pin_provider_button()
+        self.sidebar_frame.refresh_pin_button()
         self.__reload_recent_animes()
 
     def toggle_pinned_provider_event(self) -> None:
@@ -597,20 +631,12 @@ class MainWindow(ctk.CTk):
 
         self.__pinned_provider_id = new_pinned_id
         print(f"Proveedor {current_provider_id.value} {'fijado' if pin_it else 'desfijado'}")
-        self.__refresh_pin_provider_button()
+        self.sidebar_frame.refresh_pin_button()
 
-    def __refresh_pin_provider_button(self) -> None:
-        """Sincroniza el icono del pin con la selección actual.
-
-        Marcado (azul) significa «lo que estás usando es tu predeterminado»; en
-        gris, que te has desviado solo para esta sesión. El icono lo cambia la
-        barra lateral; aquí solo se decide **cuál** de los dos estados toca.
-        """
-        if self.sidebar_frame is None:
-            return
-        is_pinned = (self.__pinned_provider_id is not None
-                     and self.__pinned_provider_id == self.anime_provider_mgr.get_default_provider_id())
-        self.sidebar_frame.refresh_pin_button(is_pinned)
+    def __is_provider_pinned(self) -> bool:
+        """:return: True si lo que se está usando es el predeterminado del usuario, y no una desviación de esta sesión."""
+        return (self.__pinned_provider_id is not None
+                and self.__pinned_provider_id == self.anime_provider_mgr.get_default_provider_id())
 
     def reference_provider_id(self) -> AnimeProviderId | None:
         """Proveedor «de referencia»: el pin, o el predeterminado del registro si no hay.

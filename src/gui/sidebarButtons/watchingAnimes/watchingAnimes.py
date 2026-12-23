@@ -97,7 +97,7 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
                 icon=StatusPill.icon(LibraryStatus.WATCHING, EMPTY_ICON_SIZE, Theme.TXT_3, gap=0),
                 hint=texts.hint,
                 action_text=texts.action,
-                on_action=lambda: self.main_window.navigate_to(self.library.texts.titles[texts.target]),
+                on_action=lambda: self.main_window.navigate_to(texts.target),
                 accent=self.library.accent
             )
             empty_state.grid(row=1, column=0, pady=(60, 0))
