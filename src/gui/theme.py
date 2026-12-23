@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "theme.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Tokens visuales del rediseño: **la única fuente de verdad** de colores, tipografía y medidas.
@@ -305,6 +305,8 @@ class Metrics:
 
     #: Ficha del anime.
     SHEET_POSTER: Tuple[int, int] = (248, 372)
+    #: Panel del otro medio, a la derecha de la ficha.
+    SHEET_SIDE_W: int = 250
     STATUS_BUTTON_H: int = 40
     STATUS_BUTTON_RADIUS: int = 9
     #: Hueco entre los cuatro botones de estado.

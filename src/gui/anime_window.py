@@ -40,6 +40,7 @@ from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, Relate
     SeasonCarousel, SeasonLink, format_chip
 from gui.components.recommendations_tab import RECOMMENDATION_POSTER, Exclusion, RecommendationsTab
 from gui.components.seen_bar import SeenBar
+from gui.components.sheet_header import SheetHeader
 from gui.components.sheet_poster import SheetPoster
 from gui.components.sheet_text import SheetText
 from gui.components.status_buttons import StatusButtons
@@ -49,7 +50,7 @@ from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished
 from gui.franchise_service import FormatHint, FranchiseLine, closest_related, deduce_format_from_title
 from gui.library_item import statuses_of
 from gui.media_source import CatalogItem
-from gui.sheet_history import BackLink, SheetVisit
+from gui.sheet_history import SheetVisit
 from gui.theme import Metrics, Theme
 from utils.utils import refactor_genre_text, download_poster, find_cached_poster_path, \
     load_rounded_image, download_anime_poster_by_status, move_anime_poster_by_status, \
@@ -100,17 +101,11 @@ STATUS_ACTIONS: Dict[AnimeStatus, Tuple[str, str]] = {
 #: otro está el buscador.
 EPISODES_SHOWN = 25
 
-#: Separación entre el póster y la columna de información.
-SHEET_GAP = 30
-#: Aire por encima de la ficha y por debajo de la lista de episodios.
-SHEET_PAD_TOP = 26
+#: Aire por debajo de la lista de episodios.
 SHEET_PAD_BOTTOM = 24
 #: Separación por encima de lo que va debajo de los géneros en la columna de
 #: información: temporada anterior y siguiente, barra de vistos y botones de estado.
 INFO_GAPS = (16, 18, 18)
-#: «← Volver a …» encima de la ficha y su separación con ella.
-BACK_PAD_TOP = 16
-BACK_GAP = 10
 #: Ancho máximo del bloque de la barra de vistos.
 SEEN_W = 420
 #: Alto del botón «Actualizar a …» del bloque de proveedor.
@@ -784,15 +779,6 @@ class AnimeWindowViewer:
     def __display_anime_info(self):
         """Monta los dos bloques de la ficha en el ``content_frame``."""
         content = self.main_window.content_frame
-        content.grid_columnconfigure(0, weight=1)
-        # content_frame lo comparten todas las vistas y su configuración de rejilla
-        # sobrevive a clear_frame(): una columna o fila con peso y sin widgets
-        # también recibe el espacio sobrante, así que hay que devolverlas a cero.
-        for column in range(1, 4):
-            content.grid_columnconfigure(column, weight=0)
-        for row in range(1, 6):
-            content.grid_rowconfigure(row, weight=0)
-
         self.__build_sheet(content)
         self.__build_tabs(content)
 
@@ -803,39 +789,18 @@ class AnimeWindowViewer:
 
     def __build_sheet(self, content: ctk.CTkFrame) -> None:
         """«← Volver a …» si se viene de otra ficha, y debajo el póster y la columna de información."""
-        if self.__history:
-            # Un marco más solo cuando hace falta: cada widget cuenta al abrir la ficha.
-            head = ctk.CTkFrame(content, height=1, fg_color=Theme.TRANSPARENT)
-            head.grid(row=0, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X)
-            head.grid_columnconfigure(0, weight=1)
-            BackLink(head, self.__history).grid(row=0, column=0, sticky="w", pady=(BACK_PAD_TOP, 0))
-            sheet = ctk.CTkFrame(head, fg_color=Theme.TRANSPARENT)
-            sheet.grid(row=1, column=0, sticky="ew", pady=(BACK_GAP, 0))
-        else:
-            sheet = ctk.CTkFrame(content, fg_color=Theme.TRANSPARENT)
-            sheet.grid(row=0, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(SHEET_PAD_TOP, 0))
-        sheet.grid_columnconfigure(1, weight=1)
-        # El póster fija el alto del bloque, para que los botones de estado queden
-        # alineados con su borde inferior.
-        sheet.grid_rowconfigure(0, minsize=Metrics.SHEET_POSTER[1])
-
-        self.__build_poster(sheet)
-
-        info = ctk.CTkFrame(sheet, fg_color=Theme.TRANSPARENT)
-        info.grid(row=0, column=1, sticky="nsew", padx=(SHEET_GAP, 0))
-        info.grid_columnconfigure(0, weight=1)
+        header = SheetHeader(content, self.__history)
+        self.__build_poster(header.frame)
+        info = header.info
         # La fila vacía con peso es la que empuja los botones de estado abajo. Una
         # fila con peso recibe el espacio sobrante aunque no tenga ningún hijo.
         info.grid_rowconfigure(6, weight=1)
 
         self.__build_provider_block(info)
-        # El ancho esperado es el peor caso: la ventana de partida, con la barra
-        # lateral desplegada, menos el póster y los márgenes.
         SheetText(info, 1, self.anime_info.title, self.anime_info.synopsis,
                   "Este proveedor no ha dado sinopsis de este anime.",
                   [refactor_genre_text(genre) for genre in self.anime_info.genres or []],
-                  expected_width=(Metrics.WINDOW_W - Metrics.SIDEBAR_W - 2 * Metrics.CONTENT_PAD_X
-                                  - Metrics.SHEET_POSTER[0] - SHEET_GAP))
+                  header.expected_info_width)
         self.__build_season_links(info)
         self.__build_seen_bar(info)
         self.__status_buttons = StatusButtons(info, self.__toggle_status, self.__active_statuses())
