@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "theme.py"
-__version__ = "0.4"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Tokens visuales del rediseño: **la única fuente de verdad** de colores, tipografía y medidas.
@@ -104,14 +104,22 @@ class Theme:
     #: con la apariencia.
     VIDEO_BG: ColorToken = ("#000000", "#000000")
 
+    #: Iconos dibujados de la barra lateral. Van sobre el panel, claro u oscuro, y
+    #: tienen el mismo tono en los dos, como los que son ficheros.
+    NAV_RED: ColorToken = ("#E5534B", "#E5534B")
+    NAV_TEAL: ColorToken = ("#3FA7BF", "#3FA7BF")
+    NAV_AMBER: ColorToken = ("#C9963E", "#C9963E")
+    NAV_GREEN: ColorToken = ("#3FA56B", "#3FA56B")
+
     # ------------------------------------------------------------------
     # Tipografía
     # ------------------------------------------------------------------
-    #: Segoe UI y Cascadia Mono vienen con Windows: no se empaqueta ninguna fuente.
+    #: Las tres vienen con Windows: no se empaqueta ninguna fuente.
     FAMILY: str = "Segoe UI"
     FAMILY_MONO: str = "Cascadia Mono"
+    FAMILY_HEAVY: str = "Segoe UI Black"
 
-    # Roles tipográficos como (tamaño, negrita, monoespaciada). Se usan
+    # Roles tipográficos como (tamaño, negrita, monoespaciada, extranegra). Se usan
     # desempaquetados: Theme.font(*Theme.T_VIEW). CustomTkinter no admite
     # tamaños fraccionarios, así que todos son enteros.
     #: Título de vista ("Viendo").
@@ -136,13 +144,19 @@ class Theme:
     T_META: Tuple[int, bool, bool] = (11, False, False)
     #: Números en columna ("12 / 24", paginación).
     T_NUM: Tuple[int, bool, bool] = (12, False, True)
+    #: El medio en uso, en el título de la barra, y la obra grande de la portada de manga.
+    T_MEDIA: Tuple[int, bool, bool, bool] = (34, False, False, True)
+    #: El otro medio, debajo.
+    T_MEDIA_OTHER: Tuple[int, bool, bool] = (17, True, False)
+    #: «Hoy» y «Ayer» en la portada de manga.
+    T_DAY: Tuple[int, bool, bool, bool] = (20, False, False, True)
 
-    #: Fuentes ya construidas, indexadas por (tamaño, negrita, mono). Un CTkFont
-    #: se puede compartir entre widgets y así no se crea uno por etiqueta.
-    _font_cache: Dict[Tuple[int, bool, bool], ctk.CTkFont] = {}
+    #: Fuentes ya construidas, indexadas por (tamaño, negrita, mono, extranegra). Un
+    #: CTkFont se puede compartir entre widgets y así no se crea uno por etiqueta.
+    _font_cache: Dict[Tuple[int, bool, bool, bool], ctk.CTkFont] = {}
 
     @staticmethod
-    def font(size: int, bold: bool = False, mono: bool = False) -> ctk.CTkFont:
+    def font(size: int, bold: bool = False, mono: bool = False, heavy: bool = False) -> ctk.CTkFont:
         """Devuelve la fuente de un rol tipográfico.
 
         Solo se puede llamar **después** de crear la ventana raíz: ``CTkFont``
@@ -151,13 +165,14 @@ class Theme:
         :param size: tamaño en puntos.
         :param bold: negrita.
         :param mono: usar la monoespaciada (números en columna).
+        :param heavy: usar la extranegra, que ya trae su grosor.
         """
-        key = (size, bold, mono)
+        key = (size, bold, mono, heavy)
         cached = Theme._font_cache.get(key)
         if cached is not None:
             return cached
         new_font = ctk.CTkFont(
-            family=Theme.FAMILY_MONO if mono else Theme.FAMILY,
+            family=Theme.FAMILY_MONO if mono else Theme.FAMILY_HEAVY if heavy else Theme.FAMILY,
             size=size,
             weight="bold" if bold else "normal"
         )
@@ -197,7 +212,7 @@ class Theme:
             # La fuente escalada se redondea a píxeles enteros y puede salir más ancha
             # que en proporción: se mide con la que se va a pintar, no con la de escala 1.
             font = Theme.font(round(font.cget("size") * scaling), font.cget("weight") == "bold",
-                              font.cget("family") == Theme.FAMILY_MONO)
+                              font.cget("family") == Theme.FAMILY_MONO, font.cget("family") == Theme.FAMILY_HEAVY)
             max_width = int(max_width * scaling)
 
         lines: List[str] = []
@@ -310,6 +325,22 @@ class Metrics:
     PLAYER_BUTTON: int = 38
     #: Ancho de las tarjetas de estado del recuadro del vídeo.
     PLAYER_CARD_W: int = 450
+
+    #: Selector de medio de la barra: raya bajo el medio en uso y botones de la barra plegada.
+    MEDIA_RULE: Tuple[int, int] = (44, 4)
+    MEDIA_BUTTON_W: int = 52
+    MEDIA_BUTTON_H: Tuple[int, int] = (52, 46)
+
+    #: Portada de manga: la obra grande, las tres de al lado y las tarjetas de novedades.
+    HERO_POSTER: Tuple[int, int] = (204, 306)
+    HERO_SIDE_POSTER: Tuple[int, int] = (54, 80)
+    HERO_BUTTON_H: int = 46
+    RELEASE_POSTER: Tuple[int, int] = (92, 138)
+    RELEASE_CARD_H: int = 164
+    RELEASE_CARD_MIN_W: int = 320
+    RELEASE_GAP: int = 14
+    #: Columna del día, a la izquierda de sus tarjetas.
+    RELEASE_DAY_W: int = 104
 
     #: Lector de manga: ancho de la tira, sus topes y lo que cambia cada paso.
     READER_STRIP_W: int = 660

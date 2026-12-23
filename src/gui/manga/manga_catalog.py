@@ -1,0 +1,285 @@
+__author__ = "Jose David Escribano Orts"
+__subsystem__ = "gui.manga"
+__module__ = "manga_catalog.py"
+__version__ = "0.1"
+__info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
+
+"""Lo que dan los sitios de manga: la portada del elegido y las búsquedas en todos a la vez.
+
+Servicio sin interfaz: los hilos y la caché de la sesión son suyos, y lo que entrega
+llega siempre al hilo de Tk. No sabe qué hay en la biblioteca.
+"""
+
+import difflib
+import threading
+import time
+
+from dataclasses import dataclass, field, replace
+from enum import Enum
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
+
+from APIs.common.manga_models import MangaGenre, MangaInfo, MangaOrder, MangaProviderId
+from APIs.common.manga_provider_mgr import Answer, MangaProvider, MangaProviderManager, Outcome
+from APIs.common.manga_rules import Match, chapter_order, same_work
+from APIs.common.provider_base import ProviderRegistry
+from dataPersistence.mangasPersistence import MangasPersistence
+from utils.covers import CoverRequest, CoverStore
+
+#: Parecido con el texto buscado a partir del cual un resultado va delante.
+_LOOKS_LIKE = 0.6
+
+
+class FeedStatus(Enum):
+    LOADING = "loading"
+    READY = "ready"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class Feed:
+    """La portada de un sitio, o en qué punto está pedirla."""
+
+    provider_id: MangaProviderId
+    status: FeedStatus
+    items: Tuple[MangaInfo, ...] = ()
+    #: Lo que ha pasado por ella estos días y ya no sale: hay sitios que solo enseñan unas horas.
+    earlier: Tuple[MangaInfo, ...] = ()
+    #: Por qué ha fallado: una frase que sigue al nombre del sitio («no contesta»).
+    detail: str = ""
+    #: Si el sitio tiene que prepararse antes de dar su primer listado, que tarda.
+    first_time: bool = False
+
+
+@dataclass(frozen=True)
+class FoundWork:
+    """Un resultado de búsqueda: la misma obra en uno o varios sitios. El primero le pone el título."""
+
+    infos: Tuple[MangaInfo, ...]
+
+    @property
+    def key(self) -> str:
+        """:return: Identificador estable mientras se le van sumando sitios."""
+        return f"{self.infos[0].provider_id.value}:{self.infos[0].id}"
+
+    @property
+    def last_chapter(self) -> Optional[str]:
+        """:return: Clave del último capítulo que dice alguno de los sitios, o None."""
+        return max((info.last_chapter for info in self.infos if info.last_chapter), key=chapter_order, default=None)
+
+
+@dataclass(frozen=True)
+class SearchState:
+    """Cómo va una búsqueda: lo encontrado hasta ahora y a quién se espera."""
+
+    works: Tuple[FoundWork, ...]
+    waiting: Tuple[MangaProviderId, ...]
+    has_more: bool
+    #: Los sitios que no han podido contestar y por qué.
+    failures: Tuple[Answer, ...]
+
+
+@dataclass
+class _Search:
+    """Una búsqueda en marcha. La tocan los hilos de cada sitio, siempre con su cerrojo."""
+
+    waiting: List[MangaProviderId]
+    works: List[FoundWork] = field(default_factory=list)
+    has_more: Set[MangaProviderId] = field(default_factory=set)
+    failures: List[Answer] = field(default_factory=list)
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+
+class MangaCatalog:
+    """Pide portadas, búsquedas y carátulas, y avisa en el hilo de Tk."""
+
+    #: Tiempo que vale una portada, y el que se espera antes de repetir una que ha fallado.
+    FRESH_FOR_S: float = 30 * 60
+    RETRY_AFTER_S: float = 60
+
+    def __init__(self, post: Callable[..., None], provider_mgr: MangaProviderManager,
+                 persistence: MangasPersistence, covers: CoverStore):
+        """
+        :param post: Ejecuta una función en el hilo de Tk, desde cualquier hilo.
+        """
+        self.__post = post
+        self.__provider_mgr = provider_mgr
+        self.__persistence = persistence
+        self.__covers = covers
+        self.__feeds: Dict[MangaProviderId, Feed] = {}
+        self.__feed_at: Dict[MangaProviderId, float] = {}
+        #: Portadas que se están pidiendo, también las que ya se enseñan y solo se renuevan.
+        self.__loading: Set[MangaProviderId] = set()
+        self.__listeners: List[Callable[[Feed], None]] = []
+        #: Qué sitios tenían más tras cada página de una búsqueda, para no preguntar a los demás.
+        self.__continues: Dict[tuple, Set[MangaProviderId]] = {}
+
+    # ------------------------------------------------------------------
+    # Portada
+    # ------------------------------------------------------------------
+    def subscribe(self, listener: Callable[[Feed], None]) -> None:
+        """Registra a quien hay que avisar, en el hilo de Tk, cuando una portada llega o falla."""
+        self.__listeners.append(listener)
+
+    def feed(self, provider_id: Optional[MangaProviderId] = None) -> Feed:
+        """:return: La portada de un sitio tal y como está ahora, sin pedir nada. Por defecto, el elegido."""
+        provider_id = provider_id or self.__provider_mgr.get_default_provider_id()
+        return self.__feeds.get(provider_id) or Feed(provider_id, FeedStatus.LOADING, first_time=self.is_unprepared(provider_id))
+
+    def feed_age(self, provider_id: MangaProviderId) -> Optional[float]:
+        """:return: Segundos desde que llegó la portada de un sitio, o None si no la hay."""
+        feed = self.__feeds.get(provider_id)
+        return time.monotonic() - self.__feed_at[provider_id] if feed is not None and feed.status is FeedStatus.READY else None
+
+    def load_feed(self, force: bool = False) -> None:
+        """Pide la portada del sitio elegido, si no la hay o es vieja. Vuelve en el acto.
+
+        Una que ya se está enseñando no desaparece mientras se renueva.
+
+        :param force: La pide aunque acabe de fallar.
+        """
+        provider_id = self.__provider_mgr.get_default_provider_id()
+        if provider_id is None or provider_id in self.__loading:
+            return
+        current = self.__feeds.get(provider_id)
+        if current is not None:
+            valid_for = self.FRESH_FOR_S if current.status is FeedStatus.READY else self.RETRY_AFTER_S
+            if not force and time.monotonic() - self.__feed_at[provider_id] < valid_for:
+                return
+        self.__loading.add(provider_id)
+        first_time = self.is_unprepared(provider_id)
+        if current is None or current.status is FeedStatus.FAILED:
+            self.__feeds[provider_id] = Feed(provider_id, FeedStatus.LOADING, first_time=first_time)
+        threading.Thread(target=self.__load_feed_worker, args=(provider_id, first_time), daemon=True).start()
+
+    def is_unprepared(self, provider_id: Optional[MangaProviderId]) -> bool:
+        """:return: True si el sitio va a tener que prepararse antes de su primer listado, que entonces tarda."""
+        if provider_id is None:
+            return False
+        provider = self.__provider_mgr.get(provider_id)
+        return type(provider).prepare is not MangaProvider.prepare and provider.export_state() is None
+
+    def __prepare(self, provider_id: MangaProviderId) -> Answer:
+        """Deja al sitio listo para listar y guarda lo aprendido si es nuevo. Sale a la red."""
+        answer = self.__provider_mgr.ask(provider_id, "prepare")
+        if answer.ok and answer.value:
+            self.__persistence.save_provider_state(provider_id, self.__provider_mgr.get(provider_id).export_state())
+        return answer
+
+    def __load_feed_worker(self, provider_id: MangaProviderId, first_time: bool) -> None:
+        answer = self.__prepare(provider_id) if first_time else None
+        if answer is None or answer.ok:
+            answer = self.__provider_mgr.ask(provider_id, "get_latest_updates")
+        earlier: List[MangaInfo] = []
+        if answer.ok:
+            self.__persistence.save_latest(answer.value.items)
+            current = {info.id for info in answer.value.items}
+            earlier = [info for info in self.__persistence.get_latest(provider_id) if info.id not in current]
+        self.__post(self.__on_feed, provider_id, answer, tuple(earlier))
+        if answer.ok and not first_time:
+            # Ya pintada la portada, renueva lo que el sitio tenga que saber si es viejo.
+            self.__prepare(provider_id)
+
+    def __on_feed(self, provider_id: MangaProviderId, answer: Answer, earlier: Tuple[MangaInfo, ...]) -> None:
+        """Guarda la portada recién llegada y avisa. Si falla una renovación, se queda la que había."""
+        self.__loading.discard(provider_id)
+        self.__feed_at[provider_id] = time.monotonic()
+        current = self.__feeds.get(provider_id)
+        if answer.ok:
+            self.__feeds[provider_id] = Feed(provider_id, FeedStatus.READY, tuple(answer.value.items), earlier)
+        elif current is not None and current.status is FeedStatus.READY:
+            return
+        else:
+            detail = "no ha publicado nada" if answer.outcome is Outcome.EMPTY else answer.detail
+            self.__feeds[provider_id] = Feed(provider_id, FeedStatus.FAILED, detail=detail)
+        for listener in list(self.__listeners):
+            listener(self.__feeds[provider_id])
+
+    # ------------------------------------------------------------------
+    # Búsqueda
+    # ------------------------------------------------------------------
+    def search(self, text: str, genres: Sequence[MangaGenre], order: MangaOrder, page: int,
+               on_state: Callable[[SearchState], None]) -> None:
+        """Pregunta a todos los sitios a la vez y junta lo que es la misma obra.
+
+        Lo de cada sitio va detrás de lo que ya había: nada de lo entregado cambia de sitio.
+
+        :param text: Título; si lo hay, manda sobre los géneros y el orden.
+        :param on_state: Recibe en el hilo de Tk el estado tras cada respuesta.
+        """
+        query = (text, tuple(genres), order)
+        providers = self.__provider_mgr.list_providers()
+        continuing = self.__continues.get((query, page - 1))
+        if page > 1 and continuing is not None:
+            providers = [provider_id for provider_id in providers if provider_id in continuing]
+        search = _Search(waiting=list(providers))
+
+        def _ask(provider_id: MangaProviderId) -> None:
+            if self.is_unprepared(provider_id):
+                # Lo haría él solo al buscar, pero entonces lo aprendido no se guardaría.
+                self.__prepare(provider_id)
+            if text:
+                answer = self.__provider_mgr.ask(provider_id, "search_by_query", text, page)
+            else:
+                answer = self.__provider_mgr.ask(provider_id, "search_by_genres_and_order", list(genres), order, page)
+            with search.lock:
+                search.waiting.remove(provider_id)
+                if answer.ok:
+                    self.__merge(search.works, self.__by_relevance(answer.value.items, text))
+                    if answer.value.has_more:
+                        search.has_more.add(provider_id)
+                elif answer.outcome is not Outcome.EMPTY:
+                    search.failures.append(answer)
+                self.__continues[query, page] = set(search.has_more)
+                # Dentro del cerrojo, para que lleguen en el orden en que se han juntado.
+                self.__post(on_state, SearchState(tuple(search.works), tuple(search.waiting),
+                                                  bool(search.has_more), tuple(search.failures)))
+
+        for provider_id in providers:
+            threading.Thread(target=_ask, args=(provider_id,), daemon=True).start()
+
+    @staticmethod
+    def __by_relevance(items: List[MangaInfo], text: str) -> List[MangaInfo]:
+        """Pone delante lo que coincide por el título, y deja detrás el resto tal y como venía.
+
+        No quita nada: un sitio encuentra también por títulos que en el listado no
+        enseña («Tower of God» da «Torre de Dios»), y desde aquí parece ruido.
+        """
+        query = ProviderRegistry.normalize_title(text)
+        if not query:
+            return items
+
+        def _rank(info: MangaInfo) -> Tuple[int, float]:
+            best = 0.0
+            for title in map(ProviderRegistry.normalize_title, (info.title, *(info.alt_titles or []))):
+                ratio = difflib.SequenceMatcher(None, query, title).ratio()
+                if ratio >= _LOOKS_LIKE or all(word in title for word in query.split()):
+                    best = max(best, ratio)
+            return (0, -best) if best else (1, 0.0)
+
+        return sorted(items, key=_rank)
+
+    @staticmethod
+    def __merge(works: List[FoundWork], items: List[MangaInfo]) -> None:
+        """Suma a cada obra ya encontrada su ficha en otro sitio, y añade al final las que son nuevas."""
+        found_before = len(works)
+        for info in items:
+            # Dos resultados del mismo sitio no son la misma obra, aunque se llamen igual.
+            index = next((index for index, work in enumerate(works[:found_before])
+                          if all(other.provider_id is not info.provider_id for other in work.infos)
+                          and any(same_work(other, info)[0] is Match.SAME for other in work.infos)), None)
+            if index is None:
+                works.append(FoundWork((info,)))
+            else:
+                works[index] = replace(works[index], infos=(*works[index].infos, info))
+
+    # ------------------------------------------------------------------
+    # Carátulas
+    # ------------------------------------------------------------------
+    def cover_path(self, info: MangaInfo) -> str:
+        """:return: Dónde va la carátula de una obra de un sitio, exista o no."""
+        return self.__covers.catalog_path(info.provider_id.value, info.id)
+
+    def cover_request(self, key: object, info: MangaInfo, path: Optional[str] = None) -> CoverRequest:
+        """:param path: Dónde guardarla; por defecto, en el catálogo."""
+        return CoverRequest(key, path or self.cover_path(info), info.cover_url or "",
+                            self.__provider_mgr.get(info.provider_id).image_headers(), info.provider_id.value)

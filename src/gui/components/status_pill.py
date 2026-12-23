@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "status_pill.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Píldora de estado: «Viendo», «Pendiente», «Finalizado» o «Favorito».
@@ -23,6 +23,7 @@ from typing import AbstractSet, Callable, Dict, Optional, Tuple
 import customtkinter as ctk
 from PIL import Image, ImageDraw
 
+from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
 from gui.theme import ColorToken, Metrics, Theme
 
@@ -69,6 +70,16 @@ def _eye_glyph(draw: ImageDraw.ImageDraw, size: float, color: str) -> None:
     draw.ellipse([size * 0.39, size * 0.39, size * 0.61, size * 0.61], fill=color)
 
 
+def _book_glyph(draw: ImageDraw.ImageDraw, size: float, color: str) -> None:
+    """Un libro abierto: dos hojas y el lomo."""
+    width = max(1, int(size * 0.12))
+    for side in (1, -1):
+        page = [(size * (0.5 + side * x), size * y)
+                for x, y in ((0, 0.24), (0.22, 0.13), (0.44, 0.18), (0.44, 0.78), (0.22, 0.75), (0, 0.86))]
+        draw.line(page, fill=color, width=width, joint="curve")
+    draw.line([(size * 0.5, size * 0.22), (size * 0.5, size * 0.88)], fill=color, width=width)
+
+
 def _list_glyph(draw: ImageDraw.ImageDraw, size: float, color: str) -> None:
     """Una lista: tres renglones con su viñeta."""
     width = max(1, int(size * 0.13))
@@ -103,11 +114,14 @@ _GLYPHS: Dict[LibraryStatus, Callable[[ImageDraw.ImageDraw, float, str], None]] 
     LibraryStatus.PENDING:   _list_glyph,
 }
 
-#: Dibujos ya hechos (claro, oscuro), indexados por (estado, tamaño, color,
+#: Los que en el manga son otros: lo que está en curso se lee, no se ve.
+_MANGA_GLYPHS = {LibraryStatus.WATCHING: _book_glyph}
+
+#: Dibujos ya hechos (claro, oscuro), indexados por (dibujo, estado, tamaño, color,
 #: hueco): con doce celdas por página, ahorra once dibujos por repintado. Se
 #: cachea el dibujo y no el ``CTkImage``, porque un ``CTkImage`` compartido
 #: retiene a todo widget que lo haya usado aunque ya esté destruido.
-_ICON_CACHE: Dict[Tuple[LibraryStatus, int, Optional[ColorToken], int], Tuple[Image.Image, Image.Image]] = {}
+_ICON_CACHE: Dict[tuple, Tuple[Image.Image, Image.Image]] = {}
 
 
 class StatusPill(ctk.CTkLabel):
@@ -152,7 +166,7 @@ class StatusPill(ctk.CTkLabel):
     @staticmethod
     def icon(status: LibraryStatus, size: int = ICON_SIZE,
              color: Optional[ColorToken] = None,
-             gap: int = _ICON_GAP) -> Optional[ctk.CTkImage]:
+             gap: int = _ICON_GAP, media: MediaType = MediaType.ANIME) -> Optional[ctk.CTkImage]:
         """Glifo del estado, listo para ponerlo delante de un texto.
 
         Sin ``color``, se tiñe con la variante oscura del color del estado en
@@ -164,13 +178,15 @@ class StatusPill(ctk.CTkLabel):
         :param size: Lado del dibujo.
         :param color: Par (claro, oscuro) con el que teñirlo; None usa la variante oscura del estado.
         :param gap: Hueco transparente a la derecha; 0 para un dibujo cuadrado y centrado.
+        :param media: Medio de la obra: «en curso» es un ojo en el anime y un libro en el manga.
         :return: El icono, o None si el estado no tiene glifo.
         """
-        draw_glyph = _GLYPHS.get(status)
+        draw_glyph = _MANGA_GLYPHS.get(status) if media is MediaType.MANGA else None
+        draw_glyph = draw_glyph or _GLYPHS.get(status)
         if draw_glyph is None:
             return None
 
-        key = (status, size, color, gap)
+        key = (draw_glyph, status, size, color, gap)
         glyphs = _ICON_CACHE.get(key)
         if glyphs is None:
             if color is None:

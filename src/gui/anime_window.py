@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_window.py"
-__version__ = "0.21"
+__version__ = "0.22"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Ficha de detalle de un anime: la pantalla desde la que se ve un episodio.
@@ -32,7 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 from PIL import Image
 
 from APIs.common.models import AnimeFormat, AnimeGenreFilter, AnimeInfo, AnimeOrderFilter, AnimeProviderId, \
-    AnimeRelationType, EpisodeInfo, RelatedAnime, ServerInfo
+    AnimeRelationType, EpisodeInfo, MediaType, RelatedAnime, ServerInfo
 from APIs.common.animeProviderMgr import AnimeProviderManager, AnimeProviderManagerSingleton
 from APIs.resolvers import registry
 from APIs.resolvers.base import MediaSource
@@ -430,6 +430,9 @@ def open_saved_anime(main_window, anime_id: Union[str, int],
         if not main_window.winfo_exists():
             return
         main_window.configure(cursor="")
+        if main_window.current_media is not MediaType.ANIME:
+            # Se ha pasado al manga mientras llegaba: la ficha taparía otro modo.
+            return
         if anime_info is None:
             show_anime_info_error(anime_id)
             return

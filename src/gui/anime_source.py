@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_source.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """El anime, tal y como lo reciben las vistas: su biblioteca y su catálogo.
@@ -420,6 +420,8 @@ class AnimeCatalogSource(_AnimeFace, CatalogSource):
         provider_id = self.__provider_mgr.get_default_provider_id()
         if provider_id is not None:
             subtitle = f"{subtitle} · {self.__provider_mgr.get_provider_name(provider_id)}"
+        if self.__main_window.is_waiting_for_recent_animes:
+            return HomeState(items, "Pidiendo los estrenos…", is_loading=True)
         return HomeState(items, subtitle)
 
     def reload_home(self) -> None:
@@ -442,7 +444,7 @@ class AnimeCatalogSource(_AnimeFace, CatalogSource):
     def orders(self) -> Dict[str, str]:
         return self.__ORDERS
 
-    def search(self, request: SearchRequest, on_done: Callable[[SearchPage], None]) -> None:
+    def search(self, request: SearchRequest, on_page: Callable[[SearchPage], None]) -> None:
         def _search():
             if request.text:
                 animes, last_page = self.__provider_mgr.search_animes_by_query(request.text, request.page)
@@ -451,7 +453,7 @@ class AnimeCatalogSource(_AnimeFace, CatalogSource):
                     list(request.genres), request.order, request.page)
             download_animes_poster(get_resource_path("resources/images/search"), animes)
             items = [CatalogItem(key=str(anime.id), title=anime.title, payload=_FoundAnime(anime)) for anime in animes]
-            self.__main_window.after(0, on_done, SearchPage(request, items, last_page))
+            self.__main_window.after(0, on_page, SearchPage(request, items, last_page))
 
         threading.Thread(target=_search, daemon=True).start()
 
@@ -507,7 +509,8 @@ class AnimeCatalogSource(_AnimeFace, CatalogSource):
     def __genres_text(request: SearchRequest) -> str:
         return ", ".join(refactor_genre_text(genre.name) for genre in request.genres)
 
-    def no_results(self, request: SearchRequest) -> EmptyTexts:
+    def no_results(self, page: SearchPage) -> EmptyTexts:
+        request = page.request
         # No se ofrece «probar con otro proveedor»: el fallback ya recorrió el registro
         # entero. Lo único que puede cambiar el resultado es soltar lo que estrecha la consulta.
         if request.text:
@@ -572,6 +575,9 @@ class AnimeCatalogSource(_AnimeFace, CatalogSource):
                 return
             # Restaurar el cursor antes de cualquier salida, incluida la de error.
             self.__main_window.configure(cursor="")
+            if self.__main_window.current_media is not MediaType.ANIME:
+                # Se ha pasado al manga mientras llegaba: la ficha taparía otro modo.
+                return
             if anime_info is None:
                 show_anime_info_error(anime.id)
                 return

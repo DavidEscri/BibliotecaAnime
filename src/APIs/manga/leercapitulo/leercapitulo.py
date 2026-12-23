@@ -14,7 +14,7 @@ Particularidades del sitio:
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.manga.leercapitulo"
 __module__ = "leercapitulo.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import re
@@ -158,7 +158,9 @@ class LeerCapitulo(MangaProvider):
             chapters = []
             for row in release.select(".lc-chapter-list li")[:_LATEST_CHAPTERS]:
                 chapter_link, age = row.select_one("a.lc-chapter-link"), row.select_one(".lc-chapter-time")
-                chapters.append(self.__chapter(chapter_link, self.__date_from_age(age.get_text() if age else "", now)))
+                chapter = self.__chapter(chapter_link, None)
+                chapter.published_at, chapter.released_at = self.__date_from_age(age.get_text() if age else "", now)
+                chapters.append(chapter)
             items.append(MangaInfo(id=self.__manga_id(link["href"]), title=clean_text(link.get_text()),
                                    web_url=urljoin(BASE_URL, link["href"]), cover_url=self.__cover_url(release),
                                    last_chapter=chapters[0].key if chapters else None, latest_chapters=chapters))
@@ -341,10 +343,13 @@ class LeerCapitulo(MangaProvider):
         return [name for name in map(clean_text, fact[0].split(",")) if name] if fact else None
 
     @staticmethod
-    def __date_from_age(age: str, now: datetime) -> Optional[str]:
-        """:return: Fecha aproximada de «2 weeks», o None si no se entiende."""
+    def __date_from_age(age: str, now: datetime) -> Tuple[Optional[str], Optional[str]]:
+        """:return: Día aproximado de «2 weeks» y, si la antigüedad va en horas o minutos, también el momento."""
         match = _AGE.search(age)
-        return (now - int(match[1]) * _AGE_UNITS[match[2]]).date().isoformat() if match else None
+        if match is None:
+            return None, None
+        moment = now - int(match[1]) * _AGE_UNITS[match[2]]
+        return moment.date().isoformat(), moment.isoformat(timespec="minutes") if match[2] in ("min", "hour") else None
 
 
 class LeerCapituloSingleton:

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "anime_row.py"
-__version__ = "0.6"
+__version__ = "0.7"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Fila en cascada de una vista de biblioteca: la unidad de «Viendo» y «Pendientes».
@@ -28,9 +28,10 @@ import customtkinter as ctk
 from dataclasses import dataclass
 from typing import Any, Callable, List, Optional, Tuple
 
+from gui.components.media_icons import item_poster
 from gui.library_item import LibraryItem
 from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
-from utils.utils import load_rounded_image, refactor_genre_text
+from utils.utils import refactor_genre_text
 
 
 @dataclass
@@ -80,6 +81,7 @@ class AnimeRow(ctk.CTkFrame):
                  on_click: Optional[Callable[[str], None]] = None,
                  meta_text: Optional[str] = None,
                  text_width: Optional[int] = None,
+                 meta_width: Optional[int] = None,
                  show_separator: bool = True,
                  accent: Accent = ANIME_ACCENT,
                  **kwargs):
@@ -99,6 +101,8 @@ class AnimeRow(ctk.CTkFrame):
             hace útil una cola es la duración, y el proveedor cabe en la misma
             línea.
         :param text_width: ancho al que se recorta el título. Por defecto ``TEXT_W``.
+        :param meta_width: ancho de la columna de ``meta_text``, el mismo en todas las
+            filas de la lista. Por defecto ``META_W``.
         :param show_separator: línea ``LINE_SOFT`` bajo la fila. La última de la
             lista puede quitarla.
         :param accent: acento del medio al que pertenece la obra.
@@ -110,10 +114,13 @@ class AnimeRow(ctk.CTkFrame):
         self.__on_click = on_click
         self.__action = action
         self.__text_width = text_width or self.TEXT_W
+        self.__wide_meta = meta_width or self.META_W
         self.__show_progress = show_progress
         self.__progress_frame: Optional[ctk.CTkFrame] = None
         self.__progress_bar: Optional[ctk.CTkProgressBar] = None
         self.__caption_label: Optional[ctk.CTkLabel] = None
+        #: Lo que ha salido nuevo. Solo existe si alguna vez ha habido algo que decir.
+        self.__news_label: Optional[ctk.CTkLabel] = None
         self.__right: Optional[ctk.CTkFrame] = None
         self.__provider_label: Optional[ctk.CTkLabel] = None
         self.__meta_width: int = self.PROVIDER_W
@@ -147,7 +154,7 @@ class AnimeRow(ctk.CTkFrame):
     # Construcción
     # ------------------------------------------------------------------
     def __build_poster(self, poster_size: Tuple[int, int]) -> None:
-        self.__image = load_rounded_image(self.item.poster_path, poster_size, Metrics.RADIUS_CONTROL)
+        self.__image = item_poster(self.item, poster_size, Metrics.RADIUS_CONTROL)
         poster_label = ctk.CTkLabel(self.__body, text="", font=Theme.font(*Theme.T_UI), image=self.__image)
         poster_label.grid(row=0, column=0, padx=(12, 18), pady=16)
 
@@ -220,6 +227,24 @@ class AnimeRow(ctk.CTkFrame):
                     self.__bind_widget(widget, clickable=True)
         self.__progress_bar.set(progress.fraction)
 
+    def __apply_news(self, news: str) -> None:
+        """Pone, cambia o vacía el aviso de lo que ha salido nuevo, bajo el proveedor.
+
+        No va detrás del progreso porque ahí se cortaría con los pies más largos.
+        """
+        if self.__news_label is None:
+            if not news:
+                return
+            self.__news_label = ctk.CTkLabel(self.__right, text="", font=Theme.font(Theme.T_META[0], True), height=18,
+                                             text_color=self.__accent.base, anchor="e")
+            self.__news_label.grid(row=1, column=0, sticky="e")
+            if self.__action_holder is not None:
+                self.__action_holder.grid_configure(rowspan=2)
+            if self.__interactive:
+                for widget in self.__descendants(self.__news_label):
+                    self.__bind_widget(widget, clickable=True)
+        self.__news_label.configure(text=news)
+
     def __build_right(self, meta_text: Optional[str]) -> None:
         self.__right = ctk.CTkFrame(self.__body, height=1, fg_color=Theme.TRANSPARENT)
         self.__right.grid(row=0, column=2, padx=(18, 12), sticky="e")
@@ -227,7 +252,7 @@ class AnimeRow(ctk.CTkFrame):
         # `meta_text` manda si viene: ya incluye el proveedor, así que no se
         # pintan los dos. El ancho es fijo en los dos casos para que la columna
         # quede a plomo de una fila a otra, y se recorta antes que desbordarlo.
-        self.__meta_width = self.META_W if meta_text else self.PROVIDER_W
+        self.__meta_width = self.__wide_meta if meta_text else self.PROVIDER_W
         self.__provider_label = ctk.CTkLabel(
             self.__right,
             text=Theme.ellipsize(meta_text or self.item.provider_name, Theme.font(*Theme.T_META), self.__meta_width, 1),
@@ -237,6 +262,8 @@ class AnimeRow(ctk.CTkFrame):
             anchor="e"
         )
         self.__provider_label.grid(row=0, column=0, sticky="e")
+        if self.__show_progress:
+            self.__apply_news(self.item.progress.news)
 
         if self.__action is not None:
             self.__build_action()
@@ -255,7 +282,8 @@ class AnimeRow(ctk.CTkFrame):
             height=self.ACTION_H,
             fg_color=Theme.TRANSPARENT
         )
-        self.__action_holder.grid(row=0, column=1, padx=(14, 0))
+        # Sin aviso debajo del proveedor no hay segunda fila, y abarcarla movería un píxel la primera.
+        self.__action_holder.grid(row=0, column=1, rowspan=1 if self.__news_label is None else 2, padx=(14, 0))
         self.__action_holder.grid_propagate(False)
         self.__action_holder.grid_columnconfigure(0, weight=1)
         self.__action_holder.grid_rowconfigure(0, weight=1)
@@ -297,6 +325,7 @@ class AnimeRow(ctk.CTkFrame):
         self.item = item
         if self.__show_progress:
             self.__apply_progress()
+            self.__apply_news(item.progress.news)
         if meta_text is not None:
             self.__provider_label.configure(
                 text=Theme.ellipsize(meta_text, Theme.font(*Theme.T_META), self.__meta_width, 1))

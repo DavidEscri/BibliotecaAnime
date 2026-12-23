@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "sidebarButtons"
 __module__ = "pendingAnimes.py"
-__version__ = "0.12"
+__version__ = "0.13"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """«Pendientes»: la cola de lo que todavía no has empezado.
@@ -237,6 +237,10 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
 
         sorted_items = self.__sort_items(items)
         last_index = len(sorted_items) - 1
+        # La columna mide lo que el texto más largo, para que todas queden a plomo, y lo
+        # que pase del ancho de siempre se lo cede el título.
+        meta_font = Theme.font(*Theme.T_META)
+        meta_width = max(AnimeRow.META_W, *(meta_font.measure(self.__meta_text(item)) for item in items))
         for index, item in enumerate(sorted_items):
             row = AnimeRow(
                 self.__list_frame,
@@ -246,7 +250,8 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
                 action=self.__row_action(),
                 on_click=self.library.open,
                 meta_text=self.__meta_text(item),
-                text_width=self.TITLE_W,
+                text_width=self.TITLE_W - (meta_width - AnimeRow.META_W),
+                meta_width=meta_width,
                 show_separator=(index != last_index),
                 accent=self.library.accent
             )

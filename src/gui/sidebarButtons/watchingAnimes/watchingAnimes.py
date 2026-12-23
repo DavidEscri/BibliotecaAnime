@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "sidebarButtons"
 __module__ = "watchingAnimes.py"
-__version__ = "0.10"
+__version__ = "0.11"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import customtkinter as ctk
@@ -94,7 +94,8 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
             empty_state = EmptyState(
                 content,
                 texts.message,
-                icon=StatusPill.icon(LibraryStatus.WATCHING, EMPTY_ICON_SIZE, Theme.TXT_3, gap=0),
+                icon=StatusPill.icon(LibraryStatus.WATCHING, EMPTY_ICON_SIZE, Theme.TXT_3, gap=0,
+                                     media=self.library.media),
                 hint=texts.hint,
                 action_text=texts.action,
                 on_action=lambda: self.main_window.navigate_to(texts.target),

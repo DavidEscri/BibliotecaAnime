@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "media_source.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """De dónde sacan las vistas lo que pintan: una biblioteca y un catálogo por medio.
@@ -17,6 +17,7 @@ from enum import Enum
 from typing import Any, Callable, Dict, Hashable, List, Optional, Sequence, Tuple
 
 import customtkinter as ctk
+from PIL import Image
 
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
@@ -151,16 +152,19 @@ class CatalogItem:
     poster_path: Optional[str] = None
     #: Estado en la biblioteca, o None si no está guardada.
     status: Optional[LibraryStatus] = None
+    #: Línea de apoyo bajo el título, o None para no ponerla.
+    footer: Optional[str] = None
     #: Lo que la fuente necesita para abrirla. Las vistas no lo miran.
     payload: Any = None
 
 
 @dataclass(frozen=True)
 class HomeState:
-    """Lo que enseña la portada. Sin obras significa que ningún proveedor ha respondido."""
+    """Lo que enseña la portada. Sin obras, o se están pidiendo o ningún proveedor ha respondido."""
 
     items: List[CatalogItem]
     subtitle: str
+    is_loading: bool = False
 
 
 @dataclass(frozen=True)
@@ -179,7 +183,14 @@ class SearchPage:
 
     request: SearchRequest
     items: List[CatalogItem]
+    #: La última página que hay. Con ``open_ended``, la última a la que ya se puede ir.
     last_page: int
+    #: Si no se sabe cuántas páginas hay en total.
+    open_ended: bool = False
+    #: Nombres de los proveedores que todavía no han contestado.
+    waiting: Tuple[str, ...] = ()
+    #: Lo que haya que decir de los que no han podido con la búsqueda.
+    notes: Tuple[str, ...] = ()
 
 
 class CatalogSource(MediaFace):
@@ -205,11 +216,18 @@ class CatalogSource(MediaFace):
         """:return: Texto de cada criterio de orden. El primero es el de por defecto."""
 
     @abstractmethod
-    def search(self, request: SearchRequest, on_done: Callable[[SearchPage], None]) -> None:
+    def search(self, request: SearchRequest, on_page: Callable[[SearchPage], None]) -> None:
         """Busca en segundo plano.
 
-        :param on_done: Recibe la página en el hilo de Tk. Quien la pinta es quien
-            descarta las que lleguen tarde.
+        :param on_page: Recibe la página en el hilo de Tk. Puede llegar varias veces: cada
+            una repite lo anterior, en el mismo orden, y le suma lo de otro proveedor. Quien
+            la pinta es quien descarta las que lleguen tarde.
+        """
+
+    def load_covers(self, items: Sequence[CatalogItem], on_cover: Callable[[str, Image.Image], None]) -> None:
+        """Baja en segundo plano las carátulas que falten. Por defecto, nada: las obras ya llegan con la suya.
+
+        :param on_cover: Recibe en el hilo de Tk el ``key`` de la obra y su carátula.
         """
 
     @abstractmethod
@@ -228,8 +246,8 @@ class CatalogSource(MediaFace):
         """:return: La línea que resume una página de resultados; vacía si no hay ninguno."""
 
     @abstractmethod
-    def no_results(self, request: SearchRequest) -> EmptyTexts:
-        """:return: Qué decir cuando una búsqueda no encuentra nada."""
+    def no_results(self, page: SearchPage) -> EmptyTexts:
+        """:return: Qué decir cuando una búsqueda acaba sin nada: que no lo hay o que no se ha podido preguntar."""
 
     @abstractmethod
     def open(self, item: CatalogItem) -> None:

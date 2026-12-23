@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "main_window.py"
-__version__ = "0.14"
+__version__ = "0.15"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import copy
@@ -21,6 +21,7 @@ from APIs.anime.animeflv.animeflv import AnimeFLVSingleton
 from APIs.anime.jkanime.jkanime import JKAnimeSingleton
 from APIs.common.animeProviderMgr import AnimeProviderManagerSingleton, AnimeProviderManager
 from APIs.common.models import AnimeInfo, AnimeProviderId, MediaType
+from APIs.common.provider_base import ProviderRegistry
 from dataPersistence.animesPersistence import AnimesPersistenceSingleton, AnimesPersistence, AnimeRecord
 from dataPersistence.userPersistence import UserPersistenceSingleton, UserPersistence
 from gui.sidebarButtons.favouriteAnimes.favouriteAnimes import FavouritesButton
@@ -30,13 +31,17 @@ from gui.sidebarButtons.recentAnimes.recentAnimes import RecentAnimeButton
 from gui.sidebarButtons.searchAnimes.searchAnimes import SearchButton
 from gui.sidebarButtons.watchingAnimes.watchingAnimes import WatchingAnimeButton
 from gui.anime_source import AnimeCatalogSource, AnimeLibrarySource
+from gui.components.empty_state import EmptyState
+from gui.components.media_icons import manga_nav_icon
 from gui.components.sidebar import Sidebar
+from gui.components.view_header import ViewHeader
 from gui.episode_refresher import EpisodeRefresher
 from gui.franchise_service import FranchiseService
-from gui.media_mode import DestinationKey, MediaContext
+from gui.media_mode import MANGA_ENABLED, MANGA_TITLES, DestinationKey, MediaContext
 from gui.media_source import SearchPage
-from gui.theme import ANIME_ACCENT, Metrics, Theme
+from gui.theme import ANIME_ACCENT, MANGA_ACCENT, Metrics, Theme
 
+from utils.buttons.utilsButtons import SidebarButton
 from utils.utils import get_resource_path, download_images_progress, download_animes_poster
 
 
@@ -122,6 +127,18 @@ class MainWindow(ctk.CTk):
         self.__recent_animes_generation: int = 0
 
         self.__recent_animes_button: RecentAnimeButton | None = None
+
+        #: Medio que se está enseñando. Se arranca en el último que se usó.
+        self.__media: MediaType = self.__starting_media()
+        self.__contexts: Dict[MediaType, MediaContext] = {}
+        #: Todo lo del manga. No existe hasta que se entra en ese modo.
+        self.__manga: Any = None
+        #: Vista de manga que se ha pulsado mientras se preparaba.
+        self.__wanted_manga_view: DestinationKey = DestinationKey.HOME
+        self.__is_opening_manga: bool = False
+        #: True si se arrancó en el manga y los estrenos de anime aún no han llegado.
+        self.is_waiting_for_recent_animes: bool = False
+        self.__saving_mode_lock = threading.Lock()
 
         self.recent_animes: List[AnimeRecord | AnimeInfo] = []
         self.favourite_animes: List[AnimeRecord] = []
@@ -267,6 +284,19 @@ class MainWindow(ctk.CTk):
             # del ancho de la página: sin esto pintarían las del diseño y repintarían.
             page.frame.update_idletasks()
         return page.frame
+
+    def is_view_shown(self, view: Any) -> bool:
+        """:return: True si la página de esa vista es la que se está viendo."""
+        page = self.__view_pages.get(view)
+        return page is not None and bool(page.frame.winfo_ismapped())
+
+    def keep_view_signature(self, view: Any, signature: Any) -> None:
+        """Anota que una vista ha repintado su página por su cuenta, para que siga valiendo al volver.
+
+        :param signature: Los datos de lo que tiene pintado ahora. Se guarda una copia.
+        """
+        if view in self.__view_pages:
+            self.__view_pages[view].signature = copy.deepcopy(signature)
 
     def create_content_frame(self) -> ctk.CTkScrollableFrame:
         """:return: CTkScrollableFrame compartido por todas las vistas, ya en el grid."""
@@ -491,6 +521,8 @@ class MainWindow(ctk.CTk):
     def __on_close(self) -> None:
         """Cierra la aplicación parando antes el panel abierto, para no dejar mpv vivo."""
         self.close_panel()
+        if self.__manga is not None:
+            self.__manga.close()
         self.destroy()
 
     def load_sidebar_buttons(self) -> None:
@@ -516,15 +548,20 @@ class MainWindow(ctk.CTk):
                 DestinationKey.FINISHED:   lambda: len(self.finished_animes),
             },
             provider_mgr=self.anime_provider_mgr,
+            list_providers=self.anime_provider_mgr.list_providers_info,
+            provider_label="PROVEEDOR",
             on_provider_change=self.change_anime_provider_event,
             on_toggle_pin=self.toggle_pinned_provider_event,
             is_pinned=self.__is_provider_pinned,
             accent=ANIME_ACCENT
         )
 
-        self.sidebar_frame = Sidebar(self, context)
+        self.__contexts[MediaType.ANIME] = context
+        if self.__media is MediaType.MANGA:
+            context = self.__waiting_manga_context()
+        self.sidebar_frame = Sidebar(self, context, on_media=self.set_mode if MANGA_ENABLED else None)
         self.sidebar_frame.grid(row=0, column=0, rowspan=8, sticky="nsew")
-        self.sidebar_frame.set_active(self.__recent_animes_button)
+        self.sidebar_frame.set_active(context.destinations[DestinationKey.HOME])
         self.sidebar_frame.refresh_pin_button()
         ctk.set_appearance_mode("System")
 
@@ -564,6 +601,143 @@ class MainWindow(ctk.CTk):
         """
         if self.sidebar_frame is not None:
             self.sidebar_frame.set_active(destination)
+
+    # ------------------------------------------------------------------
+    # Anime y manga
+    # ------------------------------------------------------------------
+    @property
+    def current_media(self) -> MediaType:
+        """:return: El medio que se está enseñando. Lo que llegue tarde de la red de otro no debe pintarse."""
+        return self.__media
+
+    def set_mode(self, media: MediaType) -> None:
+        """Pasa a enseñar un medio por su portada: vistas, contadores, proveedores y acento.
+
+        La primera vez que se entra en el manga hay que prepararlo, y eso va en un hilo:
+        mientras tanto la barra ya es la suya y la página dice qué está pasando.
+
+        :param media: Medio pulsado. Si es el que está en uso, solo vuelve a su portada.
+        """
+        if media is self.__media:
+            if media in self.__contexts:
+                self.navigate_to(DestinationKey.HOME)
+            return
+        self.__media = media
+        self.__remember_mode()
+        self.clear_frame()
+        context = self.__contexts.get(media)
+        if context is None:
+            context = self.__waiting_manga_context()
+            self.sidebar_frame.set_context(context)
+            self.sidebar_frame.set_active(context.destinations[DestinationKey.HOME])
+            self.__show_manga_waiting_page()
+            self.__ensure_manga()
+            return
+        self.sidebar_frame.set_context(context)
+        if media is MediaType.ANIME:
+            self.__load_anime_home_if_missing()
+        self.navigate_to(DestinationKey.HOME)
+
+    def __starting_media(self) -> MediaType:
+        """:return: El último medio usado, o el anime si el modo manga está apagado."""
+        if MANGA_ENABLED and self.user_persistence.get_last_media_mode() == MediaType.MANGA.value:
+            return MediaType.MANGA
+        return MediaType.ANIME
+
+    def __remember_mode(self) -> None:
+        """Guarda el medio en uso, en un hilo: en un disco mecánico son más de 100 ms."""
+        def _save() -> None:
+            # Se lee dentro del cerrojo: tras dos cambios seguidos, los dos hilos guardan el último.
+            with self.__saving_mode_lock:
+                self.user_persistence.set_last_media_mode(self.__media.value)
+
+        # Sin daemon: cerrar justo después de cambiar no puede dejarlo a medias.
+        threading.Thread(target=_save).start()
+
+    def __waiting_manga_context(self) -> MediaContext:
+        """:return: El modo manga antes de estar listo: sus vistas, que anotan cuál se quiere, y nada más."""
+        def _destination(key: DestinationKey) -> SidebarButton:
+            def _want() -> None:
+                self.__wanted_manga_view = key
+
+            return SidebarButton(MANGA_TITLES[key], _want, lambda size: manga_nav_icon(key, size))
+
+        return MediaContext(
+            media=MediaType.MANGA,
+            destinations={key: _destination(key) for key in DestinationKey},
+            counters={},
+            provider_mgr=ProviderRegistry(),
+            list_providers=lambda: [],
+            provider_label="PORTADA DESDE",
+            on_provider_change=lambda _name: None,
+            on_toggle_pin=lambda: None,
+            is_pinned=lambda: False,
+            accent=MANGA_ACCENT
+        )
+
+    def __show_manga_waiting_page(self) -> None:
+        """Pinta en el sitio de la portada que el modo manga se está abriendo."""
+        self.content_frame._parent_canvas.yview_moveto(0)
+        page = ctk.CTkFrame(self.content_frame, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
+        page.grid_columnconfigure(0, weight=1)
+        page.grid(row=0, column=0, sticky=ctk.NSEW)
+        ViewHeader(page, MANGA_TITLES[DestinationKey.HOME]).grid(row=0, column=0, sticky="ew")
+        EmptyState(page, "Abriendo tu biblioteca de manga…").grid(row=1, column=0, pady=(60, 0))
+
+    def __ensure_manga(self) -> None:
+        """Prepara el modo manga en un hilo, si no se está haciendo ya, y lo enseña al acabar."""
+        self.__wanted_manga_view = DestinationKey.HOME
+        if self.__is_opening_manga:
+            return
+        self.__is_opening_manga = True
+
+        def _open() -> None:
+            hub = self.__open_manga()
+            try:
+                self.after(0, self.__on_manga_ready, hub)
+            except RuntimeError:
+                # La ventana se ha cerrado mientras tanto.
+                self.__is_opening_manga = False
+
+        threading.Thread(target=_open, daemon=True).start()
+
+    def __open_manga(self) -> Any:
+        """Importa y abre todo lo del manga. Es lento y no toca Tk: va en un hilo.
+
+        :return: MangaHub, o None si no se ha podido.
+        """
+        try:
+            from gui.manga.manga_hub import MangaHub
+            return MangaHub(self)
+        except Exception as exc:
+            print(f"No se ha podido abrir el modo manga: {type(exc).__name__}: {exc}")
+            return None
+
+    def __on_manga_ready(self, hub: Any) -> None:
+        """Conecta el modo manga recién preparado y, si se sigue en él, enseña la vista que se quería."""
+        self.__is_opening_manga = False
+        if hub is None:
+            messagebox.showwarning("Aviso!", "No se ha podido abrir el modo manga.")
+            if self.__media is MediaType.MANGA:
+                self.set_mode(MediaType.ANIME)
+            return
+        if self.__manga is None:
+            self.__manga = hub
+            self.__contexts[MediaType.MANGA] = hub.build_context()
+        if self.__media is not MediaType.MANGA:
+            return
+        self.sidebar_frame.set_context(self.__contexts[MediaType.MANGA])
+        self.navigate_to(self.__wanted_manga_view)
+        if not hub.persistence.available:
+            messagebox.showwarning("Aviso!", "No se ha podido abrir tu biblioteca de manga.\n\n"
+                                             "Puedes seguir viendo la portada y buscando, pero no se guardará nada.")
+
+    def __load_anime_home_if_missing(self) -> None:
+        """Pide los estrenos la primera vez que se entra en el anime habiendo arrancado en el manga."""
+        if self.recent_animes or self.__recent_animes_generation or self.is_waiting_for_recent_animes:
+            return
+        self.is_waiting_for_recent_animes = True
+        self.__reload_recent_animes()
 
     # ------------------------------------------------------------------
     # Proveedor de anime
@@ -708,10 +882,19 @@ class MainWindow(ctk.CTk):
         """Parte de UI de la recarga. Corre en el hilo de Tkinter."""
         self.__reloading_recent_animes = False
         self.configure(cursor="")
+        was_waiting, self.is_waiting_for_recent_animes = self.is_waiting_for_recent_animes, False
         if generation != self.__recent_animes_generation:
             # Llegó tarde: hubo otro cambio de proveedor por medio.
             return
+        if self.__media is not MediaType.ANIME:
+            # Se ha pasado al manga mientras llegaban: se quedan para cuando se vuelva.
+            self.recent_animes = recent_animes or self.recent_animes
+            return
         if not recent_animes:
+            if was_waiting:
+                # Nadie ha cambiado de proveedor: la propia portada dice que no hay conexión.
+                self.navigate_to(DestinationKey.HOME)
+                return
             messagebox.showwarning(
                 "Aviso!",
                 "No se pudieron obtener los animes recientes del proveedor seleccionado.\n\n"
@@ -720,8 +903,12 @@ class MainWindow(ctk.CTk):
             return
         self.recent_animes = recent_animes
         self.refresh_sidebar_counts()
-        self.set_active_sidebar_destination(self.__recent_animes_button)
-        self.__recent_animes_button.show_frame()
+        if was_waiting:
+            self.episode_refresher.refresh(self.watching_animes + self.pending_animes)
+        # Si se arrancó en el manga y se ha ido a otra vista mientras llegaban, no se le quita de delante.
+        if not was_waiting or self.is_view_shown(self.__recent_animes_button):
+            self.set_active_sidebar_destination(self.__recent_animes_button)
+            self.__recent_animes_button.show_frame()
         threading.Thread(
             target=self.__preload_recent_animes_info,
             args=(generation,),
@@ -743,7 +930,7 @@ class MainWindow(ctk.CTk):
 
         loading_label = ctk.CTkLabel(
             loading_content,
-            text="Cargando biblioteca de anime",
+            text=f"Cargando biblioteca de {self.__media.value}",
             font=Theme.font(*Theme.T_VIEW),
             text_color=Theme.TXT
         )
@@ -759,7 +946,7 @@ class MainWindow(ctk.CTk):
             loading_content,
             width=400,
             fg_color=Theme.LINE,
-            progress_color=Theme.ACCENT
+            progress_color=Theme.ACCENT if self.__media is MediaType.ANIME else Theme.MANGA_ACCENT
         )
         progress_bar.set(0)
         progress_bar.pack(pady=10)
@@ -796,6 +983,8 @@ class MainWindow(ctk.CTk):
                                         loading_frame: ctk.CTkFrame):
         """Parte lenta del arranque: carga la BD, pide los estrenos y baja sus pósters.
 
+        Arrancando en el modo manga abre lo suyo y no pide nada de anime.
+
         Corre en un hilo daemon y no toca widgets: la portada la revela
         __on_startup_loaded() en el hilo de Tkinter.
 
@@ -803,11 +992,20 @@ class MainWindow(ctk.CTk):
         :param loading_frame: Pantalla de carga que hay que retirar al terminar.
         """
         self.load_animes(on_progress)
+        if self.__media is MediaType.MANGA:
+            self.after(0, self.__on_startup_in_manga, self.__open_manga(), loading_frame)
+            return
         recent_animes = self.anime_provider_mgr.get_recent_animes()
         if recent_animes:
             on_progress(0.9)
             download_images_progress(self.images_path, recent_animes, on_progress)
         self.after(0, self.__on_startup_loaded, recent_animes, loading_frame)
+
+    def __on_startup_in_manga(self, hub: Any, loading_frame: ctk.CTkFrame) -> None:
+        """Parte de UI del arranque en el modo manga: retira la pantalla de carga y enseña su portada."""
+        loading_frame.destroy()
+        self.sidebar_frame.grid(row=0, column=0, rowspan=8, sticky="nsew")
+        self.__on_manga_ready(hub)
 
     def __on_startup_loaded(self, recent_animes: List[AnimeInfo], loading_frame: ctk.CTkFrame) -> None:
         """Parte de UI del arranque: retira la pantalla de carga y revela la portada.
