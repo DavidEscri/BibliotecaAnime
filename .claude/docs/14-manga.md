@@ -35,7 +35,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 ### 1.2 · Reglas de todo proveedor
 
 1. 🔴 **Falla lanzando.** `[]` solo significa que el sitio contestó y no hay. Si el HTML no tiene la forma esperada, `SiteError("parse", …)`: es lo que evita la [trampa 9](10-invariantes-y-trampas.md).
-2. 🔴 **Quita lo que es para adultos**, en listados y en ficha. El gestor lo repasa por género (`ADULT_GENRES`) y por título («Erotic…», «+18»).
+2. 🔴 **Quita lo que es para adultos**, en listados y en ficha. 🔴 **Solo cuenta lo que el sitio marca como +18** (decisión del usuario, 2026-12-23): un género de `ADULT_GENRES` o un «+18» en el título. `mature`, `smut` o `ecchi` no cuentan.
 3. 🔴 **Solo capítulos en español.**
 4. Sin red al importar ni al construirse. Toda petición pasa por su `SiteClient`.
 5. Cabeceras: las de ese sitio y ninguna más ([05 §9](05-proveedores-y-scraping.md)).
@@ -70,12 +70,12 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 🔴 **Las tarjetas de sus listados no dicen si una obra es para adultos**: solo se sabe en su ficha. Preguntar por cada una serían 90 peticiones, así que `prepare()` recorre sus catálogos de adultos y guarda los ids.
 
-- ✅ 467 obras en 21 peticiones (unos 25 s con 1 s entre ellas). Vale 7 días.
+- ✅ 369 obras en 15 peticiones (unos 18 s con 1 s entre ellas): `adult`, `hentai`, `lolicon` y `shotacon`. Vale 7 días.
 - El primer listado espera a tenerla. Una vieja se sigue usando hasta que alguien llame a `prepare()`.
-- `export_state()` y `restore_state()` sirven para conservarla entre sesiones. Sin eso, son 21 peticiones por sesión.
+- `export_state()` y `restore_state()` sirven para conservarla entre sesiones. Sin eso, son 15 peticiones por sesión.
 - Si sale vacía, **falla**: es preferible quedarse sin portada a enseñarlas.
-- El género `mature` no cuenta: lo llevan Berserk y 20th Century Boys.
-- ⚠️ **No es infalible.** El sitio tiene obras así etiquetadas solo como «drama, romance». Si el título no lo dice, se ven.
+- `mature` y `smut` no cuentan: el primero lo llevan Berserk y 20th Century Boys; el segundo, romances corrientes.
+- Lo que el sitio no marca **se enseña**, aunque el título haga sospechar. Es a propósito.
 
 ### 1.5 · Reglas de identidad
 

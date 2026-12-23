@@ -102,7 +102,7 @@ _GENRES_FROM_SLUG: Dict[str, MangaGenre] = {
     "vida-escolar": MangaGenre.ESCOLARES, "yaoi": MangaGenre.YAOI, "yuri": MangaGenre.YURI,
 }
 
-_ADULT_CATALOGUES = ("adult", "smut", "hentai", "lolicon", "shotacon")
+_ADULT_CATALOGUES = ("adult", "hentai", "lolicon", "shotacon")
 _ADULT_INDEX_DAYS = 7
 # Muy por encima de las 12 que tiene el mayor: solo evita un recorrido sin fin si la paginación cambia.
 _ADULT_MAX_PAGES = 60
@@ -230,7 +230,7 @@ class LeerCapitulo(MangaProvider):
     # ------------------------------------------------------------------
 
     def prepare(self) -> bool:
-        """Recorre los catálogos de adultos si no se ha hecho o han pasado unos días. Son unas 20 peticiones.
+        """Recorre los catálogos de adultos si no se ha hecho o han pasado unos días. Son unas 15 peticiones.
 
         :return: True si la lista es nueva y conviene guardarla.
         """
