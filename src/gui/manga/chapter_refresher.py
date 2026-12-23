@@ -21,10 +21,10 @@ más corta que lo guardado no toca nada: el sitio puede estar a medias.
 from datetime import timedelta
 from typing import Callable, Iterable, List, Optional, Tuple
 
-from APIs.common.manga_models import MangaInfo
+from APIs.common.manga_models import MangaInfo, MangaProviderId
 from APIs.common.manga_provider_mgr import Answer, Outcome
 from APIs.common.manga_rules import chapter_order
-from dataPersistence.manga_records import Link, now
+from dataPersistence.manga_records import AUTO, Link, now
 from gui.manga.manga_catalog import FeedStatus
 from gui.provider_queue import ProviderQueue, ProviderTask
 
@@ -106,50 +106,62 @@ class ChapterRefresher:
     def __fetch(self, task: ProviderTask) -> Optional[Answer]:
         """Pide la ficha con sus capítulos. Que el sitio diga que ya no la tiene es una respuesta, no un fallo suyo."""
         _, manga_id = task.key
-        answer = self.__hub.provider_mgr.ask(task.provider_id, "get_manga_info", manga_id)
-        if answer.ok and answer.value.chapters is None:
-            chapters = self.__hub.provider_mgr.ask(task.provider_id, "get_chapters", manga_id)
-            if not chapters.ok:
-                return None
-            answer.value.chapters = chapters.value
+        answer = self.__hub.catalog.full_info(task.provider_id, manga_id, fresh=True)
         return answer if answer.outcome in (Outcome.OK, Outcome.EMPTY) else None
 
     # ------------------------------------------------------------------
     # Hilo de Tk
     # ------------------------------------------------------------------
     def __apply(self, task: ProviderTask, answer: Answer) -> None:
-        """Guarda lo que haya cambiado y avisa a las vistas.
+        if self.__hub.main_window.winfo_exists():
+            work_id, manga_id = task.key
+            self.update_link(work_id, task.provider_id, manga_id, answer.value)
+
+    def update_link(self, work_id: int, provider_id: MangaProviderId, manga_id: str, info: Optional[MangaInfo]) -> None:
+        """Guarda lo que haya cambiado de una obra en un sitio y avisa a las vistas.
 
         Se relee el vínculo antes de escribir: mientras llegaba la respuesta pudo
         separarse de la obra o cambiar de id.
+
+        :param info: Su ficha recién pedida, con capítulos; None si el sitio dice que no la tiene.
         """
-        if not self.__hub.main_window.winfo_exists():
-            return
-        work_id, manga_id = task.key
         persistence = self.__hub.persistence
         link = next((link for link in persistence.get_links(work_id)
-                     if (link.provider_id, link.manga_id) == (task.provider_id, manga_id)), None)
+                     if (link.provider_id, link.manga_id) == (provider_id, manga_id)), None)
         if link is None:
             return
-        info: Optional[MangaInfo] = answer.value
         known = link.info.chapters or []
-        if info is None or not info.chapters or len(info.chapters) < len(known):
-            print(f"[{task.provider_id.value}] {manga_id}: contesta con menos capítulos de los guardados; se dejan los que había")
-            persistence.mark_checked(task.provider_id, manga_id)
+        if info is None or len(info.chapters or []) < len(known):
+            print(f"[{provider_id.value}] {manga_id}: contesta con menos capítulos de los guardados; se dejan los que había")
+            persistence.mark_checked(provider_id, manga_id)
             return
         if ([chapter.key for chapter in info.chapters] == [chapter.key for chapter in known]
                 and info.declared_status is link.info.declared_status):
-            persistence.mark_checked(task.provider_id, manga_id)
+            persistence.mark_checked(provider_id, manga_id)
             return
+        if persistence.save_link(work_id, Link(provider_id, manga_id, info, now(), link.origin)):
+            self.__announce(work_id)
 
-        # El id es el del vínculo: hay sitios que en la ficha contestan con otro equivalente.
-        if not persistence.save_link(work_id, Link(task.provider_id, manga_id, info, now(), link.origin)):
-            return
+    def add_link(self, work_id: int, info: MangaInfo, origin: str = AUTO) -> bool:
+        """Suma a una obra guardada un sitio en el que se acaba de encontrar, y avisa a las vistas.
+
+        :return: False si no se ha podido: ya es de otra obra, o ésta ya está en ese sitio con otro id.
+        """
+        persistence = self.__hub.persistence
+        if not persistence.save_link(work_id, Link.from_info(info, origin)):
+            return False
+        persistence.fill_details(work_id, info)
+        self.__announce(work_id)
+        return True
+
+    def __announce(self, work_id: int) -> None:
+        """Rehace la cuenta de capítulos de una obra y avisa si ha cambiado algo de ella."""
         before = self.__hub.library().get(work_id)
         self.__hub.update_union(work_id)
         after = self.__hub.library().get(work_id)
         if before is None or after is None or before == after:
             return
-        print(f"«{after.title}» pasa de {before.total_count} a {after.total_count} capítulos")
+        if before.total_count != after.total_count:
+            print(f"«{after.title}» pasa de {before.total_count} a {after.total_count} capítulos")
         for listener in list(self.__listeners):
             listener(work_id)

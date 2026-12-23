@@ -10,13 +10,15 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 que se entra en el modo. Es también el único que nombra sitios concretos.
 """
 
+import weakref
+
 from datetime import date
 from tkinter import messagebox
-from typing import Any, Callable, List, Optional
+from typing import Any, Callable, List, Optional, Sequence, Tuple
 
-from APIs.common.manga_models import Capability, MangaProviderId
+from APIs.common.manga_models import Capability, MangaInfo, MangaProviderId
 from APIs.common.manga_provider_mgr import MangaProviderManager, MangaProviderManagerSingleton
-from APIs.common.manga_rules import Evidence, merge_chapters, publication_verdict
+from APIs.common.manga_rules import ChapterEntry, Evidence, Match, Verdict, merge_chapters, publication_verdict
 from APIs.common.models import MediaType, ProviderInfo
 from APIs.manga.leercapitulo.leercapitulo import LeerCapituloSingleton
 from APIs.manga.manhwaweb.manhwaweb import ManhwaWebSingleton
@@ -28,6 +30,8 @@ from gui.manga.chapter_refresher import ChapterRefresher
 from gui.manga.manga_catalog import MangaCatalog
 from gui.manga.manga_home import MangaHomeView
 from gui.manga.manga_source import MangaCatalogSource, MangaLibrarySource
+from gui.manga.manga_window import MangaSheet
+from gui.manga.work import Work
 from gui.manga.work_index import WorkIndex
 from gui.media_mode import DestinationKey, MediaContext
 from gui.sidebarButtons.favouriteAnimes.favouriteAnimes import FavouritesButton
@@ -35,6 +39,7 @@ from gui.sidebarButtons.finishedAnimes.finishedAnimes import FinishedAnimeButton
 from gui.sidebarButtons.pendingAnimes.pendingAnimes import PendingAnimeButton
 from gui.sidebarButtons.searchAnimes.searchAnimes import SearchButton
 from gui.sidebarButtons.watchingAnimes.watchingAnimes import WatchingAnimeButton
+from gui.sheet_history import SheetVisit
 from gui.theme import MANGA_ACCENT
 from utils.covers import CoverStore
 
@@ -73,6 +78,8 @@ class MangaHub:
         self.library()
         self.catalog: MangaCatalog = MangaCatalog(self.post, self.provider_mgr, self.persistence, self.covers)
         self.refresher: ChapterRefresher = ChapterRefresher(self)
+        self.__sheet: Optional["weakref.ref[MangaSheet]"] = None
+        self.refresher.subscribe(self.__on_work_refreshed)
         self.library_source: MangaLibrarySource = MangaLibrarySource(self)
         self.catalog_source: MangaCatalogSource = MangaCatalogSource(self)
         self.__home: Optional[MangaHomeView] = None
@@ -152,11 +159,19 @@ class MangaHub:
         record = self.persistence.get_work(work_id)
         if record is None:
             return False
-        links = self.persistence.get_links(work_id)
-        entries = merge_chapters({link.provider_id: link.info.chapters or [] for link in links}, record.main_provider_id)
-        verdict = publication_verdict([self.__evidence(link) for link in links], [entry.key for entry in entries],
-                                      record.publication)
+        entries, verdict = self.judge(self.persistence.get_links(work_id), record.main_provider_id, record.publication)
         return self.persistence.save_union(work_id, entries, verdict)
+
+    def judge(self, links: List[Link], main: MangaProviderId,
+              previous: Optional[Verdict]) -> Tuple[List[ChapterEntry], Verdict]:
+        """Junta lo que dan todos los sitios de una obra, esté guardada o no.
+
+        :param main: El sitio que sirve su ficha.
+        :param previous: Lo que se sabía de si había acabado.
+        :return: Una entrada por capítulo, y si ha acabado.
+        """
+        entries = merge_chapters({link.provider_id: link.info.chapters or [] for link in links}, main)
+        return entries, publication_verdict([self.__evidence(link) for link in links], [entry.key for entry in entries], previous)
 
     def __evidence(self, link: Link) -> Evidence:
         """:return: Lo que dice un sitio de si la obra ha acabado, sin aquello en lo que no es de fiar."""
@@ -168,6 +183,49 @@ class MangaHub:
             last_date=max(dates, default=None) if provider is not None and provider.DATES_ARE_REAL else None,
             checked_at=link.checked_at or date.min.isoformat()
         )
+
+    # ------------------------------------------------------------------
+    # Ficha
+    # ------------------------------------------------------------------
+    def open_work(self, work_id: int, chapter: Optional[str] = None, ascending: bool = False,
+                  history: Sequence[SheetVisit] = ()) -> None:
+        """Abre la ficha de una obra de la biblioteca, con lo guardado: sin red también.
+
+        :param chapter: Clave del capítulo que tiene que quedar a la vista.
+        :param ascending: Empieza la lista por el primer capítulo.
+        :param history: Fichas de las que se viene, para «← Volver a …».
+        """
+        record = self.library().get(work_id)
+        if record is None:
+            print(f"La obra {work_id} ya no está en la biblioteca")
+            return
+        self.__show_sheet(Work(self, record=record), chapter, False, ascending, history)
+
+    def open_found(self, infos: Sequence[MangaInfo], chapter: Optional[str] = None, read: bool = False,
+                   history: Sequence[SheetVisit] = ()) -> None:
+        """Abre la ficha de una obra que ha dado un sitio. Si ya está en la biblioteca, abre su fila.
+
+        :param infos: La obra en uno o varios sitios, la preferida delante.
+        :param read: Abre además ese capítulo en el lector en cuanto se sepa quién lo tiene.
+        """
+        index = self.library()
+        record = next((record for record, match in map(index.find, infos) if match is Match.SAME), None)
+        self.__show_sheet(Work(self, infos, record), chapter, read, False, history)
+
+    def set_sheet(self, sheet: MangaSheet) -> None:
+        """Anota qué ficha hay abierta, para avisarla si el refresco cambia su obra. No la retiene: sus widgets se destruyen."""
+        self.__sheet = weakref.ref(sheet)
+
+    def __on_work_refreshed(self, work_id: int) -> None:
+        sheet = self.__sheet() if self.__sheet is not None else None
+        if sheet is not None and sheet.shows(work_id):
+            sheet.reload()
+
+    def __show_sheet(self, work: Work, chapter: Optional[str], read: bool, ascending: bool,
+                     history: Sequence[SheetVisit]) -> None:
+        sheet = MangaSheet(self, work, chapter, read, ascending, history)
+        # after() y no una llamada directa: la ficha destruye o esconde el widget cuyo clic se está atendiendo.
+        self.main_window.after(0, sheet.show)
 
     # ------------------------------------------------------------------
     # Proveedor de la portada

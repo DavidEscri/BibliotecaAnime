@@ -4,10 +4,13 @@ __module__ = "sheet_text.py"
 __version__ = "0.1"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
-"""Título, sinopsis y géneros de una ficha, que se reparten el ancho que haya en cada momento."""
+"""Título, sinopsis y géneros de una ficha, que se reparten el ancho que haya en cada momento.
+
+La del manga lleva además, entre el título y la sinopsis, otro título y una línea con sus datos.
+"""
 
 import re
-from typing import List, Optional, Sequence
+from typing import List, Optional, Sequence, Tuple
 
 import customtkinter as ctk
 
@@ -17,6 +20,9 @@ from gui.theme import Metrics, Theme
 TITLE_GAP = 12
 SYNOPSIS_GAP = 14
 GENRES_GAP = 16
+#: Separación por encima del otro título y de la línea de datos, y filas que ocupan los textos con ellos.
+SUBTITLE_GAP = 4
+DETAILS_ROWS = 5
 #: Fichas de género.
 GENRE_CHIP_H = 26
 GENRE_CHIP_GAP = 7
@@ -56,8 +62,12 @@ def wrap_synopsis(synopsis: Optional[str]) -> Optional[str]:
     return text.replace(marker, "\n\n")
 
 
+#: La línea de datos: lo de antes, lo que va en negrita y lo de después.
+Details = Tuple[str, str, str]
+
+
 class SheetText:
-    """Los tres textos de la columna de información, en tres filas seguidas de su rejilla.
+    """Los textos de la columna de información, en filas seguidas de su rejilla: tres, o cinco con los datos.
 
     No es un widget: los coloca directamente en la columna, porque un marco más
     se paga cada vez que se abre una ficha. Se vuelven a envolver solos cuando la
@@ -65,14 +75,16 @@ class SheetText:
     """
 
     def __init__(self, column: ctk.CTkFrame, row: int, title: str, synopsis: Optional[str], no_synopsis: str,
-                 genres: Sequence[str], expected_width: int):
+                 genres: Sequence[str], expected_width: int, subtitle: str = "", details: Optional[Details] = None):
         """
         :param column: Columna de información de la ficha. Tiene que estar estirada hasta su hueco.
-        :param row: Fila del título; la sinopsis y los géneros van en las dos siguientes.
+        :param row: Fila del título; las demás van en las siguientes.
         :param synopsis: Sinopsis tal como la da el proveedor.
         :param no_synopsis: Lo que se dice si no la hay.
         :param genres: Nombres de los géneros, ya legibles.
         :param expected_width: Ancho de la columna a escala 1 mientras Tk no la haya colocado.
+        :param subtitle: Otros títulos de la obra; vacío para no ponerlos. Solo con ``details``.
+        :param details: Datos de la obra en una línea, o None si la ficha no los lleva.
         """
         self.__column = column
         self.__expected_width = expected_width
@@ -91,6 +103,24 @@ class SheetText:
             anchor="w"
         )
         self.__title_label.grid(row=row, column=0, sticky="w", pady=(TITLE_GAP, 0))
+
+        self.__details: Details = details or ("", "", "")
+        self.__detail_labels: List[ctk.CTkLabel] = []
+        self.__subtitle, self.__subtitle_label = subtitle, None
+        if details is not None:
+            if subtitle:
+                self.__subtitle_label = ctk.CTkLabel(column, text="", font=Theme.font(14), text_color=Theme.TXT_2,
+                                                     anchor="w", height=20)
+                self.__subtitle_label.grid(row=row + 1, column=0, sticky="w", pady=(SUBTITLE_GAP, 0))
+            line = ctk.CTkFrame(column, height=1, fg_color=Theme.TRANSPARENT)
+            line.grid(row=row + 2, column=0, sticky="w", pady=(SUBTITLE_GAP, 0))
+            for position in range(3):
+                strong = position == 1
+                label = ctk.CTkLabel(line, text="", font=Theme.font(Theme.T_SUB[0], strong), height=20, width=0,
+                                     text_color=Theme.TXT if strong else Theme.TXT_3)
+                label.grid(row=0, column=position)
+                self.__detail_labels.append(label)
+            row += DETAILS_ROWS - 3
 
         self.__synopsis_label = ctk.CTkLabel(
             column,
@@ -136,7 +166,25 @@ class SheetText:
         self.__laid_out_width = available
         self.__title_label.configure(wraplength=available)
         self.__synopsis_label.configure(wraplength=available)
+        if self.__subtitle_label is not None:
+            self.__subtitle_label.configure(text=Theme.ellipsize(self.__subtitle, self.__subtitle_label.cget("font"), available, 1))
+        if self.__detail_labels:
+            self.__show_details(available)
         self.__place_genre_tags(available)
+
+    def set_details(self, details: Details) -> None:
+        """Cambia la línea de datos: el estado y los capítulos se saben mejor cuando contestan más sitios."""
+        if details != self.__details and self.__detail_labels and self.__detail_labels[0].winfo_exists():
+            self.__details = details
+            self.__show_details(self.__laid_out_width)
+
+    def __show_details(self, available: int) -> None:
+        """Escribe los datos. Si no caben, se recorta lo de antes, que son los autores."""
+        before, strong, after = self.__details
+        taken = Theme.font(Theme.T_SUB[0], True).measure(strong) + Theme.font(*Theme.T_SUB).measure(after)
+        before = Theme.ellipsize(before.rstrip(), Theme.font(*Theme.T_SUB), max(60, available - taken - 12), 1)
+        for label, text in zip(self.__detail_labels, (f"{before} " if before else "", strong, after)):
+            label.configure(text=text)
 
     def __place_genre_tags(self, available: int) -> None:
         """Pinta los géneros como fichas, envolviendo por ancho.

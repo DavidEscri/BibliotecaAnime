@@ -18,7 +18,7 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 
 import time
 from datetime import date, datetime
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaFormat, MangaGenre, MangaInfo,
                                       MangaOrder, MangaProviderId, PublicationStatus, SearchPage)
@@ -128,6 +128,19 @@ class ManhwaWeb(MangaProvider):
                                    page: int = 1) -> SearchPage:
         if order not in _ORDERS:
             raise UnsupportedError("ManhwaWeb no ordena por lo más reciente")
+        codes, demographic = self.__genre_params(genres)
+        return self.__library(page, order, genres=codes, demographic=demographic)
+
+    def can_combine(self, genres: List[MangaGenre]) -> bool:
+        try:
+            self.__genre_params(genres)
+        except UnsupportedError:
+            return False
+        return True
+
+    @staticmethod
+    def __genre_params(genres: List[MangaGenre]) -> Tuple[str, str]:
+        """:return: Los géneros y la demografía como los pide su catálogo. Lanza UnsupportedError si no puede con ellos."""
         demographics = [_DEMOGRAPHICS[genre] for genre in genres if genre in _DEMOGRAPHICS]
         if len(demographics) > 1:
             raise UnsupportedError("ManhwaWeb no combina dos demografías")
@@ -135,8 +148,7 @@ class ManhwaWeb(MangaProvider):
         unknown = [genre.value for genre in others if genre not in _GENRE_CODES]
         if unknown:
             raise UnsupportedError(f"ManhwaWeb no filtra por el género «{unknown[0]}»")
-        return self.__library(page, order, genres="a".join(str(_GENRE_CODES[genre]) for genre in others),
-                              demographic="".join(demographics))
+        return "a".join(str(_GENRE_CODES[genre]) for genre in others), "".join(demographics)
 
     def get_manga_info(self, manga_id: str) -> MangaInfo:
         """Ficha con todos sus capítulos, en una sola petición. Lanza AdultContentError si es para adultos."""

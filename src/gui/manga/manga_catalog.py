@@ -4,21 +4,24 @@ __module__ = "manga_catalog.py"
 __version__ = "0.1"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
-"""Lo que dan los sitios de manga: la portada del elegido y las búsquedas en todos a la vez.
+"""Lo que dan los sitios de manga: la portada del elegido, las búsquedas en todos a la vez,
+la ficha de una obra en cada uno y las páginas de un capítulo.
 
 Servicio sin interfaz: los hilos y la caché de la sesión son suyos, y lo que entrega
 llega siempre al hilo de Tk. No sabe qué hay en la biblioteca.
 """
 
 import difflib
+import re
 import threading
 import time
 
+from collections import OrderedDict
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
-from APIs.common.manga_models import MangaGenre, MangaInfo, MangaOrder, MangaProviderId
+from APIs.common.manga_models import ChapterInfo, ChapterPages, MangaGenre, MangaInfo, MangaOrder, MangaProviderId
 from APIs.common.manga_provider_mgr import Answer, MangaProvider, MangaProviderManager, Outcome
 from APIs.common.manga_rules import Match, chapter_order, same_work
 from APIs.common.provider_base import ProviderRegistry
@@ -27,6 +30,13 @@ from utils.covers import CoverRequest, CoverStore
 
 #: Parecido con el texto buscado a partir del cual un resultado va delante.
 _LOOKS_LIKE = 0.6
+
+#: Hay sitios que disfrazan los títulos: «Solo L3vel1ng».
+_DISGUISED_TITLE = re.compile(r"[^\W\d_]\d+[^\W\d_]")
+#: Resultados hasta los que una búsqueda va a tiro hecho, y merece la pena mirar el primero aunque se llame de otra forma.
+_NARROW_SEARCH = 5
+#: Fichas completas que se recuerdan. Son pocas porque una puede llevar más de mil capítulos.
+_REMEMBERED_WORKS = 12
 
 
 class FeedStatus(Enum):
@@ -112,6 +122,10 @@ class MangaCatalog:
         self.__listeners: List[Callable[[Feed], None]] = []
         #: Qué sitios tenían más tras cada página de una búsqueda, para no preguntar a los demás.
         self.__continues: Dict[tuple, Set[MangaProviderId]] = {}
+        #: Fichas pedidas hace poco, y en qué sitios se ha buscado una obra sin encontrarla.
+        self.__works_lock = threading.Lock()
+        self.__works: "OrderedDict[Tuple[MangaProviderId, str], Tuple[Answer, float]]" = OrderedDict()
+        self.__missing: Dict[Tuple[MangaProviderId, str], float] = {}
 
     # ------------------------------------------------------------------
     # Portada
@@ -271,6 +285,101 @@ class MangaCatalog:
                 works.append(FoundWork((info,)))
             else:
                 works[index] = replace(works[index], infos=(*works[index].infos, info))
+
+    # ------------------------------------------------------------------
+    # Una obra en un sitio. Salen a la red en el hilo que llama
+    # ------------------------------------------------------------------
+    def full_info(self, provider_id: MangaProviderId, manga_id: str, fresh: bool = False) -> Answer:
+        """Ficha de una obra en un sitio, con todos sus capítulos. Una reciente no se vuelve a pedir.
+
+        Lleva el id con el que se ha pedido: hay sitios que contestan con otro equivalente.
+
+        :param fresh: La pide aunque se tenga una de hace poco.
+        """
+        key = (provider_id, manga_id)
+        with self.__works_lock:
+            answer, asked_at = self.__works.get(key, (None, 0.0))
+            if answer is not None and not fresh and time.monotonic() - asked_at < self.FRESH_FOR_S:
+                self.__works.move_to_end(key)
+                return answer
+        answer = self.__provider_mgr.ask(provider_id, "get_manga_info", manga_id)
+        if not answer.ok:
+            return answer
+        chapters = answer.value.chapters
+        if chapters is None:
+            listed = self.__provider_mgr.ask(provider_id, "get_chapters", manga_id)
+            if listed.outcome not in (Outcome.OK, Outcome.EMPTY):
+                return listed
+            chapters = listed.value or []
+        answer = replace(answer, value=replace(answer.value, id=manga_id, chapters=chapters))
+        with self.__works_lock:
+            self.__works[key] = (answer, time.monotonic())
+            while len(self.__works) > _REMEMBERED_WORKS:
+                self.__works.popitem(last=False)
+        return answer
+
+    def find_in_site(self, provider_id: MangaProviderId, info: MangaInfo, rejected: Sequence[str] = ()) -> Answer:
+        """Busca una obra en otro sitio y trae su ficha: una búsqueda y, si aparece, una ficha.
+
+        Solo vale la que es la misma sin duda. Lo que se parece se da por no encontrado.
+
+        :param info: La obra, con todos los títulos que se le conozcan.
+        :param rejected: Ids de ese sitio que el usuario dijo que no son esta obra.
+        :return: EMPTY si el sitio no la tiene.
+        """
+        key = (provider_id, info.title)
+        if time.monotonic() - self.__missing.get(key, float("-inf")) < self.FRESH_FOR_S:
+            return Answer(Outcome.EMPTY, None, provider_id)
+        if self.is_unprepared(provider_id):
+            self.__prepare(provider_id)
+        answer = self.__provider_mgr.ask(provider_id, "search_by_query", self.__search_title(info))
+        if answer.outcome not in (Outcome.OK, Outcome.EMPTY):
+            return answer
+        items = [item for item in answer.value.items if item.id not in rejected] if answer.ok else []
+        candidate = self.__same_in(items, info)
+        if candidate is None and 0 < len(items) <= _NARROW_SEARCH:
+            # El sitio la conoce por un título que en el listado no enseña; su ficha sí los trae todos.
+            candidate = items[0]
+        if candidate is not None:
+            answer = self.full_info(provider_id, candidate.id)
+            if answer.outcome is not Outcome.EMPTY and not (answer.ok and same_work(info, answer.value)[0] is not Match.SAME):
+                return answer
+        self.__missing[key] = time.monotonic()
+        return Answer(Outcome.EMPTY, None, provider_id)
+
+    @staticmethod
+    def __search_title(info: MangaInfo) -> str:
+        """:return: El título por el que buscarla: el suyo o, si está disfrazado, otro que se pueda escribir."""
+        titles = [info.title, *(info.alt_titles or [])]
+        return next((title for title in titles if ProviderRegistry.normalize_title(title)
+                     and not _DISGUISED_TITLE.search(title)), info.title)
+
+    @staticmethod
+    def __same_in(items: List[MangaInfo], info: MangaInfo) -> Optional[MangaInfo]:
+        """:return: El resultado que es esa obra. Si casan varios, el que se llama igual; si aún empatan, ninguno."""
+        same = [item for item in items if same_work(info, item)[0] is Match.SAME]
+        if len(same) > 1:
+            title = ProviderRegistry.normalize_title(info.title)
+            same = [item for item in same if ProviderRegistry.normalize_title(item.title) == title]
+        return same[0] if len(same) == 1 else None
+
+    def pages(self, versions: Sequence[Tuple[str, ChapterInfo]], on_ready: Callable[[ChapterPages, int], None],
+              on_failed: Callable[[], None]) -> None:
+        """Pide las páginas de un capítulo, probando cada versión una vez y en orden.
+
+        :param versions: Id de la obra en cada sitio y el capítulo en ese sitio, la preferida primero.
+        :param on_ready: Recibe en el hilo de Tk las páginas y qué versión las ha dado.
+        :param on_failed: Se llama en el hilo de Tk si no las da ninguna.
+        """
+        def _ask() -> None:
+            for index, (manga_id, chapter) in enumerate(versions):
+                answer = self.__provider_mgr.ask(chapter.provider_id, "get_chapter_pages", manga_id, chapter)
+                if answer.ok:
+                    self.__post(on_ready, answer.value, index)
+                    return
+            self.__post(on_failed)
+
+        threading.Thread(target=_ask, daemon=True).start()
 
     # ------------------------------------------------------------------
     # Carátulas

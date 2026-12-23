@@ -173,6 +173,18 @@ class LeerCapitulo(MangaProvider):
                                    page: int = 1) -> SearchPage:
         if order not in (MangaOrder.RELEVANCE, MangaOrder.TITLE):
             raise UnsupportedError("LeerCapitulo solo ordena por título")
+        return self.__catalogue({**self.__genre_params(genres), "sort": "az"}, page)
+
+    def can_combine(self, genres: List[MangaGenre]) -> bool:
+        try:
+            self.__genre_params(genres)
+        except UnsupportedError:
+            return False
+        return True
+
+    @staticmethod
+    def __genre_params(genres: List[MangaGenre]) -> Dict[str, str]:
+        """:return: Los géneros como los pide su catálogo. Lanza UnsupportedError si no los tiene o no los combina."""
         params: Dict[str, str] = {}
         for genre in genres:
             if genre not in _GENRE_FILTERS:
@@ -181,7 +193,7 @@ class LeerCapitulo(MangaProvider):
             if name in params:
                 raise UnsupportedError("LeerCapitulo no combina esos géneros")
             params[name] = slug
-        return self.__catalogue({**params, "sort": "az"}, page)
+        return params
 
     def get_manga_info(self, manga_id: str) -> MangaInfo:
         """Ficha con todos sus capítulos, en una sola petición. Lanza AdultContentError si es para adultos."""
@@ -206,7 +218,8 @@ class LeerCapitulo(MangaProvider):
         alternatives, synopsis = soup.select_one("h1 + p.lc-muted"), soup.select("#sinopsis p")
         return MangaInfo(
             id=manga_id, title=clean_text(title.get_text()), web_url=f"{BASE_URL}/manga/{manga_id}/",
-            cover_url=self.__cover_url(soup.select_one("main") or soup),
+            # La suya y no la primera de la página, que es la de otra obra: al lado hay una lista de populares.
+            cover_url=self.__cover_url(cover) if (cover := soup.select_one(".lc-cover-lg")) is not None else None,
             alt_titles=[text for text in map(clean_text, alternatives.get_text().split("·")) if text] if alternatives else [],
             synopsis="\n\n".join(text for text in (p.get_text().strip() for p in synopsis) if text) or None,
             genres=list(dict.fromkeys(_GENRES_FROM_SLUG[slug].value for slug in [*slugs, demographic]
