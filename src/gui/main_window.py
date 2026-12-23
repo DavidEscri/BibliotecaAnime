@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "main_window.py"
-__version__ = "0.10"
+__version__ = "0.12"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import copy
@@ -55,6 +55,10 @@ class MainWindow(ctk.CTk):
 
     MAIN_WINDOW_ANCHO = 1440
     MAIN_WINDOW_LARGO = 910
+
+    #: True mientras falte mostrar por primera vez una ventana que no cabe a su
+    #: tamaño de diseño. De clase, porque CTk puede llamar a deiconify() al construirse.
+    __start_maximized: bool = False
 
     def __init__(self):
         super().__init__()
@@ -114,20 +118,58 @@ class MainWindow(ctk.CTk):
         self.__bind_window_configure()
         self.show_loading_screen()
 
-    def __config_main_window(self):
+    def deiconify(self) -> None:
+        """Muestra la ventana; la primera vez, maximizada si el tamaño de diseño no cabe en la pantalla.
+
+        Se hace aquí porque mainloop() oculta la ventana y la vuelve a mostrar al
+        entrar, lo que deshace un maximizado anterior. Con ``after()`` se pintaría
+        antes de que el bucle atienda al hilo de arranque, que falla si espera más de 1 s.
+        """
+        if self.__start_maximized:
+            self.__start_maximized = False
+            self.state("zoomed")
+            return
+        super().deiconify()
+
+    def __config_main_window(self) -> None:
         """Configura tamaño, posición e icono de la ventana principal."""
         self.title("Mi Biblioteca")
-        pantalla_ancho = self.winfo_screenwidth()
-        pantalla_largo = self.winfo_screenheight()
-        x = int((pantalla_ancho / 2) - (self.MAIN_WINDOW_ANCHO / 2))
-        y = int((pantalla_largo / 2) - (self.MAIN_WINDOW_LARGO / 2))
-        self.geometry(f"{self.MAIN_WINDOW_ANCHO}x{self.MAIN_WINDOW_LARGO}+{x}+{y}")
+        # geometry() escala el tamaño pero no la posición, que va en píxeles
+        # físicos, igual que las medidas de la pantalla.
+        scaling = self._get_window_scaling()
+        width, height = round(self.MAIN_WINDOW_ANCHO * scaling), round(self.MAIN_WINDOW_LARGO * scaling)
+        left, top, right, bottom = self.__work_area()
+        free_height = bottom - top - self.__title_bar_height()
+        if width <= right - left and height <= free_height:
+            x = int((self.winfo_screenwidth() / 2) - (width / 2))
+            y = int((self.winfo_screenheight() / 2) - (height / 2))
+            self.geometry(f"{self.MAIN_WINDOW_ANCHO}x{self.MAIN_WINDOW_LARGO}+{x}+{y}")
+        else:
+            self.__start_maximized = True
+            # El tamaño al que vuelve al restaurarla: lo que quepa del de diseño.
+            width, height = min(width, right - left), min(height, free_height)
+            self.geometry(f"{int(width / scaling)}x{int(height / scaling)}"
+                          f"+{left + (right - left - width) // 2}+{top + (free_height - height) // 2}")
         self.iconbitmap(get_resource_path("resources/images/utils/app_icon.ico"))
         self.configure(fg_color=Theme.BG)
 
         self.grid_columnconfigure(0, weight=0)
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure((0, 1, 2), weight=1)
+
+    def __work_area(self) -> Tuple[int, int, int, int]:
+        """:return: (izquierda, arriba, derecha, abajo) de la pantalla principal sin la barra de tareas."""
+        rect = wintypes.RECT()
+        # 0x30 = SPI_GETWORKAREA.
+        if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(rect), 0):
+            return rect.left, rect.top, rect.right, rect.bottom
+        return 0, 0, self.winfo_screenwidth(), self.winfo_screenheight()
+
+    @staticmethod
+    def __title_bar_height() -> int:
+        """:return: Alto en píxeles de la barra de título, que geometry() no cuenta."""
+        # SM_CYCAPTION, SM_CYSIZEFRAME y SM_CXPADDEDBORDER.
+        return sum(ctypes.windll.user32.GetSystemMetrics(metric) for metric in (4, 33, 92))
 
     def __config_main_frames(self):
         """Prepara el contenedor de contenido; la barra lateral se construye después.
@@ -300,6 +342,8 @@ class MainWindow(ctk.CTk):
         self.player_frame.grid(row=0, column=0, columnspan=2, rowspan=8, sticky="nsew", padx=0, pady=0)
 
         self.overrideredirect(True)
+        self.__keep_taskbar_button()
+        self.__drop_topmost()
         tkinter.Tk.wm_geometry(self, f"{right - left}x{bottom - top}+{left}+{top}")
         self.update_idletasks()
 
@@ -315,6 +359,7 @@ class MainWindow(ctk.CTk):
         self.__fullscreen_restore = None
 
         self.overrideredirect(False)
+        self.__drop_topmost()
         tkinter.Tk.wm_geometry(self, saved_geometry)
         if was_zoomed:
             self.state("zoomed")
@@ -327,6 +372,41 @@ class MainWindow(ctk.CTk):
         if self.sidebar_frame is not None:
             self.sidebar_frame.grid()
         self.update_idletasks()
+
+    def __keep_taskbar_button(self) -> None:
+        """Devuelve a la ventana sin marco su botón en la barra de tareas, Alt+Tab y minimizar.
+
+        ``overrideredirect()`` la convierte en ventana de herramientas, que no tiene
+        ninguna de las tres: tapada o minimizada, no habría forma de volver a ella.
+        La barra de tareas solo relee los estilos al mostrarse la ventana.
+        """
+        try:
+            user32 = ctypes.windll.user32
+            hwnd = wintypes.HWND(int(self.wm_frame(), 16))
+            # GWL_EXSTYLE: fuera WS_EX_TOOLWINDOW (0x80), dentro WS_EX_APPWINDOW (0x40000).
+            ex_style = user32.GetWindowLongW(hwnd, -20)
+            user32.SetWindowLongW(hwnd, -20, (ex_style & ~0x80) | 0x40000)
+            # GWL_STYLE: WS_MINIMIZEBOX (0x20000) y WS_SYSMENU (0x80000), sin dibujar marco.
+            style = user32.GetWindowLongW(hwnd, -16)
+            user32.SetWindowLongW(hwnd, -16, style | 0x20000 | 0x80000)
+            user32.ShowWindow(hwnd, 0)  # SW_HIDE
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW
+        except Exception as exc:
+            print(f"No se pudo dejar la ventana en la barra de tareas: {exc}")
+
+    def __drop_topmost(self) -> None:
+        """Saca la ventana de la banda «siempre encima», donde la puede dejar ``overrideredirect()``.
+
+        Tk recrea la ventana nativa detrás de la que tenía encima, y si ésa es
+        «siempre encima» (la barra flotante, el volumen o la barra de tareas), la
+        nueva hereda la banda y ninguna otra aplicación puede ponérsele delante.
+        """
+        try:
+            # -2 = HWND_NOTOPMOST; 0x13 = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE.
+            ctypes.windll.user32.SetWindowPos(wintypes.HWND(int(self.wm_frame(), 16)), wintypes.HWND(-2),
+                                              0, 0, 0, 0, 0x13)
+        except Exception as exc:
+            print(f"No se pudo sacar la ventana de «siempre encima»: {exc}")
 
     def __monitor_rect(self) -> Tuple[int, int, int, int]:
         """:return: (izquierda, arriba, derecha, abajo) del monitor donde está la ventana."""

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_window.py"
-__version__ = "0.17"
+__version__ = "0.20"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Ficha de detalle de un anime: la pantalla desde la que se ve un episodio.
@@ -844,6 +844,9 @@ class AnimeWindowViewer:
     def display_anime_info(self):
         """Punto de entrada: vacía el contenido, lee el estado guardado y pinta."""
         self.main_window.clear_frame()
+        # La ficha nueva heredaría el desplazamiento de lo que había. Si es más corta
+        # queda entera fuera de lo visible, y Tk no recalcula el alto de lo que no se ve.
+        self.main_window.content_frame._parent_canvas.yview_moveto(0)
         self.__load_anime_status()
         self.__display_anime_info()
 
@@ -986,7 +989,7 @@ class AnimeWindowViewer:
         self.__relayout_text(self.__available_width())
 
     def __available_width(self) -> int:
-        """Ancho útil de la columna de información.
+        """Ancho útil de la columna de información, a escala 1.
 
         Mientras el marco no está mapeado ``winfo_width()`` devuelve 1, así que se
         reserva el ancho de la ventana menos la barra lateral desplegada, el
@@ -995,7 +998,7 @@ class AnimeWindowViewer:
         """
         width = self.__info_column.winfo_width() if self.__info_column is not None else 1
         if width > 1:
-            return width
+            return Metrics.to_logical(self.__info_column, width)
         return (Metrics.WINDOW_W - Metrics.SIDEBAR_W - 2 * Metrics.CONTENT_PAD_X
                 - Metrics.SHEET_POSTER[0] - SHEET_GAP)
 
@@ -1077,9 +1080,10 @@ class AnimeWindowViewer:
 
     def __on_info_configure(self, event) -> None:
         """Re-envuelve el texto cuando la columna cambia de ancho de verdad (p.ej. al plegar la sidebar)."""
-        if abs(event.width - self.__laid_out_width) <= RELAYOUT_THRESHOLD:
+        width = Metrics.to_logical(self.__info_column, event.width)
+        if abs(width - self.__laid_out_width) <= RELAYOUT_THRESHOLD:
             return
-        self.__relayout_text(event.width)
+        self.__relayout_text(width)
 
     # ------------------------------------------------------------------
     # Barra de vistos
@@ -1558,14 +1562,20 @@ class AnimeWindowViewer:
         self.__set_exclusive_status(AnimeStatus.PENDING)
         self.__after_status_change()
 
-    def add_to_watching(self):
+    def add_to_watching(self) -> bool:
+        """Pone el anime en «Viendo», creando su fila si no la tenía.
+
+        :return: Si quedó guardado; False si el usuario cancela el aviso de duplicado o falla la BD.
+        """
         if not self.__confirm_save(AnimeStatus.WATCHING):
-            return
+            return False
         anime_info = self.__persistence_anime_info()
-        self.main_window.animes_persistence.update_anime_to_watching(anime_info)
+        if not self.main_window.animes_persistence.update_anime_to_watching(anime_info):
+            return False
         print(f"{self.anime_info.title} añadido a viendo.")
         self.__set_exclusive_status(AnimeStatus.WATCHING)
         self.__after_status_change()
+        return True
 
     def remove_from_watching(self):
         self.main_window.animes_persistence.update_anime_to_not_watching(self.persistence_anime_id)
@@ -1875,7 +1885,8 @@ class AnimeWindowViewer:
         groups: Dict[str, List[RelatedAnime]] = {name: [] for name in RELATION_GROUPS}
         for related in self.__others:
             groups[self.__group_of(related)].append(related)
-        width_hint = self.__tabs.winfo_width() if self.__tabs.winfo_width() > 1 else \
+        tabs_width = self.__tabs.winfo_width()
+        width_hint = Metrics.to_logical(self.__tabs, tabs_width) if tabs_width > 1 else \
             Metrics.WINDOW_W - Metrics.SIDEBAR_W - 2 * Metrics.CONTENT_PAD_X
 
         row = 0
@@ -2504,15 +2515,25 @@ class AnimeWindowViewer:
     def __toggle_episode_switch(self, episode_id: int):
         """Marca o desmarca un episodio desde su interruptor.
 
+        Marcar un anime sin ningún estado, tenga fila o no, lo pone antes en
+        «Viendo». Si no llega a guardarse, el interruptor, que CustomTkinter ya ha
+        movido, vuelve a su sitio.
+
         :param episode_id: Episodio sobre el que actúa el interruptor.
         """
-        self.__set_episode_watched(episode_id, not self.watched_status.get(episode_id, False))
+        marking_as_watched = not self.watched_status.get(episode_id, False)
+        record = self.main_window.animes_persistence.get_anime_by_anime_id(self.persistence_anime_id)
+        if marking_as_watched and library_status(record) is None and not self.add_to_watching():
+            self.__refresh_episode_states()
+            return
+        self.__set_episode_watched(episode_id, marking_as_watched)
 
     def __set_episode_watched(self, episode_id: int, marking_as_watched: bool) -> bool:
         """Marca o desmarca un episodio. Marcar es acumulativo; desmarcar, no.
 
         Marcar el 5 marca del 1 al 5 y conserva los posteriores que ya estuvieran
-        vistos; desmarcar el 3 desmarca solo el 3.
+        vistos; desmarcar el 3 desmarca solo el 3. Solo escribe si el anime ya
+        tiene fila, y la ficha cambia después de saberlo.
 
         :param episode_id: Episodio que se marca o desmarca.
         :param marking_as_watched: True para marcarlo, False para desmarcarlo.
@@ -2531,14 +2552,6 @@ class AnimeWindowViewer:
         # IDs de todos los episodios hasta el marcado (inclusive) en orden real.
         episodes_up_to = {ep.id for ep in all_episodes_sorted[:ep_index_asc + 1]}
 
-        if marking_as_watched:
-            for ep_id in episodes_up_to:
-                self.watched_status[ep_id] = True
-        else:
-            self.watched_status[episode_id] = False
-        self.__refresh_episode_states()
-        self.__refresh_seen_bar()
-
         bd_watched = self.main_window.animes_persistence.get_watched_episodes(self.persistence_anime_id)
 
         if marking_as_watched:
@@ -2550,6 +2563,16 @@ class AnimeWindowViewer:
             merged = bd_watched - {episode_id}
 
         saved = self.main_window.animes_persistence.update_watched_episodes(self.persistence_anime_id, merged)
+
+        if saved:
+            if marking_as_watched:
+                for ep_id in episodes_up_to:
+                    self.watched_status[ep_id] = True
+            else:
+                self.watched_status[episode_id] = False
+        # Se repinta también sin guardar: el interruptor pulsado ya se movió solo.
+        self.__refresh_episode_states()
+        self.__refresh_seen_bar()
 
         # «Retomar donde lo dejaste» de la portada sale de aquí. Se apunta solo al
         # marcar (desmarcar no es «seguir viendo») y solo si el UPDATE encontró la
@@ -2824,12 +2847,18 @@ class AnimeWindowViewer:
         self.__player.play(source)
 
     def __play_adjacent(self, step: int) -> None:
-        """Pasa al episodio anterior (``-1``) o al siguiente (``1``) del que está en el reproductor."""
+        """Pasa al episodio anterior (``-1``) o al siguiente (``1``) del que está en el reproductor.
+
+        Avanzar da por visto el episodio que se deja, como si hubiera terminado.
+        """
         if self.__playing_episode is None:
             return
         target = self.__adjacent_episode(self.__playing_episode.id, step)
-        if target is not None:
-            self.__play_episode(target)
+        if target is None:
+            return
+        if step > 0:
+            self.__mark_finished_episode(self.__playing_episode.id)
+        self.__play_episode(target)
 
     def __play_episode(self, episode_info: EpisodeInfo) -> None:
         """Cambia el reproductor a otro episodio, por el mismo servidor si lo tiene.

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "theme.py"
-__version__ = "0.1"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Tokens visuales del rediseño: **la única fuente de verdad** de colores, tipografía y medidas.
@@ -17,6 +17,8 @@ Las fuentes se crean con ``Theme.font()`` y no como constantes de módulo porque
 ``CTkFont`` necesita que ya exista una raíz de Tk; a nivel de módulo el import
 reventaría.
 """
+
+import tkinter
 
 from typing import Dict, List, Tuple
 
@@ -50,7 +52,7 @@ class Theme:
     #: Texto secundario (sinopsis, ítems inactivos).
     TXT_2: ColorToken = ("#525A66", "#A6AEBA")
     #: Texto terciario (géneros, contadores, subtítulos).
-    TXT_3: ColorToken = ("#7C8593", "#6F7885")
+    TXT_3: ColorToken = ("#5F6875", "#8A93A1")
 
     #: Selección, progreso y acción principal.
     ACCENT: ColorToken = ("#3A55C9", "#6D8AF0")
@@ -174,9 +176,23 @@ class Theme:
         cabe, corta la última línea y le pone puntos suspensivos.
 
         Solo se puede llamar con Tk ya creado: mide con ``font.measure()``.
+
+        :param text: Texto que recortar.
+        :param font: Fuente de la etiqueta, a escala 1.
+        :param max_width: Ancho de cada línea, a escala 1.
+        :param max_lines: Líneas admitidas.
+        :return: Texto con los saltos ya puestos.
         """
         if not text:
             return text
+
+        scaling = ctk.ScalingTracker.get_widget_scaling(tkinter._get_default_root())
+        if scaling != 1:
+            # La fuente escalada se redondea a píxeles enteros y puede salir más ancha
+            # que en proporción: se mide con la que se va a pintar, no con la de escala 1.
+            font = Theme.font(round(font.cget("size") * scaling), font.cget("weight") == "bold",
+                              font.cget("family") == Theme.FAMILY_MONO)
+            max_width = int(max_width * scaling)
 
         lines: List[str] = []
         current = ""
@@ -288,6 +304,20 @@ class Metrics:
     #: cualquier vista. Cada vista reduce con su propio size= al construir el
     #: CTkImage, que escala con calidad; ampliar un JPG pequeño, no.
     POSTER_CACHE_SIZE: Tuple[int, int] = SHEET_POSTER
+
+    @staticmethod
+    def to_logical(widget, pixels: int) -> int:
+        """Convierte una medida de Tk en píxeles a escala 1, los de esta clase.
+
+        ``winfo_width()`` y ``event.width`` dan píxeles físicos, mientras que
+        ``width``, ``wraplength`` y todo lo de aquí son lógicos: CustomTkinter los
+        multiplica por el escalado de Windows. Al 100 % coinciden.
+
+        :param widget: Widget medido; de él sale el escalado de su ventana.
+        :param pixels: Medida en píxeles físicos.
+        :return: La misma medida a escala 1, redondeada hacia abajo para no pedir de más.
+        """
+        return int(pixels / ctk.ScalingTracker.get_widget_scaling(widget))
 
     @staticmethod
     def pill_radius(height: int) -> int:

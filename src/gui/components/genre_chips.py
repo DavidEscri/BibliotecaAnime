@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "genre_chips.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Fichas de género: la fila de filtros con lo elegido siempre a la vista.
@@ -296,6 +296,7 @@ class GenreChips(ctk.CTkFrame):
         return row, used + width + self.CHIP_GAP
 
     def __available_width(self) -> int:
+        """:return: Ancho en el que envolver, a escala 1 como el de las fichas."""
         if self.__max_width is not None:
             return self.__max_width
         width = self.winfo_width()
@@ -304,7 +305,7 @@ class GenreChips(ctk.CTkFrame):
         # Un margen de seguridad: si el envuelto pide exactamente el ancho
         # disponible, la fila estira el marco contenedor y aparece la barra de
         # desplazamiento horizontal.
-        return max(240, width - self.CHIP_GAP) if width > 1 else self.FALLBACK_WIDTH
+        return max(240, Metrics.to_logical(self, width) - self.CHIP_GAP) if width > 1 else self.FALLBACK_WIDTH
 
     def __on_configure(self, event) -> None:
         """Re-envuelve cuando el contenedor cambia de ancho de verdad.
@@ -313,7 +314,7 @@ class GenreChips(ctk.CTkFrame):
         fichas decenas de veces; y sin re-envolver, plegar la barra lateral
         dejaría media fila desaprovechada.
         """
-        if abs(event.width - self.__laid_out_width) <= self.CHIP_GAP:
+        if abs(Metrics.to_logical(self, event.width) - self.__laid_out_width) <= self.CHIP_GAP:
             return
         self.show()
 

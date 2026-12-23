@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-10-28 · rama `release/0.5.0` · último commit de código **`7bbbb3c`** |
-| **Última revisión** | 2026-10-28 (**versión 0.5.0**): `gui/franchise_service.py` entra en el diagrama y en la tabla de dependencias —como `EpisodeRefresher`, un servicio de la GUI **sin interfaz** que solo importa `APIs.common`—; `models.py` gana `RelatedAnime`, `AnimeRelationType` y `AnimeFormat`; `gui/components/` suma `TabBar` y `franchise_cards`. Ninguna regla de dependencia cambia. Antes, 2026-10-27 (**conexiones por hilo**, B16): módulo nuevo **`utils/http_session.py`** en la tabla de dependencias —solo stdlib y `requests`—, que importan AnimeAV1 y `utils/utils.py`; este último deja de importar `requests` directamente. Antes, 2026-10-20 (**reproductor in-app**): la capa **`APIs/resolvers/`** entra en el diagrama y en la tabla de dependencias —solo stdlib, `requests` y ella misma; **no** la usa el manager; la llama la ficha—, junto con `VideoPlayer`, libmpv y los hosters; **I6 se cumple ya sin excepciones**; **I10** (la resolución no es un método de `AnimeProvider`) e **I11** (todo fallo de reproducción acaba en el navegador) nuevos; §6 gana `python-mpv` y la DLL. Antes, 2026-08-16 (**columna `provider_id`**): `DB_user.db` incorporada al diagrama, **I9 nuevo** (el proveedor es un tipo, no una cadena), §5 con las dos BD y §7 corregido — sí hay migraciones y sí hay configuración persistida |
+| **Última revisión** | 2026-11-08 (**citas a trampas**): las citas a [10](10-invariantes-y-trampas.md) siguen su renumeración (37 trampas), y las de las trampas que pasaron a [05](05-proveedores-y-scraping.md) o a [09 §6m](09-verificacion-y-pruebas.md) apuntan allí. Antes, 2026-10-28 (**versión 0.5.0**): `gui/franchise_service.py` entra en el diagrama y en la tabla de dependencias —como `EpisodeRefresher`, un servicio de la GUI **sin interfaz** que solo importa `APIs.common`—; `models.py` gana `RelatedAnime`, `AnimeRelationType` y `AnimeFormat`; `gui/components/` suma `TabBar` y `franchise_cards`. Ninguna regla de dependencia cambia. Antes, 2026-10-27 (**conexiones por hilo**, B16): módulo nuevo **`utils/http_session.py`** en la tabla de dependencias —solo stdlib y `requests`—, que importan AnimeAV1 y `utils/utils.py`; este último deja de importar `requests` directamente. Antes, 2026-10-20 (**reproductor in-app**): la capa **`APIs/resolvers/`** entra en el diagrama y en la tabla de dependencias —solo stdlib, `requests` y ella misma; **no** la usa el manager; la llama la ficha—, junto con `VideoPlayer`, libmpv y los hosters; **I6 se cumple ya sin excepciones**; **I10** (la resolución no es un método de `AnimeProvider`) e **I11** (todo fallo de reproducción acaba en el navegador) nuevos; §6 gana `python-mpv` y la DLL. Antes, 2026-08-16 (**columna `provider_id`**): `DB_user.db` incorporada al diagrama, **I9 nuevo** (el proveedor es un tipo, no una cadena), §5 con las dos BD y §7 corregido — sí hay migraciones y sí hay configuración persistida |
 | **Cubre** | `src/app.py`, `src/APIs/**`, `src/dataPersistence/**`, `src/gui/**`, `src/utils/**` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -278,7 +278,7 @@ nada de animes. Por qué están separadas: [13 D1](13-selector-de-proveedor.md).
 > caliente: crea tablas que falten, añade columnas con `ALTER TABLE` y reconstruye la tabla cuando
 > cambia el orden o la afinidad de tipo, copiando los datos **por nombre de columna** y dejando una
 > copia de seguridad en `resources/DB/backups/`. Ver [04 §3](04-modelo-de-datos.md),
-> [11 §2](11-playbooks.md) y trampa 2.
+> [11 §2](11-playbooks.md) y regla R1.
 
 ---
 
@@ -294,12 +294,12 @@ stdlib y de esos siete paquetes.
 🆕 **Y una dependencia que no es de pip**: `vendor/libmpv-2.dll` (build `20260923` de
 `shinchiro/mpv-winbuild-cmake`, 120 MB), que **no está en el repositorio** —supera el límite de
 GitHub— y se descarga siguiendo el paso 4 del `README.md`. `python-mpv` la busca en `%PATH%`
-([trampa 18f](10-invariantes-y-trampas.md)). Sin ella la app funciona igual, pero todo servidor se
+([trampa 12e](10-invariantes-y-trampas.md)). Sin ella la app funciona igual, pero todo servidor se
 abre en el navegador (I11).
 
 > **Histórico**: hasta 2026-07-28 `searchAnimes.py:15` hacía `from attr import dataclass`, del
 > paquete **`attrs`**, que no estaba declarado y solo existía en el entorno como transitiva de
-> `selenium`. Se sustituyó por `dataclasses` de la stdlib. Ver trampa 18b y
+> `selenium`. Se sustituyó por `dataclasses` de la stdlib. Ver
 > [12 §4 → Resuelto](12-deuda-tecnica-y-roadmap.md).
 
 ---
@@ -313,7 +313,7 @@ Para evitar que alguien lo busque:
 - ❌ Router de vistas, inyección de dependencias.
 - ❌ Backend propio, API, autenticación, telemetría. Todo el estado es local.
 - ❌ Restricciones de integridad en `ANIMES`: **ni `UNIQUE`, ni `NOT NULL`, ni claves foráneas**. Lo
-  que impide duplicar una fila son comprobaciones en Python ([trampa 28](10-invariantes-y-trampas.md)).
+  que impide duplicar una fila son comprobaciones en Python ([trampa 15](10-invariantes-y-trampas.md)).
 - ❌ Cualquier módulo de manga. El roadmap lo prevé, el código aún no lo contempla.
 
 > ⚠️ **Dos entradas de esta lista caducaron y se han retirado**: «migraciones de BD» (existen desde
