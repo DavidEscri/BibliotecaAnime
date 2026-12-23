@@ -1,0 +1,291 @@
+"""
+Contrato de los proveedores de manga y gestor que les pregunta.
+
+A diferencia del de anime, este gestor no prueba un sitio detrás de otro: una obra
+se busca en todos y se junta. Por eso pregunta a uno concreto y distingue «no hay»
+de «ha fallado». Quién combina las respuestas es cosa de quien lo usa.
+"""
+__author__ = "Jose David Escribano Orts"
+__subsystem__ = "APIs.common"
+__module__ = "manga_provider_mgr.py"
+__version__ = "0.1"
+__info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
+
+import re
+import threading
+import time
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any, Dict, FrozenSet, List, Optional
+
+from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaGenre, MangaInfo, MangaOrder,
+                                      MangaProviderId, SearchPage)
+from APIs.common.manga_rules import number_single_chapter
+from APIs.common.provider_base import ProviderBase, ProviderRegistry
+from utils.site_client import SiteError
+
+
+class UnsupportedError(Exception):
+    """El sitio no sabe hacer lo que se le pide. No es un fallo suyo."""
+
+
+class AdultContentError(Exception):
+    """La obra es para adultos: la aplicación no la enseña."""
+
+
+#: Géneros, tal como los escriben los sitios, que hacen que una obra no se enseñe.
+#: "mature" no está a propósito: lo llevan Berserk o 20th Century Boys.
+ADULT_GENRES = frozenset({"adult", "adulto", "adultos", "hentai", "smut", "erotico", "erotica", "lolicon", "shotacon",
+                          "bakunyuu", "netorare", "porn", "pornographic"})
+
+#: Títulos que lo dicen ellos mismos: hay sitios que no marcan todas las obras para adultos.
+#: "hentai" no está a propósito: en japonés es «pervertido» y lo llevan series para todos.
+_ADULT_TITLE = re.compile(r"(?i)\ber[oó]tic\w*|\bporno?\w*|\+\s?18\b|\br-?18\b")
+
+
+class MangaProvider(ProviderBase, ABC):
+    """Contrato que debe cumplir cualquier proveedor de manga.
+
+    Un método lanza si algo falla y devuelve vacío solo si el sitio contestó que
+    no hay: nunca al revés. Quita siempre lo que es para adultos y los capítulos
+    que no están en español, y traduce los géneros a MangaGenre.
+
+    No hace ninguna petición al importarse ni al construirse.
+    """
+
+    ID_ENUM = MangaProviderId
+
+    #: Lo que sabe hacer además de lo obligatorio.
+    CAPABILITIES: FrozenSet[Capability] = frozenset()
+
+    #: Segundos mínimos entre dos peticiones al sitio.
+    REQUEST_SPACING_S: float = 1.0
+
+    #: False si el estado de publicación que declara no es de fiar.
+    DECLARES_STATUS: bool = True
+
+    #: False si las fechas antiguas de sus capítulos son las de una carga masiva.
+    DATES_ARE_REAL: bool = False
+
+    #: False si enlaza imágenes de servidores ajenos, que pueden estar muertas.
+    HOSTS_ITS_IMAGES: bool = True
+
+    @abstractmethod
+    def search_by_query(self, query: str, page: int = 1) -> SearchPage:
+        """Busca obras por texto. Puede devolver ruido: comparar títulos es de quien llama.
+
+        :param query: Texto de búsqueda.
+        :param page: Página, desde 1.
+        """
+
+    @abstractmethod
+    def get_manga_info(self, manga_id: str) -> MangaInfo:
+        """Ficha de una obra. Trae los capítulos solo si vienen en la misma petición.
+
+        :param manga_id: Identificador de la obra en el sitio.
+        """
+
+    @abstractmethod
+    def get_chapter_pages(self, manga_id: str, chapter: ChapterInfo) -> ChapterPages:
+        """Páginas de un capítulo. Se piden al abrirlo, no antes: hay direcciones que caducan.
+
+        :param manga_id: Identificador de la obra en el sitio.
+        :param chapter: Capítulo de ese mismo sitio.
+        :return: Páginas; con urls vacío si el sitio no tiene ese capítulo.
+        """
+
+    def get_chapters(self, manga_id: str) -> List[ChapterInfo]:
+        """Todos los capítulos en español de una obra. Por defecto, los que trae su ficha.
+
+        :param manga_id: Identificador de la obra en el sitio.
+        """
+        return self.get_manga_info(manga_id).chapters or []
+
+    def get_latest_updates(self, page: int = 1) -> SearchPage:
+        """Obras con capítulos recientes, con ellos en latest_chapters. Exige Capability.LATEST.
+
+        :param page: Página, desde 1.
+        """
+        raise UnsupportedError(f"{self.PROVIDER_NAME} no tiene portada de novedades")
+
+    def search_by_genres_and_order(self, genres: List[MangaGenre], order: MangaOrder = MangaOrder.RELEVANCE,
+                                   page: int = 1) -> SearchPage:
+        """Catálogo con todos los géneros pedidos a la vez.
+
+        Lanza UnsupportedError si no sabe filtrar por alguno, combinarlos u ordenar
+        así: devolver otra cosa sin decirlo sería peor.
+
+        :param genres: Géneros que tiene que cumplir cada obra; vacío para todo el catálogo.
+        :param order: Criterio de orden.
+        :param page: Página, desde 1.
+        """
+        raise UnsupportedError(f"{self.PROVIDER_NAME} no filtra por género")
+
+    def get_updates_since(self, since: str) -> List[MangaInfo]:
+        """Obras actualizadas desde una fecha, en los sitios que saben contestarlo.
+
+        :param since: Fecha en AAAA-MM-DD.
+        """
+        raise UnsupportedError(f"{self.PROVIDER_NAME} no lista novedades por fecha")
+
+    def image_headers(self) -> Dict[str, str]:
+        """:return: Cabeceras con las que hay que pedir sus carátulas."""
+        return {"Referer": f"{self.BASE_URL}/"}
+
+    def prepare(self) -> bool:
+        """Pide lo que el sitio necesita saber para listar, si lo tiene sin hacer o viejo. Por defecto, nada.
+
+        Un listado lo llama solo si le falta del todo; adelantarlo en segundo plano ahorra esa espera.
+
+        :return: True si ha cambiado lo que devuelve export_state().
+        """
+        return False
+
+    def export_state(self) -> Optional[dict]:
+        """:return: Lo aprendido con prepare(), en tipos de JSON, para guardarlo entre sesiones; None si no hay nada."""
+        return None
+
+    def restore_state(self, state: Optional[dict]) -> None:
+        """Recupera lo que devolvió export_state() en otra sesión. Lo que no entienda, lo ignora.
+
+        :param state: Estado guardado; admite None.
+        """
+
+
+class Outcome(Enum):
+    """Cómo acabó una pregunta a un sitio."""
+    OK = "ok"
+    EMPTY = "empty"
+    FAILED = "failed"
+    BLOCKED = "blocked"
+    UNSUPPORTED = "unsupported"
+    UNKNOWN_PROVIDER = "unknown-provider"
+
+
+@dataclass
+class Answer:
+    """Respuesta de un sitio. detail es una frase sin sujeto («no contesta»), para enseñarla junto a su nombre."""
+    outcome: Outcome
+    value: Any = None
+    provider_id: Optional[MangaProviderId] = None
+    detail: str = ""
+
+    @property
+    def ok(self) -> bool:
+        """:return: True si trae datos."""
+        return self.outcome is Outcome.OK
+
+
+class MangaProviderManager(ProviderRegistry):
+    """Registro de los proveedores de manga y único punto por el que se les pregunta."""
+
+    #: Tiempo durante el que no se vuelve a tocar un sitio que ha rechazado una petición.
+    PAUSE_S: float = 30 * 60
+
+    def __init__(self):
+        super().__init__()
+        self.__lock = threading.Lock()
+        self.__paused_until: Dict[MangaProviderId, float] = {}
+
+    def ask(self, provider_id: MangaProviderId, method: str, *args) -> Answer:
+        """Llama a un método de un proveedor y dice cómo ha ido. Nunca lanza ni pregunta a otro.
+
+        Sale a la red en el hilo que llama. Un veto, un límite o un reto dejan ese
+        sitio en pausa; un fallo de red, no.
+
+        :param provider_id: Proveedor al que se pregunta.
+        :param method: Nombre del método de MangaProvider.
+        :return: Respuesta, con su resultado ya sellado con el proveedor.
+        """
+        provider = self._providers.get(provider_id)
+        if provider is None:
+            return self.__failure(Outcome.UNKNOWN_PROVIDER, provider_id, method, "no está registrado")
+        if self.is_paused(provider_id):
+            return Answer(Outcome.BLOCKED, None, provider_id, "está en pausa porque rechazó una petición hace poco")
+        try:
+            value = getattr(provider, method)(*args)
+            self.__stamp(value, provider_id)
+        except UnsupportedError as exc:
+            return Answer(Outcome.UNSUPPORTED, None, provider_id, str(exc))
+        except AdultContentError as exc:
+            return Answer(Outcome.EMPTY, None, provider_id, str(exc))
+        except SiteError as exc:
+            if exc.kind == "blocked":
+                with self.__lock:
+                    self.__paused_until[provider_id] = time.monotonic() + self.PAUSE_S
+                return self.__failure(Outcome.BLOCKED, provider_id, method, str(exc))
+            if exc.status in (404, 410):
+                return Answer(Outcome.EMPTY, None, provider_id, "dice que no existe")
+            return self.__failure(Outcome.FAILED, provider_id, method, str(exc))
+        except Exception as exc:
+            # Un cambio en la web suele salir por aquí: KeyError, AttributeError…
+            return self.__failure(Outcome.FAILED, provider_id, method,
+                                  f"ha contestado algo que no se entiende ({type(exc).__name__}: {exc})")
+        return Answer(Outcome.EMPTY if self.__is_empty(value) else Outcome.OK, value, provider_id)
+
+    def providers_with(self, capability: Capability) -> List[MangaProviderId]:
+        """:return: Proveedores que saben hacer algo, con el predeterminado delante."""
+        return [provider.PROVIDER_ID for provider in self._ordered_providers() if capability in provider.CAPABILITIES]
+
+    def is_paused(self, provider_id: MangaProviderId) -> bool:
+        """:return: True si el sitio rechazó una petición hace menos de PAUSE_S."""
+        with self.__lock:
+            return time.monotonic() < self.__paused_until.get(provider_id, float("-inf"))
+
+    @staticmethod
+    def __failure(outcome: Outcome, provider_id: Optional[MangaProviderId], method: str, detail: str) -> Answer:
+        """Deja constancia del fallo en la consola y lo devuelve como respuesta."""
+        print(f"[{getattr(provider_id, 'value', provider_id)}] Fallo en '{method}': {detail}")
+        return Answer(outcome, None, provider_id, detail)
+
+    @staticmethod
+    def __is_empty(value: Any) -> bool:
+        """:return: True si el sitio contestó que no hay nada. Una ficha sin capítulos no está vacía."""
+        if isinstance(value, SearchPage):
+            return not value.items
+        if isinstance(value, ChapterPages):
+            return not value.urls
+        return value is None or value == []
+
+    @classmethod
+    def __stamp(cls, value: Any, provider_id: MangaProviderId) -> None:
+        """Marca de quién es cada obra y capítulo, y repasa lo que ningún proveedor debería dejar pasar.
+
+        :param value: Resultado del proveedor; se modifica en el sitio.
+        """
+        if isinstance(value, SearchPage):
+            value.items = [item for item in value.items if not cls.__is_adult(item)]
+            for item in value.items:
+                cls.__stamp(item, provider_id)
+        elif isinstance(value, MangaInfo):
+            if cls.__is_adult(value):
+                raise AdultContentError("es para adultos y no se enseña")
+            value.provider_id = provider_id
+            if value.chapters:
+                cls.__stamp(value.chapters, provider_id)
+            for chapter in value.latest_chapters or []:
+                chapter.provider_id = provider_id
+        elif isinstance(value, list) and value:
+            if isinstance(value[0], MangaInfo):
+                value[:] = [item for item in value if not cls.__is_adult(item)]
+                for item in value:
+                    cls.__stamp(item, provider_id)
+            elif isinstance(value[0], ChapterInfo):
+                number_single_chapter(value)
+                for chapter in value:
+                    chapter.provider_id = provider_id
+
+    @staticmethod
+    def __is_adult(info: MangaInfo) -> bool:
+        """:return: True si a la obra le ha quedado algún género de adultos sin traducir o lo dice su título."""
+        return not ADULT_GENRES.isdisjoint(info.genres or []) or _ADULT_TITLE.search(info.title) is not None
+
+
+class MangaProviderManagerSingleton:
+    __instance = None
+
+    def __new__(cls):
+        if MangaProviderManagerSingleton.__instance is None:
+            MangaProviderManagerSingleton.__instance = MangaProviderManager()
+        return MangaProviderManagerSingleton.__instance
