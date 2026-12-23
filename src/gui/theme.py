@@ -355,8 +355,8 @@ class Metrics:
     READER_BIG_BUTTON: int = 64
     #: Tarjeta del final de un capítulo: topes de su ancho, que por lo demás es el de la tira.
     READER_END_W: Tuple[int, int] = (480, 660)
-    #: Ancho de la ayuda de las teclas, si cabe.
-    READER_HELP_W: int = 1080
+    #: Ancho de la ayuda de las teclas.
+    READER_HELP_W: int = 760
     #: Alto del aviso de una página que no ha llegado, y su botón.
     READER_NOTICE_H: int = 330
     READER_NOTICE_BUTTON: Tuple[int, int] = (150, 38)

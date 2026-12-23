@@ -79,6 +79,7 @@ a = Analysis(
         'gui.components.empty_state',
         'gui.components.franchise_cards',
         'gui.components.genre_chips',
+        'gui.components.blurred_popup',
         'gui.components.chapter_end',
         'gui.components.manga_reader',
         'gui.components.notice_card',

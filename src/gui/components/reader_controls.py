@@ -61,7 +61,8 @@ class ReaderView:
     steps: int
     #: Marca en la que se está, desde 1; 0 si aún no se ve nada.
     step: int
-    #: El capítulo que viene, o None si no hay más.
+    #: El capítulo de antes y el que viene, o None si no lo hay.
+    previous_number: Optional[str]
     next_number: Optional[str]
 
 
@@ -74,6 +75,7 @@ class ReaderActions:
     set_mode: Callable[[ReaderMode], None]
     change_size: Callable[[int], None]
     toggle_shifted: Callable[[], None]
+    previous_chapter: Callable[[], None]
     next_chapter: Callable[[], None]
     help: Callable[[], None]
     toggle_fullscreen: Callable[[], None]
@@ -236,15 +238,21 @@ class ReaderInfo(ctk.CTkFrame):
         self.__seen = SeenBar(self, width, accent)
         self.__seen.grid(row=11, column=0, sticky="w")
 
-        self.__next = ctk.CTkFrame(self, width=1, height=44, corner_radius=Metrics.STATUS_BUTTON_RADIUS, fg_color=accent.base,
+        # Los dos en la misma línea: el de seguir manda, y volver atrás está a mano sin competir con él.
+        chapters = ctk.CTkFrame(self, width=1, height=1, fg_color=Theme.TRANSPARENT)
+        chapters.grid(row=13, column=0, sticky="ew", pady=(_BLOCK_GAP, 0))
+        chapters.grid_columnconfigure(1, weight=1)
+        self.__previous = _outline_button(chapters, "", actions.previous_chapter, "chevron_left", 44)
+        self.__previous.configure(corner_radius=Metrics.STATUS_BUTTON_RADIUS, font=Theme.font(Theme.T_UI[0], True))
+        self.__next = ctk.CTkFrame(chapters, width=1, height=44, corner_radius=Metrics.STATUS_BUTTON_RADIUS, fg_color=accent.base,
                                    cursor="hand2")
-        self.__next.grid_columnconfigure(1, weight=1)
+        self.__next.grid_columnconfigure(0, weight=1)
         self.__next.grid_rowconfigure(0, weight=1)
-        _label(self.__next, image=media_icon("chevron", 16, accent.ink)).grid(row=0, column=0, padx=(16, 10), pady=12)
         font = Theme.font(Theme.T_UI[0], True)
-        _label(self.__next, "Siguiente capítulo", font, accent.ink, 20, anchor="w").grid(row=0, column=1, sticky="w")
+        _label(self.__next, "Siguiente capítulo", font, accent.ink, 20, anchor="w").grid(row=0, column=0, sticky="w", padx=(16, 0), pady=12)
         self.__next_number = _label(self.__next, font=font, color=accent.ink, height=20)
-        self.__next_number.grid(row=0, column=2, padx=(10, 16))
+        self.__next_number.grid(row=0, column=1, padx=(10, 6))
+        _label(self.__next, image=media_icon("chevron", 16, accent.ink)).grid(row=0, column=2, padx=(0, 12))
         # Los eventos de Tk no burbujean: el clic va atado a cada pieza.
         for widget in (self.__next, *self.__next.winfo_children()):
             widget.bind("<Button-1>", lambda _event: actions.next_chapter(), add="+")
@@ -273,12 +281,25 @@ class ReaderInfo(ctk.CTkFrame):
             self.__size.configure(text=view.size)
         if _changed("read", "total"):
             self.__seen.show(view.read, view.total, f"{view.read} de {view.total}")
-        if _changed("next_number"):
-            if view.next_number is None:
-                self.__next.grid_remove()
-            else:
-                self.__next_number.configure(text=view.next_number)
-                self.__next.grid(row=13, column=0, sticky="ew", pady=(_BLOCK_GAP, 0))
+        if _changed("previous_number", "next_number"):
+            self.__show_chapters(view.previous_number, view.next_number)
+
+    def __show_chapters(self, previous: Optional[str], following: Optional[str]) -> None:
+        """Enseña los dos botones o el que haya. Sin siguiente, el anterior ocupa toda la línea y se explica entero."""
+        font, width = Theme.font(Theme.T_UI[0], True), Metrics.PLAYER_INFO_W
+        if previous is None:
+            self.__previous.grid_remove()
+        else:
+            text = (f"Capítulo anterior · {Theme.ellipsize(previous, font, width - 180, 1)}" if following is None
+                    else Theme.ellipsize(previous, font, 80, 1))
+            self.__previous.configure(text=f"{text} ")
+            self.__previous.grid(row=0, column=0, columnspan=2 if following is None else 1, sticky="ew",
+                                 padx=(0, 0 if following is None else 8))
+        if following is None:
+            self.__next.grid_remove()
+        else:
+            self.__next_number.configure(text=Theme.ellipsize(following, font, 90, 1))
+            self.__next.grid(row=0, column=1, sticky="ew")
 
 
 class ReaderBar(ctk.CTkFrame):
@@ -364,14 +385,19 @@ class ReaderMargins:
 
     def __build_footer(self, actions: ReaderActions, accent: Accent) -> None:
         footer = self.footer
-        footer.grid_columnconfigure(0, weight=1)
+        footer.grid_columnconfigure(1, weight=1)
+
+        def _chapter_button(command: Callable[[], None], icon: str, side: str) -> ctk.CTkButton:
+            return ctk.CTkButton(footer, text="", image=media_icon(icon, 15, Theme.TXT), compound=side, width=1, height=36,
+                                 corner_radius=8, font=Theme.font(Theme.T_UI[0], True), command=command,
+                                 fg_color=Theme.TRANSPARENT, hover_color=Theme.CARD_HOVER, text_color=Theme.TXT)
+
+        self.__previous_button = _chapter_button(actions.previous_chapter, "chevron_left", "left")
         self.__track = ProgressTrack(footer, actions.seek, accent, is_rule=True)
-        self.__track.grid(row=0, column=0, sticky="ew", padx=(20, 20), pady=15)
+        self.__track.grid(row=0, column=1, sticky="ew", padx=(20, 20), pady=15)
         self.__place = _label(footer, font=Theme.font(Theme.T_UI[0], True), color=Theme.TXT, height=20, width=100)
-        self.__place.grid(row=0, column=1)
-        self.__next_button = ctk.CTkButton(
-            footer, text="", width=1, height=36, corner_radius=8, font=Theme.font(Theme.T_UI[0], True), command=actions.next_chapter,
-            fg_color=Theme.TRANSPARENT, hover_color=Theme.CARD_HOVER, text_color=Theme.TXT)
+        self.__place.grid(row=0, column=2)
+        self.__next_button = _chapter_button(actions.next_chapter, "chevron", "right")
 
     def __set_datum(self, key: str, text: str) -> None:
         """Escribe un dato, o lo quita entero si está vacío."""
@@ -416,12 +442,15 @@ class ReaderMargins:
         self.__track.show(view.progress, view.steps, view.step)
         if _changed("place"):
             self.__place.configure(text=view.place)
-        if _changed("next_number"):
-            if view.next_number is None:
-                self.__next_button.grid_remove()
-            else:
-                self.__next_button.configure(text=f"Capítulo {view.next_number}")
-                self.__next_button.grid(row=0, column=2, padx=(12, 16))
+        for button, column, name, padx in ((self.__previous_button, 0, "previous_number", (12, 0)),
+                                           (self.__next_button, 3, "next_number", (12, 12))):
+            if _changed(name):
+                number = getattr(view, name)
+                if number is None:
+                    button.grid_remove()
+                else:
+                    button.configure(text=f"Capítulo {number}")
+                    button.grid(row=0, column=column, padx=padx)
 
     @property
     def widgets(self) -> List[ctk.CTkFrame]:

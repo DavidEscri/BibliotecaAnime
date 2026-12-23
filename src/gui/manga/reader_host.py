@@ -12,7 +12,6 @@ pantalla en blanco. Vale para todos los capítulos que se lean seguidos.
 """
 
 import time
-import tkinter
 import webbrowser
 
 from dataclasses import dataclass
@@ -26,10 +25,11 @@ from APIs.common.manga_rules import ChapterEntry, counted_numbers
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
 from dataPersistence.manga_records import ChapterProgress
+from gui.components.blurred_popup import BlurredPopup
 from gui.components.chapter_end import Action, ChapterEndCard, EndContent
 from gui.components.manga_reader import MangaReader, ReaderMode, ReadingSummary
 from gui.components.reader_controls import RULE_STEPS, ReaderActions, ReaderBar, ReaderInfo, ReaderMargins, ReaderView
-from gui.components.reader_help import ReaderHelp
+from gui.components.reader_help import open_reader_help
 from gui.manga.manga_texts import chapter_name, chapter_number, gap_text, group_name, plural, the_chapter
 from gui.manga.reading import ChapterEnd, EndKind, ReadingLog, chapter_end, place_in
 from gui.manga.work import Work
@@ -100,7 +100,7 @@ class ReaderHost:
         self.__info: Optional[ReaderInfo] = None
         self.__bar: Optional[ReaderBar] = None
         self.__margins: Optional[ReaderMargins] = None
-        self.__help: Optional[ReaderHelp] = None
+        self.__help: Optional[BlurredPopup] = None
         self.__card: Optional[ctk.CTkFrame] = None
         self.__loading_bar: Optional[ctk.CTkProgressBar] = None
         self.__toast: Optional[ctk.CTkFrame] = None
@@ -136,10 +136,11 @@ class ReaderHost:
         """Lo que los mandos cuentan de la obra. Se calcula al cambiar y no en cada vuelta: son mil capítulos."""
         work, key = self.__work, self.__entry.key
         self.__seen_state = (work.record, work.entries)
-        following = work.following(key)
+        preceding, following = work.preceding(key), work.following(key)
         self.__facts = {
             "title": work.info.title, "chapter": chapter_name(key), "number": chapter_number(key), "total": work.total_count,
             "read": work.read_count, "volume": work.volume_of(key), "in_library": bool(work.statuses),
+            "previous_number": chapter_number(preceding) if preceding is not None else None,
             "next_number": chapter_number(following) if following is not None else None}
 
     @property
@@ -167,6 +168,10 @@ class ReaderHost:
             self.__tick_job = None
         self.__save_place()
         self.__remember_width()
+        if self.__help is not None:
+            # Va sobre la ventana y no dentro del panel: nadie más la quitaría.
+            self.__help.destroy()
+            self.__help = None
         self.__hide_card()
         if self.__reader is not None:
             self.__reader.close()
@@ -192,7 +197,7 @@ class ReaderHost:
             back=self.__go_back, step=self.__step, seek=lambda progress: self.__reader.go_to_progress(progress),
             set_mode=self.__set_mode, change_size=lambda steps: self.__reader.change_size(steps),
             toggle_shifted=lambda: self.__reader.set_shifted(not self.__reader.shifted),
-            next_chapter=self.__later(self.__next_chapter), help=self.__later(self.__toggle_help),
+            previous_chapter=self.__later(self.__previous_chapter), next_chapter=self.__later(self.__next_chapter), help=self.__later(self.__toggle_help),
             toggle_fullscreen=self.__later(self.__toggle_fullscreen))
         frame.grid_columnconfigure(1, weight=1)
         frame.grid_rowconfigure(0, weight=1)
@@ -347,11 +352,9 @@ class ReaderHost:
         if self.__help is not None:
             self.__close_help()
             return
-        self.__help = ReaderHelp(self.__frame, Metrics.to_logical(self.__frame, self.__frame.winfo_width()), self.__later(self.__close_help))
-        self.__help.place(relx=0, rely=0, relwidth=1, relheight=1)
+        self.__help = open_reader_help(self.__window, self.__later(self.__close_help))
         for sequence in ("<Escape>", "<Key-h>", "<Key-H>"):
-            # El bind() de CTkFrame ata a su lienzo, y el teclado se le da al marco.
-            tkinter.Misc.bind(self.__help, sequence, lambda _event: self.__later(self.__close_help)())
+            self.__help.bind(sequence, lambda _event: self.__later(self.__close_help)())
         # Con el teclado en ella, las flechas no mueven las páginas de debajo.
         self.__help.focus_set()
 
@@ -646,8 +649,7 @@ class ReaderHost:
         offer, accept = self.__offer_text(end)
         if not self.__is_read:
             title = f"Final d{the_chapter(key)}"
-            body = f"No lo hemos marcado como leído, porque has llegado saltando páginas. {next_text and next_text + '.'}".strip()
-            offer, accept = "¿Ya lo habías leído?", ("Marcarlo como leído", self.__later(self.__mark_read))
+            offer, accept = "No lo hemos marcado como leído: has pasado las páginas muy deprisa.", ("Marcarlo como leído", self.__later(self.__mark_read))
         elif not self.__is_saved:
             warning = "No se ha podido guardar que lo has leído."
         elif self.__marked_before and undo is None:

@@ -235,7 +235,8 @@ Al abrir un capítulo de 45 páginas y cerrarlo en la segunda se bajan 7-10.
 | `gui/manga/work.py` | `save_place()`, `finish()`, `following()`, `unread_before()`, `is_read_whole()`: lo que toca la biblioteca |
 | `gui/components/reader_controls.py` | Los mandos en sus dos formas: `ReaderInfo` y `ReaderBar` dentro de la ventana; `ReaderMargins`, a pantalla completa. Pintan el mismo `ReaderView` y llaman a las mismas `ReaderActions` |
 | `gui/components/chapter_end.py` | `ChapterEndCard`, con lo que diga un `EndContent` |
-| `gui/components/reader_help.py`, `notice_card.py` | La ayuda de las teclas; el aviso de «ha vuelto» en «Leyendo» |
+| `gui/components/blurred_popup.py`, `reader_help.py` | Una tarjeta que flota sobre la ventana difuminada, y la ayuda de las teclas, que va en ella |
+| `gui/components/notice_card.py` | El aviso de «ha vuelto» en «Leyendo» |
 
 ### 2b.2 · Qué se guarda y cuándo
 
@@ -249,7 +250,7 @@ Al abrir un capítulo de 45 páginas y cerrarlo en la segunda se bajan 7-10.
 
 ### 2b.3 · Leído, y no saltado
 
-🔴 **Llegar al final no basta.** Tienen que haberse visto (medio segundo) el 80 % de las páginas desde donde se abrió, o desde más atrás si se ha vuelto. Con `Fin` o con la barra no se marca, y la tarjeta lo dice y ofrece marcarlo. Quien abre ya por la última página tampoco la marca sin bajar por ella: si hubiera llegado
+🔴 **Llegar al final no basta.** Tienen que haberse visto (medio segundo) el 80 % de las páginas desde donde se abrió, o desde más atrás si se ha vuelto. Pasando las páginas más deprisa no se marca, y la tarjeta lo dice y ofrece marcarlo. Quien abre ya por la última página tampoco la marca sin bajar por ella: si hubiera llegado
 leyendo, constaría.
 
 El lector marca **solo ese capítulo**. Los anteriores sin marcar se ofrecen, y solo si el que va justo antes es uno de ellos: a quien empieza por el 86 se le pregunta una vez.
@@ -275,6 +276,11 @@ La tarjeta sale sola al terminar. **El capítulo siguiente no empieza solo**: la
 ### 2b.5 · Teclas
 
 Solo existen con el teclado en las páginas: no hay ningún `bind_all`. La lista está en `reader_help.py`. → ← ↓ ↑ Inicio Fin + − 0 son del motor; N P F H Esc, del anfitrión.
+
+**Se va al capítulo anterior y al siguiente** con P y N, y con dos botones: dentro de la ventana, juntos al pie de la columna; a pantalla completa, a los lados de la regla. Sin siguiente, el anterior ocupa toda la línea.
+
+🔴 **La ayuda es una foto de la ventana, difuminada, con la tarjeta dibujada encima** (`BlurredPopup`): Tk no tiene transparencias. Se retrata con `PrintWindow`, que vale aunque otra ventana la tape. Los textos van en el lienzo y no en widgets: ✅ 100 ms a 1920 × 1080, frente a 450. Se cierra con H, `Esc`, la ✕ o pulsando fuera, y la quita también `close_reader()`: cuelga
+de la ventana, no del panel.
 
 A pantalla completa los mandos van en los márgenes y nunca tapan la página; un clic en el centro los quita. A doble página, la tarjeta del final ocupa el sitio de la página de la izquierda.
 
@@ -303,7 +309,8 @@ A pantalla completa los mandos van en los márgenes y nunca tapan la página; un
 | Trampa | Síntoma | Qué se hace |
 |---|---|---|
 | `minsize` de una columna va en píxeles físicos: CustomTkinter no lo escala | Al 125 %, una tarjeta más estrecha que su contenido previsto | `Metrics.strut()`, un marco invisible con su ancho |
-| `CTkFrame.bind()` ata a su lienzo interno | Con el teclado dado al marco, `Esc` no cierra la ayuda | `tkinter.Misc.bind(marco, …)` |
+| `CTkFrame.bind()` ata a su lienzo interno | Con el teclado dado al marco, sus teclas no llegan | `tkinter.Misc.bind(marco, …)` |
+| El destino de un desplazamiento se recalcula si llega el alto de una página | Con la máquina cargada, ← se queda unos píxeles por debajo del principio | Quien iba al 0 va al 0 (`__relayout()`) |
 | `CTkFrame.winfo_children()` se calla su propio lienzo | La rueda encima de una tarjeta no hace nada | `tkinter.Misc.winfo_children()` |
 | Windows repite `<KeyPress>` mientras no se suelta | Dejar pulsada → se salta el final y encadena capítulos | Comparar con la última tecla sin soltar (`__is_repeat()`) |
 | `overrideredirect()` recrea la ventana y se pierde el `<KeyRelease>` | F pulsada un poco de más entra y sale de la pantalla completa | 0,6 s sin atender otra vez a la misma orden |

@@ -828,7 +828,8 @@ class MangaReader(ctk.CTkFrame):
                 # La línea de lectura baja por la pantalla con el avance: es progress() al revés.
                 self.__top *= max(0, self.__pages_height - view_h) / self.__pages_height
             if glide_left is not None:
-                self.__glide_to = self.__top + glide_left
+                # Quien iba al principio va al principio, cambie lo que cambie el alto de las páginas.
+                self.__glide_to = self.__top + glide_left if self.__glide_to > 0 else 0.0
         else:
             self.__spreads = self.__make_spreads()
             self.__spread = next(index for index, spread in enumerate(self.__spreads) if page in spread)
