@@ -31,6 +31,8 @@ RECOMMENDATIONS_SHOWN = 4
 RECOMMENDATION_POSTER = Metrics.GRID5_POSTER
 #: Separación entre la explicación, las carátulas y el botón de abajo.
 RECOMMENDATIONS_GAP = 12
+#: Fila de las carátulas en el cuerpo de la pestaña.
+GRID_ROW = 1
 #: Lo que la fila de las carátulas conserva su alto al repintarse; Tk recoloca en unos 15 ms.
 KEEP_HEIGHT_MS = 200
 
@@ -108,7 +110,7 @@ class RecommendationsTab:
 
         self.__grid = PosterGrid(body, columns=RECOMMENDATIONS_SHOWN, poster_size=RECOMMENDATION_POSTER,
                                  on_click=self.__open, max_columns=RECOMMENDATIONS_SHOWN, media=media)
-        self.__grid.grid(row=1, column=0, sticky="ew", pady=(RECOMMENDATIONS_GAP, 0))
+        self.__grid.grid(row=GRID_ROW, column=0, sticky="ew", pady=(RECOMMENDATIONS_GAP, 0))
         self.__button = ctk.CTkButton(
             body,
             text="",
@@ -195,17 +197,22 @@ class RecommendationsTab:
         La fila conserva su alto mientras tanto.
         """
         body = self.__body
-        row = self.__grid.grid_info()["row"]
-        body.grid_rowconfigure(row, minsize=self.__grid.winfo_height() + RECOMMENDATIONS_GAP)
+        body.grid_rowconfigure(GRID_ROW, minsize=self.__grid.winfo_height() + RECOMMENDATIONS_GAP)
+        self.__grid.grid()
         self.__grid.show(items)
-        self.__window.after(KEEP_HEIGHT_MS, lambda: body.winfo_exists() and body.grid_rowconfigure(row, minsize=0))
+        self.__window.after(KEEP_HEIGHT_MS, lambda: body.winfo_exists() and body.grid_rowconfigure(GRID_ROW, minsize=0))
+
+    def __hide_items(self) -> None:
+        """Quita la rejilla. Vacía conservaría su alto, y lo de debajo quedaría fuera de la ventana."""
+        self.__grid.clear()
+        self.__grid.grid_remove()
 
     def __show(self, view: int) -> None:
         """Pinta los candidatos a partir de ``view``, con su sello si ya son tuyos, y el botón que toque."""
         self.__view = view
         if not self.__candidates:
             self.__set_reason(f"No hay más {self.__noun} de {self.__genres_text(' y ')} que no tengas terminados")
-            self.__grid.clear()
+            self.__hide_items()
             self.__button.grid_remove()
             return
 
@@ -233,7 +240,7 @@ class RecommendationsTab:
         """La búsqueda no ha devuelto nada: se dice y se ofrece repetirla, solo a mano."""
         self.__set_reason(f"No se han podido buscar {self.__noun} de {self.__genres_text(' y ')} "
                           f"en {self.__provider_name}.")
-        self.__grid.clear()
+        self.__hide_items()
         self.__show_button("Reintentar")
 
     def __on_button(self) -> None:
