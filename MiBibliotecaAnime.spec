@@ -49,6 +49,7 @@ a = Analysis(
         'APIs.anime.jkanime.jkanime',
         'APIs.common.animeProviderMgr',
         'APIs.common.models',
+        'APIs.common.provider_base',
         'APIs.resolvers.base',
         'APIs.resolvers.jkplayer',
         'APIs.resolvers.mp4upload',
