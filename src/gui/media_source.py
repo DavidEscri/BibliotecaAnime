@@ -1,0 +1,236 @@
+__author__ = "Jose David Escribano Orts"
+__subsystem__ = "gui"
+__module__ = "media_source.py"
+__version__ = "0.1"
+__info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
+
+"""De dónde sacan las vistas lo que pintan: una biblioteca y un catálogo por medio.
+
+Hay una clase por vista, no una por vista y medio: lo que cambia entre anime y
+manga —las filas, qué hace cada clic y todas las frases— lo pone la fuente que
+recibe la vista. Las fuentes no crean widgets, y se usan desde el hilo de Tk.
+"""
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any, Callable, Dict, Hashable, List, Optional, Sequence, Tuple
+
+import customtkinter as ctk
+
+from APIs.common.models import MediaType
+from dataPersistence.library_status import LibraryStatus
+from gui.library_item import LibraryItem
+from gui.media_mode import DestinationKey
+from gui.theme import Accent
+
+
+# ----------------------------------------------------------------------
+# Cómo se presenta un medio
+# ----------------------------------------------------------------------
+@dataclass(frozen=True)
+class EmptyTexts:
+    """Lo que dice una vista cuando no tiene nada que enseñar."""
+
+    message: str
+    hint: str
+    #: Texto del botón, o None para no ponerlo.
+    action: Optional[str]
+    #: Vista a la que lleva el botón; None si lo que hace es cosa de la propia vista.
+    target: Optional[DestinationKey] = None
+
+
+@dataclass(frozen=True)
+class MediaTexts:
+    """Las frases fijas de un medio. Las que llevan números las compone su fuente."""
+
+    titles: Dict[DestinationKey, str]
+    statuses: Dict[LibraryStatus, str]
+    empty: Dict[DestinationKey, EmptyTexts]
+    #: Etiqueta de la banda de la portada y del panel de «Viendo».
+    resume_band: str
+    side_panel: str
+    #: Acción de una fila de «Pendientes».
+    start: str
+    #: Una pestaña cuyo buscador no encuentra nada.
+    no_match: str
+    #: «Buscar»: dentro del campo, antes de la primera búsqueda y mientras se busca.
+    search_placeholder: str
+    search_intro: str
+    searching: str
+
+
+class MediaFace(ABC):
+    """Lo que las vistas enseñan de un medio sin mirar sus datos."""
+
+    media: MediaType
+    texts: MediaTexts
+    accent: Accent
+
+    @abstractmethod
+    def icon(self, destination: DestinationKey, size: Tuple[int, int]) -> ctk.CTkImage:
+        """:return: Icono nuevo de una vista, al tamaño pedido."""
+
+
+# ----------------------------------------------------------------------
+# La biblioteca
+# ----------------------------------------------------------------------
+class LibrarySource(MediaFace):
+    """Lo guardado de un medio: qué hay en cada pestaña y qué se puede hacer con ello."""
+
+    @abstractmethod
+    def items(self, status: LibraryStatus) -> List[LibraryItem]:
+        """:return: Las obras con ese estado, recién leídas."""
+
+    @abstractmethod
+    def recent_keys(self) -> List[str]:
+        """:return: Últimas obras abiertas, la más reciente primero. Puede haber alguna que ya no esté guardada."""
+
+    @abstractmethod
+    def recently_opened(self) -> List[LibraryItem]:
+        """:return: Las de ``recent_keys()`` que siguen guardadas."""
+
+    @abstractmethod
+    def subtitle(self, destination: DestinationKey, items: Sequence[LibraryItem]) -> str:
+        """:return: La línea de debajo del título de una pestaña, para esas obras."""
+
+    @abstractmethod
+    def open(self, key: str, at_next: bool = False) -> None:
+        """Abre la ficha de una obra guardada.
+
+        :param key: Identificador de la obra.
+        :param at_next: Si se abre por lo siguiente que toca, en vez de por arriba.
+        """
+
+    @abstractmethod
+    def start(self, key: str) -> None:
+        """«Empezar»: pasa la obra de pendientes a en curso y la abre por donde toca."""
+
+    @abstractmethod
+    def set_rating(self, key: str, rating: Optional[int]) -> bool:
+        """:return: Si se ha podido guardar la calificación. None la quita."""
+
+    @abstractmethod
+    def get_order(self, destination: DestinationKey) -> str:
+        """:return: Criterio de orden guardado de «Favoritos» o «Pendientes»."""
+
+    @abstractmethod
+    def set_order(self, destination: DestinationKey, order: str) -> None:
+        """Guarda el criterio de orden de «Favoritos» o «Pendientes»."""
+
+    @abstractmethod
+    def refresh(self, items: Sequence[LibraryItem], urgent: bool = False) -> None:
+        """Pide en segundo plano que se compruebe si ha salido algo nuevo de esas obras.
+
+        :param urgent: Las pone delante de la cola, en el orden dado.
+        """
+
+    @abstractmethod
+    def subscribe(self, listener: Callable[[LibraryItem], None]) -> None:
+        """Registra a quien hay que avisar, en el hilo de Tk, con cada obra que cambie al refrescarse."""
+
+    @abstractmethod
+    def search_online(self, text: str, items: Sequence[LibraryItem],
+                      on_found: Callable[[List[str]], None]) -> None:
+        """Busca en la red cuáles de esas obras responden a un texto. No bloquea.
+
+        :param items: Obras de la pestaña entre las que buscar.
+        :param on_found: Recibe en el hilo de Tk los ``key`` encontrados.
+        """
+
+
+# ----------------------------------------------------------------------
+# El catálogo
+# ----------------------------------------------------------------------
+@dataclass(frozen=True)
+class CatalogItem:
+    """Una obra tal como la enseña la portada o el buscador."""
+
+    key: str
+    title: str
+    poster_path: Optional[str] = None
+    #: Estado en la biblioteca, o None si no está guardada.
+    status: Optional[LibraryStatus] = None
+    #: Lo que la fuente necesita para abrirla. Las vistas no lo miran.
+    payload: Any = None
+
+
+@dataclass(frozen=True)
+class HomeState:
+    """Lo que enseña la portada. Sin obras significa que ningún proveedor ha respondido."""
+
+    items: List[CatalogItem]
+    subtitle: str
+
+
+@dataclass(frozen=True)
+class SearchRequest:
+    """Una búsqueda. El texto y los géneros no se combinan: manda el texto."""
+
+    text: str
+    genres: Tuple[Enum, ...]
+    order: str
+    page: int = 1
+
+
+@dataclass(frozen=True)
+class SearchPage:
+    """Una página de resultados y la búsqueda que la pidió."""
+
+    request: SearchRequest
+    items: List[CatalogItem]
+    last_page: int
+
+
+class CatalogSource(MediaFace):
+    """Lo que dan los proveedores de un medio: la portada y el buscador."""
+
+    #: Última búsqueda hecha, para encontrarla igual al volver a la pestaña.
+    last_search: Optional[SearchPage]
+
+    @abstractmethod
+    def home(self) -> HomeState:
+        """:return: Lo que hay ahora mismo en la portada, sin pedir nada."""
+
+    @abstractmethod
+    def reload_home(self) -> None:
+        """Vuelve a pedir la portada, y la repinta cuando llegue."""
+
+    @abstractmethod
+    def genres(self) -> List[Enum]:
+        """:return: Géneros por los que se puede filtrar, en el orden en que se ofrecen."""
+
+    @abstractmethod
+    def orders(self) -> Dict[str, str]:
+        """:return: Texto de cada criterio de orden. El primero es el de por defecto."""
+
+    @abstractmethod
+    def search(self, request: SearchRequest, on_done: Callable[[SearchPage], None]) -> None:
+        """Busca en segundo plano.
+
+        :param on_done: Recibe la página en el hilo de Tk. Quien la pinta es quien
+            descarta las que lleguen tarde.
+        """
+
+    @abstractmethod
+    def with_library(self, items: Sequence[CatalogItem]) -> List[CatalogItem]:
+        """Completa unos resultados con lo que hay ahora en la biblioteca y en el disco.
+
+        :return: Los mismos resultados, con su estado y su carátula.
+        """
+
+    @abstractmethod
+    def library_signature(self) -> Hashable:
+        """:return: Lo que decide ``with_library()``, para saber si unos resultados pintados siguen valiendo."""
+
+    @abstractmethod
+    def results_text(self, page: SearchPage, items: Sequence[CatalogItem]) -> str:
+        """:return: La línea que resume una página de resultados; vacía si no hay ninguno."""
+
+    @abstractmethod
+    def no_results(self, request: SearchRequest) -> EmptyTexts:
+        """:return: Qué decir cuando una búsqueda no encuentra nada."""
+
+    @abstractmethod
+    def open(self, item: CatalogItem) -> None:
+        """Abre la ficha de una obra de la portada o de los resultados."""

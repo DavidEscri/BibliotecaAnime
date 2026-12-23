@@ -96,6 +96,8 @@ a = Analysis(
         'gui.franchise_service',
         'gui.library_item',
         'gui.main_window',
+        'gui.media_mode',
+        'gui.media_source',
         'utils.buttons.utilsButtons',
         'utils.db.sqlite',
         'utils.http_session',

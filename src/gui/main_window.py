@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "main_window.py"
-__version__ = "0.12"
+__version__ = "0.13"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import copy
@@ -27,11 +27,13 @@ from gui.sidebarButtons.favouriteAnimes.favouriteAnimes import FavouritesButton
 from gui.sidebarButtons.finishedAnimes.finishedAnimes import FinishedAnimeButton
 from gui.sidebarButtons.pendingAnimes.pendingAnimes import PendingAnimeButton
 from gui.sidebarButtons.recentAnimes.recentAnimes import RecentAnimeButton
-from gui.sidebarButtons.searchAnimes.searchAnimes import SearchButton, AnimeSearch
+from gui.sidebarButtons.searchAnimes.searchAnimes import SearchButton
 from gui.sidebarButtons.watchingAnimes.watchingAnimes import WatchingAnimeButton
+from gui.anime_source import AnimeCatalogSource, AnimeLibrarySource
 from gui.components.sidebar import Sidebar
 from gui.episode_refresher import EpisodeRefresher
 from gui.franchise_service import FranchiseService
+from gui.media_source import SearchPage
 from gui.theme import Metrics, Theme
 
 from utils.utils import get_resource_path, download_images_progress, download_animes_poster
@@ -106,7 +108,7 @@ class MainWindow(ctk.CTk):
         self.finished_animes: List[AnimeRecord] = []
         self.watching_animes: List[AnimeRecord] = []
         self.pending_animes: List[AnimeRecord] = []
-        self.last_search_instance: AnimeSearch | None = None
+        self.last_search_instance: SearchPage | None = None
         self.images_path = get_resource_path("resources/images/recent_animes")
         # Antes que las vistas: se suscriben a él al construirse.
         self.episode_refresher: EpisodeRefresher = EpisodeRefresher(self, self.anime_provider_mgr,
@@ -457,15 +459,13 @@ class MainWindow(ctk.CTk):
 
         El orden de la lista es el orden en que se ven en la barra.
         """
-        icon_path = get_resource_path("resources/images/utils")
-        # row y column ya no se usan para pintar: SidebarButton solo describe el
-        # destino y se conservan en la firma para no tocar las seis vistas.
-        self.__recent_animes_button: RecentAnimeButton = RecentAnimeButton(self, icon_path, 0, 0)
-        self.__favourites_animes_button: FavouritesButton = FavouritesButton(self, icon_path, 0, 0)
-        self.__watching_animes_button: WatchingAnimeButton = WatchingAnimeButton(self, icon_path, 0, 0)
-        self.__pending_animes_button: PendingAnimeButton = PendingAnimeButton(self, icon_path, 0, 0)
-        self.__finished_animes_button: FinishedAnimeButton = FinishedAnimeButton(self, icon_path, 0, 0)
-        self.__search_animes_button: SearchButton = SearchButton(self, icon_path, 0, 0)
+        library, catalog = AnimeLibrarySource(self), AnimeCatalogSource(self)
+        self.__recent_animes_button: RecentAnimeButton = RecentAnimeButton(self, library, catalog)
+        self.__favourites_animes_button: FavouritesButton = FavouritesButton(self, library)
+        self.__watching_animes_button: WatchingAnimeButton = WatchingAnimeButton(self, library)
+        self.__pending_animes_button: PendingAnimeButton = PendingAnimeButton(self, library)
+        self.__finished_animes_button: FinishedAnimeButton = FinishedAnimeButton(self, library)
+        self.__search_animes_button: SearchButton = SearchButton(self, catalog)
 
         destinations = [
             self.__recent_animes_button,
