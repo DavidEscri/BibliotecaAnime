@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Qué cubre** | Todo lo propio del manga. Hoy, la capa de proveedores (§1) y el motor del lector (§2): **la interfaz no los usa todavía** y la aplicación no carga ninguno de estos módulos |
-| **Última revisión** | 2026-12-23: §1 y §2 |
+| **Qué cubre** | Todo lo propio del manga. Hoy, la capa de proveedores (§1), el motor del lector (§2) y la biblioteca (§3): **la interfaz no los usa todavía** y la aplicación no carga ninguno de estos módulos |
+| **Última revisión** | 2026-12-23: §1, §2 y §3 |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -214,3 +214,107 @@ Al abrir un capítulo de 45 páginas y cerrarlo en la segunda se bajan 7-10.
 ### 2.8 · Probarlo sin la aplicación
 
 `.claude/plan-manga/arnes/lector.py`: `leer` abre un capítulo real; `recorrido`, `veinte` y `paginar` miden; `conservar`, `fallos`, `canal`, `pliegos`, `tiras` y `nitidez` comprueban, contra un servidor local que falla a propósito.
+
+---
+
+## 3. Datos
+
+### 3.1 · Las piezas
+
+| Módulo | Qué es |
+|---|---|
+| `dataPersistence/mangasPersistence.py` | `MangasPersistence`: lo que lee y escribe `resources/DB/DB_Mangas.db`. Ningún método lanza |
+| `dataPersistence/manga_records.py` | Las columnas de cada tabla y sus registros: `MangaRecord`, `Link`, `ChapterProgress`, `MediaLink` |
+| `dataPersistence/chapter_set.py` | `ChapterSet`: un conjunto de capítulos y sus cuentas (leídos, nuevos, por cuál seguir). Sin red ni disco |
+| `dataPersistence/library_status.py` | `LibraryStatus`, el enum de los cuatro estados. **Común con el anime**, que lo sigue llamando `AnimeStatus` |
+
+🔴 **`DB_Mangas.db` es la biblioteca del usuario**, tan irrecuperable como `DB_Animes.db`: ningún script escribe en la real. No existe hasta `start()`, que nadie llama todavía: lo hará el modo manga al entrar.
+`DB_Animes.db` no se abre para nada de manga.
+
+### 3.2 · La obra es nuestra y cada sitio es un vínculo
+
+| Tabla | Una fila por | Clave primaria |
+|---|---|---|
+| `MANGAS` | obra | `id` |
+| `MANGA_LINKS` | obra en un sitio, con su lista de capítulos | `provider_id, manga_id` |
+| `CHAPTER_PROGRESS` | capítulo que se ha abierto | `work_id, chapter_key` |
+| `LATEST_SEEN` | obra vista en una portada; se olvida a los 3 días | `provider_id, manga_id` |
+| `MEDIA_LINKS` | pareja anime-manga, o constancia de que no la hay | `anime_provider_id, anime_id, target` |
+| `PROVIDER_STATE` | proveedor (§1.4) | `provider_id` |
+
+🔴 **El progreso cuelga de `MANGAS.id` y del número de capítulo**, nunca del id de un sitio. Por eso `relocate_link()`, `save_link()` y `remove_link()` no lo tocan. ✅ Comprobado cambiando ids, sumando sitios y separando el principal.
+
+Columnas de `MANGAS` que no se explican solas:
+
+| Columna | Qué guarda | Quién la escribe |
+|---|---|---|
+| `chapter_ranges` | Los capítulos que existen entre todos los sitios: `{"n": [[1,1000],[1002,1202]], "x": ["1017.5"]}`. `n` son los enteros, en rangos; `x`, las demás claves | `save_union()` |
+| `read_chapters` | Lo leído, con la misma forma. **Es el único sitio donde se dice qué está leído** | `finish_chapter()`, `set_read()` |
+| `last_read_key`, `last_read_at` | El último capítulo **abierto**, esté terminado o no | `save_position()`, `finish_chapter()` |
+| `seen_until` | El último que había al mirar la ficha; de ahí sale «1 nuevo» | `mark_seen()` |
+| `finished_by` | `"user"` o `"app"`: a lo que terminó el usuario no se le lleva la contraria | `set_status()` |
+| `auto_finish_declined` | Con qué número se pulsó «Deshacer» | `undo_auto_finish()` |
+| `publication_status`, `final_chapter`, `publication_reopened_at` | El veredicto de `publication_verdict()`. Lo que declara cada sitio está en su vínculo | `save_union()` |
+| `not_found_in` | Dónde se buscó y no estaba, con la fecha | `mark_not_found()` |
+| `rejected_links` | Lo que el usuario dijo que no es esta obra | `remove_link()` |
+| `resume_hidden` | Quitada de «Retomar». Vuelve sola al leer | `set_resume_hidden()` |
+| `volumes` | El tomo de cada capítulo: `{"10": [[48,49]]}` | `save_volumes()` |
+
+`[]` es «no tiene» y `NULL`, «no se sabe», como en §1. Un proveedor retirado del código o un JSON roto se ignoran con un aviso: la obra se sigue viendo.
+
+### 3.3 · No hay dos filas de la misma obra
+
+`create_work()` busca antes por vínculo y por id externo. Si ya está, devuelve esa y le suma los vínculos. 🔴 **No compara títulos**: `same_work()` contra la biblioteca es cosa de quien llama, y tiene que mirar `rejected_links`.
+
+`save_link()` devuelve `False` si el vínculo es de otra obra, si esa obra ya está en ese sitio con otro id (para eso, `relocate_link()`) o si el usuario la separó. Lo que llega vacío no borra lo guardado; una lista de
+capítulos **más corta**, sí la sustituye: decidir si es de fiar es de quien llama.
+
+### 3.4 · Por dónde vas
+
+- `MangaRecord.next_chapter()`: el que se dejó a medias, con su página; si no, el primero sin leer **desde el último abierto**. No es la regla del anime, que coge el primero sin ver: quien empieza por el 86 no quiere oír «sigue por el 1».
+- Va de número en número y se salta las partes: tras el 89 no propone el 89.2. Si un número solo existe en partes (One Piece 1017.5), sí.
+- 🔴 **Lo anterior al 1 va entero.** Berserk empieza en el 0.01, 0.02… Con «el primer número desde el 1» se saltaría el principio.
+- `read_count` y `total_count` cuentan números. `new_count`, los que hay por encima de `seen_until` y no se han leído.
+- **Dos maneras de marcar**: `finish_chapter()`, solo ese capítulo, para el lector; `set_read()`, los que se le den, para la lista. `set_read()` devuelve los que han cambiado: llamarla otra vez con ellos y el valor contrario es «Deshacer».
+- Los estados siguen la máquina del anime ([04 §5](04-modelo-de-datos.md)). ✅ Iguales en 42 cambios distintos, comparados con `AnimesPersistence`.
+
+### 3.5 · Cuándo se escribe, y WAL
+
+`save_position()` está hecha para llamarla **a los 2 s de parar, cada 10 s si no se para y siempre al salir**. ✅ Matando el proceso a ese ritmo, lo peor fueron 7,4 s perdidos; y en 25 muertes en plena escritura el fichero salió sano y con
+todo lo confirmado.
+
+🔴 **`DB_Mangas.db` va en modo WAL, con una conexión abierta entre `start()` y `close()`.** Las otras dos BD abren y cierran una por operación, y en un disco mecánico cada escritura espera al disco: 125 ms, un tirón al leer.
+
+| ✅ 60 obras de 1 100 capítulos, en un disco mecánico | Como las otras BD | Con WAL |
+|---|---|---|
+| Guardar la posición (no espera al disco) | 125 ms | **4,6** (p95 5,1) |
+| Terminar un capítulo (sí espera) | 167 | 33 (p95 75) |
+| Listar las 60 con su progreso | 14 | 14 (p95 15) |
+
+- **La posición aguanta que se mate la aplicación, no necesariamente un corte de luz**, que puede perder los últimos segundos. Lo leído y los estados sí esperan al disco.
+- Mientras está abierta hay dos ficheros más, `-wal` y `-shm`. **Quien copie la BD con la aplicación abierta tiene que llevarse los tres.** `close()` los junta; si la aplicación muere, se recogen en el siguiente arranque.
+- Se escribe desde el hilo de Tk: varios métodos leen antes de escribir. `start()` sí puede ir en otro.
+
+Al actualizar la aplicación, vale lo de siempre: copiar `resources/`.
+
+### 3.6 · El puente
+
+`target` es `"al:<id de AniList>"`, `"work:<fila>"` o `"none"`. Si lo que no tiene pareja es el manga, la fila va sin proveedor y con `anime_id = "none"`.
+
+Vacío es «no se ha mirado»; un `none` automático caduca a los 30 días. 🔴 **Lo que decidió el usuario no lo pisa lo automático**, ni un «no tiene» ni una elección entre varios.
+
+### 3.7 · Preferencias
+
+En `USER_SETTINGS`, sin migrar: `default_manga_provider`, `last_media_mode`, `manga_favourites_order`, `manga_pending_order`, `reader_mode`, `reader_width` y `last_opened_media`, que mezcla los dos medios (`manga:12,anime:one-piece`, 12 como mucho).
+
+### 3.8 · Trampas
+
+| Trampa | Síntoma | Qué se hace |
+|---|---|---|
+| `PRAGMA journal_mode = WAL` no basta para mantenerlo abierto | Cada escritura sigue costando 120 ms: al cerrarse la última conexión, SQLite lo vuelca todo | La conexión fija tiene que **leer algo** tras el `PRAGMA` |
+| Una columna pesada delante de otras | Leer lo de detrás obliga a recorrerla entera | `chapters` va la última en `MANGA_LINKS` |
+| Un sitio retira el capítulo entero que ya leíste y deja sus partes | «Sigue por el 16.2» | `next_unread()` mira también si el entero está leído |
+
+### 3.9 · Probarlo
+
+`.claude/plan-manga/arnes/biblioteca.py`, siempre sobre una caja de arena: `esquema`, `registro`, `estados`, `identidad`, `cuentas`, `progreso`, `puente`, `preferencias` y `averias` se pueden lanzar a la vez; `matar` y `ritmo` matan procesos de verdad; `tiempos`, solo y en el disco de la aplicación.
