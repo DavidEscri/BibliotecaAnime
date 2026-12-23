@@ -38,7 +38,7 @@ from APIs.resolvers.base import MediaSource
 from dataPersistence.animesPersistence import AnimeStatus, AnimeRecord
 from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, RelatedCard, RelatedGrid, \
     SeasonCarousel, SeasonLink, format_chip
-from gui.components.poster_grid import PosterGrid, PosterItem
+from gui.components.recommendations_tab import RECOMMENDATION_POSTER, Exclusion, RecommendationsTab
 from gui.components.seen_bar import SeenBar
 from gui.components.sheet_poster import SheetPoster
 from gui.components.sheet_text import SheetText
@@ -48,6 +48,7 @@ from gui.components.tab_bar import TabBar
 from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished, player_icon
 from gui.franchise_service import FormatHint, FranchiseLine, closest_related, deduce_format_from_title
 from gui.library_item import statuses_of
+from gui.media_source import CatalogItem
 from gui.sheet_history import BackLink, SheetVisit
 from gui.theme import Metrics, Theme
 from utils.utils import refactor_genre_text, download_poster, find_cached_poster_path, \
@@ -154,15 +155,8 @@ END_CARD_TITLE_W = 150
 TAB_EPISODES = "episodes"
 TAB_RELATIONS = "relations"
 TAB_RECOMMENDATIONS = "recommendations"
-#: «Te puede interesar»: cuántos se enseñan a la vez, por cuántos géneros del
-#: anime se busca, a qué tamaño y la separación entre la explicación, los
-#: pósters y el botón de abajo.
-RECOMMENDATIONS_SHOWN = 4
+#: «Te puede interesar»: por cuántos géneros del anime se busca.
 RECOMMENDATION_GENRES = 2
-RECOMMENDATION_POSTER = Metrics.GRID5_POSTER
-RECOMMENDATIONS_GAP = 12
-#: Lo que la fila de las recomendaciones conserva su alto al repintarse; Tk recoloca en unos 15 ms.
-REC_KEEP_HEIGHT_MS = 200
 #: Separación entre los bloques de la pestaña de relacionados.
 RELATIONS_BLOCK_GAP = 26
 RELATIONS_GROUP_GAP = 20
@@ -689,22 +683,6 @@ class AnimeWindowViewer:
         # --- Te puede interesar --------------------------------------------
         #: Géneros por los que se busca: los primeros del anime que tienen equivalente común.
         self.__rec_genres: List[AnimeGenreFilter] = []
-        self.__rec_reason: Optional[ctk.CTkFrame] = None
-        self.__rec_reason_labels: List[ctk.CTkLabel] = []
-        self.__rec_grid: Optional[PosterGrid] = None
-        self.__rec_button: Optional[ctk.CTkButton] = None
-        #: Lo que queda tras filtrar, en el orden del proveedor, con su fila guardada si la tiene.
-        self.__rec_candidates: List[Tuple[AnimeInfo, Optional[AnimeRecord]]] = []
-        #: Slugs ya vistos en alguna página, para no contar dos veces lo que repita el sitio.
-        self.__rec_seen: set = set()
-        self.__rec_dropped_finished: int = 0
-        self.__rec_dropped_franchise: int = 0
-        self.__rec_next_page: int = 1
-        self.__rec_last_page: int = 1
-        #: Primer candidato a la vista: 0 o RECOMMENDATIONS_SHOWN.
-        self.__rec_view: int = 0
-        #: Última búsqueda pedida: una respuesta con otro número llega tarde.
-        self.__rec_request_seq: int = 0
 
         # --- Reproductor acoplado ------------------------------------------
         self.__player: Optional[VideoPlayer] = None
@@ -1687,88 +1665,30 @@ class AnimeWindowViewer:
     # Te puede interesar
     # ------------------------------------------------------------------
     def __build_recommendations_tab(self, body: ctk.CTkFrame, _tools: ctk.CTkFrame) -> None:
-        """Por qué se recomienda, cuatro pósters y el botón para ver otros cuatro.
+        """La búsqueda por géneros se pide aquí, al abrir la pestaña: abrir la ficha no sale a la red."""
+        genres, provider_id = list(self.__rec_genres), self.provider_id
 
-        La búsqueda se pide aquí, al abrir la pestaña: abrir la ficha no sale a la red.
-        """
-        self.__rec_reason = ctk.CTkFrame(body, height=1, fg_color=Theme.TRANSPARENT)
-        self.__rec_reason.grid(row=0, column=0, sticky="w")
-        text_font = Theme.font(*Theme.T_UI)
-        self.__rec_reason_labels = [
-            ctk.CTkLabel(self.__rec_reason, text="", font=text_font, text_color=Theme.TXT_3, height=20),
-            ctk.CTkLabel(self.__rec_reason, text="", font=Theme.font(Theme.T_UI[0], True), text_color=Theme.TXT,
-                         height=20),
-            ctk.CTkLabel(self.__rec_reason, text="", font=text_font, text_color=Theme.TXT_3, height=20),
-        ]
-        for column, label in enumerate(self.__rec_reason_labels):
-            label.grid(row=0, column=column, padx=(0 if column == 0 else 5, 0))
-
-        self.__rec_grid = PosterGrid(body, columns=RECOMMENDATIONS_SHOWN, poster_size=RECOMMENDATION_POSTER,
-                                     on_click=self.__open_recommendation, max_columns=RECOMMENDATIONS_SHOWN)
-        self.__rec_grid.grid(row=1, column=0, sticky="ew", pady=(RECOMMENDATIONS_GAP, 0))
-        self.__rec_button = ctk.CTkButton(
-            body,
-            text="",
-            width=1,
-            height=30,
-            corner_radius=Metrics.RADIUS_CONTROL,
-            font=Theme.font(Theme.T_UI[0], True),
-            fg_color=Theme.TRANSPARENT,
-            hover_color=Theme.ACCENT_SOFT,
-            text_color=Theme.ACCENT,
-            command=self.__on_recommendations_button
-        )
-        self.__request_recommendations(view=0, may_continue=True)
-
-    def __request_recommendations(self, view: int, may_continue: bool) -> None:
-        """Pide en un hilo la página siguiente de la búsqueda por géneros, al proveedor de la ficha y sin fallback.
-
-        :param view: Primer candidato que se enseñará cuando llegue.
-        :param may_continue: Si puede pedir una página más, sin que nadie la pida, cuando
-            tras filtrar no lleguen para llenar la vista.
-        """
-        self.__rec_request_seq += 1
-        request = self.__rec_request_seq
-        page, genres, provider_id = self.__rec_next_page, list(self.__rec_genres), self.provider_id
-        self.__show_recommendations_loading(view)
-        main_window = self.main_window
-
-        def _search():
+        def _search(page: int) -> Tuple[List[AnimeInfo], int]:
             # strict=True: los slugs tienen que ser del proveedor de la ficha, que es con el que se abren.
-            animes, last_page = self.anime_provider_mgr.search_animes_by_genres_and_order(
+            return self.anime_provider_mgr.search_animes_by_genres_and_order(
                 genres, AnimeOrderFilter.CALIFICACIÓN.value, page, provider_id=provider_id, strict=True)
-            try:
-                main_window.after(0, self.__on_recommendations, request, page, animes, last_page, view,
-                                  may_continue)
-            except RuntimeError:
-                pass
 
-        threading.Thread(target=_search, daemon=True).start()
+        RecommendationsTab(
+            body,
+            genres=[refactor_genre_text(genre.name) for genre in genres],
+            noun="animes",
+            provider_name=self.anime_provider_mgr.get_provider_name(provider_id),
+            search=_search,
+            judge=self.__judge_recommendations,
+            find_cover=lambda item: find_cached_poster_path(item.key),
+            load_covers=lambda items, on_cover: self.__load_posters(
+                [(item.key, item.payload.poster or None, None) for item in items], on_cover, RECOMMENDATION_POSTER),
+            # Por el camino de los relacionados: su fila si la tiene, y esta ficha en el historial.
+            on_open=lambda item: self.__open_related(item.payload.id, item.title)
+        )
 
-    def __on_recommendations(self, request: int, page: int, animes: List[AnimeInfo], last_page: int, view: int,
-                             may_continue: bool) -> None:
-        """Filtra la página llegada y pinta. En el hilo de Tk, y puede llegar tarde."""
-        if request != self.__rec_request_seq or self.__rec_grid is None or not self.__rec_grid.winfo_exists():
-            return
-        if not animes:
-            # El gestor devuelve lo mismo cuando el sitio falla que cuando no hay nada, y una
-            # búsqueda por géneros del propio sitio no viene vacía: se trata como un fallo.
-            self.__rec_last_page = page - 1
-            if not self.__rec_seen:
-                self.__show_recommendations_error()
-            else:
-                self.__show_recommendations(view)
-            return
-        self.__rec_next_page, self.__rec_last_page = page + 1, max(1, last_page)
-        self.__add_recommendation_candidates(animes)
-        if (may_continue and len(self.__rec_candidates) < view + RECOMMENDATIONS_SHOWN
-                and self.__rec_next_page <= self.__rec_last_page):
-            self.__request_recommendations(view, may_continue=False)
-            return
-        self.__show_recommendations(view)
-
-    def __add_recommendation_candidates(self, animes: List[AnimeInfo]) -> None:
-        """Quita de la página el propio anime, su franquicia y lo finalizado, y cuenta lo quitado.
+    def __judge_recommendations(self, animes: List[AnimeInfo]) -> List[Tuple[CatalogItem, Optional[Exclusion]]]:
+        """Quita de una página el propio anime y aparta su franquicia y lo finalizado.
 
         La franquicia es la que se conoce sin red: los relacionados de la ficha y lo
         que haya recorrido la pestaña de relacionados. Lo guardado se busca como los
@@ -1778,128 +1698,19 @@ class AnimeWindowViewer:
         records_by_slug = {str(record.anime_id): record for record in records}
         franchise = self.main_window.franchise_service.known_franchise_ids(self.anime_info, self.provider_id)
         own_ids = {str(self.anime_info.id), self.persistence_anime_id}
+        judged: List[Tuple[CatalogItem, Optional[Exclusion]]] = []
         for anime in animes:
             anime_id = str(anime.id)
-            if anime_id in self.__rec_seen or anime_id in own_ids:
+            if anime_id in own_ids:
                 continue
-            self.__rec_seen.add(anime_id)
             if anime_id in franchise:
-                self.__rec_dropped_franchise += 1
+                judged.append((CatalogItem(anime_id, anime.title, payload=anime), Exclusion.SAME_SERIES))
                 continue
             anime_record = records_by_slug.get(anime_id) or find_saved_duplicate(
                 records, anime.title, exclude_anime_id=self.persistence_anime_id)
-            if anime_record is not None and anime_record.is_finished:
-                self.__rec_dropped_finished += 1
-                continue
-            self.__rec_candidates.append((anime, anime_record))
-
-    def __show_recommendations_loading(self, view: int) -> None:
-        """Cuatro pósters vacíos mientras llega la búsqueda."""
-        if view == 0 and not self.__rec_candidates:
-            self.__set_rec_reason(f"Buscando animes de {self.__rec_genres_text(' y ')}…")
-        else:
-            self.__set_rec_reason(f"Buscando otros {RECOMMENDATIONS_SHOWN}…")
-        self.__show_rec_items([PosterItem(key=None, title="") for _ in range(RECOMMENDATIONS_SHOWN)])
-        self.__rec_button.grid_remove()
-
-    def __show_rec_items(self, items: List[PosterItem]) -> None:
-        """Repinta la rejilla de recomendaciones sin que la ficha salte arriba.
-
-        Cada celda nueva pide 200 px hasta que Tk coloca lo que lleva dentro, y ese
-        instante más baja basta para que el lienzo recorte el desplazamiento a cero.
-        La fila conserva su alto mientras tanto.
-        """
-        body = self.__rec_grid.master
-        row = self.__rec_grid.grid_info()["row"]
-        body.grid_rowconfigure(row, minsize=self.__rec_grid.winfo_height() + RECOMMENDATIONS_GAP)
-        self.__rec_grid.show(items)
-        self.main_window.after(REC_KEEP_HEIGHT_MS,
-                               lambda: body.winfo_exists() and body.grid_rowconfigure(row, minsize=0))
-
-    def __show_recommendations(self, view: int) -> None:
-        """Pinta los candidatos a partir de ``view``, con su sello si ya son tuyos, y el botón que toque."""
-        self.__rec_view = view
-        if not self.__rec_candidates:
-            self.__set_rec_reason(f"No hay más animes de {self.__rec_genres_text(' y ')} que no tengas terminados")
-            self.__rec_grid.clear()
-            self.__rec_button.grid_remove()
-            return
-
-        self.__set_rec_reason("Porque te gusta", self.__rec_genres_text(" · "), self.__rec_dropped_text())
-        items: List[PosterItem] = []
-        jobs: List[Tuple[str, Optional[str], Optional[str]]] = []
-        for anime, anime_record in self.__rec_candidates[view:view + RECOMMENDATIONS_SHOWN]:
-            key = str(anime.id)
-            poster_path = find_cached_poster_path(key)
-            status = library_status(anime_record)
-            items.append(PosterItem(key=key, title=anime.title, poster_path=poster_path,
-                                    badge=StatusPill.text(status) if status is not None else None,
-                                    badge_status=status))
-            if poster_path is None:
-                jobs.append((key, anime.poster or None, None))
-        self.__show_rec_items(items)
-        self.__load_posters(jobs, self.__on_recommendation_poster, RECOMMENDATION_POSTER)
-
-        if view > 0:
-            self.__show_rec_button("← Ver los primeros")
-        elif len(self.__rec_candidates) > RECOMMENDATIONS_SHOWN:
-            self.__show_rec_button(f"Ver otros {RECOMMENDATIONS_SHOWN} →")
-        else:
-            self.__rec_button.grid_remove()
-
-    def __show_recommendations_error(self) -> None:
-        """La búsqueda no ha devuelto nada: se dice y se ofrece repetirla, solo a mano."""
-        provider_name = self.anime_provider_mgr.get_provider_name(self.provider_id)
-        self.__set_rec_reason(f"No se han podido buscar animes de {self.__rec_genres_text(' y ')} en {provider_name}.")
-        self.__rec_grid.clear()
-        self.__show_rec_button("Reintentar")
-
-    def __on_recommendations_button(self) -> None:
-        """«Ver otros 4», «← Ver los primeros» o «Reintentar». Solo sale a la red si lo bajado no llega para cuatro más."""
-        if not self.__rec_seen:
-            self.__request_recommendations(view=0, may_continue=True)
-        elif self.__rec_view > 0:
-            self.__show_recommendations(0)
-        elif (len(self.__rec_candidates) < 2 * RECOMMENDATIONS_SHOWN
-              and self.__rec_next_page <= self.__rec_last_page):
-            self.__request_recommendations(RECOMMENDATIONS_SHOWN, may_continue=False)
-        else:
-            self.__show_recommendations(RECOMMENDATIONS_SHOWN)
-
-    def __show_rec_button(self, text: str) -> None:
-        self.__rec_button.configure(text=text)
-        self.__rec_button.grid(row=2, column=0, sticky="e")
-
-    def __set_rec_reason(self, *parts: str) -> None:
-        """Rellena la línea de arriba: texto en gris, géneros en negrita y lo quitado en gris. Lo vacío se esconde."""
-        for label, text in zip(self.__rec_reason_labels, list(parts) + [""] * len(self.__rec_reason_labels)):
-            label.configure(text=text)
-            if text:
-                label.grid()
-            else:
-                label.grid_remove()
-
-    def __rec_genres_text(self, separator: str) -> str:
-        return separator.join(refactor_genre_text(genre.name) for genre in self.__rec_genres)
-
-    def __rec_dropped_text(self) -> str:
-        """«· se han quitado 2 que ya has terminado y 1 de esta misma franquicia», o nada."""
-        parts = []
-        if self.__rec_dropped_finished:
-            parts.append(f"{self.__rec_dropped_finished} que ya has terminado")
-        if self.__rec_dropped_franchise:
-            parts.append(f"{self.__rec_dropped_franchise} de esta misma franquicia")
-        return f"· se han quitado {' y '.join(parts)}" if parts else ""
-
-    def __on_recommendation_poster(self, key: str, image: Image.Image) -> None:
-        if self.__rec_grid is not None and self.__rec_grid.winfo_exists():
-            self.__rec_grid.set_poster(key, image)
-
-    def __open_recommendation(self, key: Any) -> None:
-        """Abre una recomendación por el camino de los relacionados: su fila si la tiene, y esta ficha en el historial."""
-        anime = next((anime for anime, _ in self.__rec_candidates if str(anime.id) == str(key)), None)
-        if anime is not None:
-            self.__open_related(anime.id, anime.title)
+            judged.append((CatalogItem(anime_id, anime.title, status=library_status(anime_record), payload=anime),
+                           Exclusion.FINISHED if anime_record is not None and anime_record.is_finished else None))
+        return judged
 
     # ------------------------------------------------------------------
     # Lista de episodios

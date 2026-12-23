@@ -85,6 +85,7 @@ a = Analysis(
         'gui.components.pager',
         'gui.components.poster_grid',
         'gui.components.rating_stars',
+        'gui.components.recommendations_tab',
         'gui.components.release_section',
         'gui.components.resume_card',
         'gui.components.seen_bar',
