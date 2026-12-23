@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "poster_grid.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Rejilla de pósters: el componente que comparten nuevos, favoritos, finalizados, buscar y «Te puede interesar».
@@ -186,7 +186,7 @@ class PosterGrid(ctk.CTkFrame):
 
         Una columna ocupa el póster más el hueco entre pósters. El margen
         izquierdo del contenido no entra en la cuenta: la vista coloca la rejilla
-        con ``padx=(OUTER_PAD_X, 0)`` y ``winfo_width()`` ya lo deja fuera.
+        con ``padx=(OUTER_PAD_X, 0)`` y su ancho medido ya lo deja fuera.
 
         Nunca devuelve menos de 1: con la ventana muy estrecha es preferible que
         la rejilla se salga por la derecha —como ya hacía— a que no pinte nada.
@@ -198,7 +198,7 @@ class PosterGrid(ctk.CTkFrame):
         return columns if self.__max_columns is None else min(columns, self.__max_columns)
 
     def __available_width(self) -> int:
-        """Ancho útil, o 0 si todavía no hay nada que medir.
+        """Ancho útil a escala 1, como el póster y el hueco, o 0 si todavía no hay nada que medir.
 
         Mientras el widget no está mapeado ``winfo_width()`` vale 1. En ese caso el
         ancho sale del contenedor menos el hueco con el que esta misma clase obliga
@@ -207,11 +207,11 @@ class PosterGrid(ctk.CTkFrame):
         """
         width = self.winfo_width()
         if width > 1:
-            return width
+            return Metrics.to_logical(self, width)
         parent_width = self.master.winfo_width() if self.master is not None else 1
         if parent_width <= 1:
             return 0
-        return parent_width - self.OUTER_PAD_X
+        return Metrics.to_logical(self, parent_width) - self.OUTER_PAD_X
 
     def __on_configure(self, _event=None) -> None:
         """Anota que hay que repintar, pero solo si cambia el número de columnas.

@@ -583,6 +583,7 @@ el botón que había aquí.
 | `Theme.clear_font_cache()` | Solo hace falta si se destruye la raíz de Tk |
 | `Metrics` | Las medidas de `DISENO.md` §3 |
 | `Metrics.pill_radius(alto)` | Radio de una píldora: la mitad de su alto |
+| 🆕 `Metrics.to_logical(widget, píxeles)` | *(2026-12-23)* De píxeles físicos a escala 1. La usan `PosterGrid`, `GenreChips`, `RelatedGrid` y la ficha ([regla R25](10-invariantes-y-trampas.md)) |
 | `ColorToken` | Alias de `Tuple[str, str]` |
 
 **Dependencias**: solo `customtkinter` y `typing`. **No importa nada del proyecto**, y por eso puede
@@ -757,6 +758,7 @@ Flujo en [03 §18](03-flujos-de-ejecucion.md). Las anclas de la tabla siguiente 
 | 🆕 `__on_window_configure()` / `__on_close()` | `:309`, `:314` — reajustar el reproductor también cuando cambia **solo el alto** (sin argumentos desde el 2026-10-27: el filtro ya está en Tcl); parar mpv antes de destruir la ventana (`WM_DELETE_WINDOW`) |
 | `create_sidebar_frame` / `create_content_frame` | |
 | `__config_main_window()` | `:96-108` — título, geometría, icono, **`fg_color=Theme.BG` de la raíz de Tk** (`:104`) y pesos de la rejilla |
+| 🆕 `deiconify()` / `__work_area()` / `__title_bar_height()` | *(2026-12-23)* si 1440 × 910 no cabe en el área de trabajo, la primera vez se muestra maximizada ([06 §2](06-gui-y-vistas.md), [regla R26](10-invariantes-y-trampas.md)) |
 | `load_sidebar_buttons()` | instancia las 6 vistas + **desplegable de proveedor y su pin** (en un frame propio) + selector de apariencia |
 | `__apply_saved_provider_preference()` | lee `DB_user.db`, **convierte el texto a `AnimeProviderId`** (`:236`), aplica el proveedor fijado y recuerda cuál es; una preferencia inválida —texto huérfano o proveedor no registrado— solo avisa por consola y deja el pin sin marcar |
 | `change_anime_provider_event(nombre)` | `set_default` + recargar recientes. **No persiste**: eso es el pin ([13 §12](13-selector-de-proveedor.md)) |

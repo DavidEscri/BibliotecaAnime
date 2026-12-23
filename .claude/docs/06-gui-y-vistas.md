@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-10-28 · rama `release/0.5.0` · último commit de código **`7bbbb3c`** |
-| **Última revisión** | 2026-11-08 (**citas a trampas**): las citas a [10](10-invariantes-y-trampas.md) siguen su renumeración (37 trampas), y las de las trampas que pasaron a [05](05-proveedores-y-scraping.md) o a [09 §6m](09-verificacion-y-pruebas.md) apuntan allí. Antes, 2026-10-30 (**el reproductor no congela la ventana**): §12 —`play()` exige que el dueño haya cargado libmpv en un hilo, y la ficha enseña «Cargando las librerías del reproductor» antes que la tarjeta del episodio ([regla R24](10-invariantes-y-trampas.md))—. Antes, 2026-10-28 (**versión 0.5.0**): **§5 reescrito**: las vistas construyen en **su página**, que `clear_frame()` esconde y `show_view()` reutiliza si la firma de datos coincide (B13); §2 al día (`show_view`, `franchise_service`). La ficha (**§8**) gana la **línea de temporadas** en la cabecera, **pestañas perezosas** (Episodios · Temporadas y relacionados · Te puede interesar), el carrusel, los grupos por formato, «← Volver a …» y la tarjeta de fin con la secuela. §6 gana **`TabBar`** y **`franchise_cards`** (**15** componentes), y `PosterGrid` sus `max_columns` y `set_poster()`. Antes, 2026-10-27 (**`<Configure>` de la raíz**, B17): `MainWindow` filtra en Tcl los `<Configure>` que no son de la ventana, el suyo y el de CTk; el reproductor se sigue reajustando al cambiar solo el alto (§12, `relayout()`). Antes, 2026-10-27 (**refresco de episodios**): «Viendo» y «Pendientes» se suscriben a `EpisodeRefresher` y repintan en el sitio; `AnimeRow` y `SidePanel` ganan `update_record()`. Antes, 2026-10-20 (**reproductor in-app**): **§12 nuevo**, el reproductor acoplado —`player_frame` encima de `content_frame`, la columna de información, `VideoPlayer` y `PlayerControls` (con su parámetro `floating`), las tarjetas de estado y la pantalla completa con barra flotante—; `VideoPlayer` entra en el mapa como **12.º componente**; `Theme` gana `VIDEO_BG` (**24** tokens) y `Metrics` las medidas `PLAYER_*`; `MainWindow` gana `player_frame` y seis métodos; la ficha pide los servidores en un hilo daemon y `__play_video()` ya no es solo `webbrowser.open()`; §10 gana el hilo de mpv. Antes, 2026-09-02 (**rejillas adaptables y sinopsis**): `PosterGrid` deja de tener un número fijo de columnas y lo **calcula del ancho**, con `on_columns_changed` para que la vista repagine; `Pager` estrena `set_page_size()`; el tamaño de página pasa de ser una constante a ser `columnas × 2 filas`. La ficha quita el tope de 74 caracteres de la sinopsis y estrena `wrap_synopsis()`, porque `wraplength` no puede con los saltos que trae el proveedor ([reglas R12 y R13](10-invariantes-y-trampas.md)). Antes, 2026-09-01 (**abrir la ficha por un episodio**): la ficha estrena `focus_episode` / `force_ascending` y dos métodos (`__focus_on_episode`, `__scroll_to_episode`); `AnimeRow` corrige sus ataduras —el clic saltaba el botón pero no su interior, así que la píldora **nunca ejecutó su `command`** ([regla R11](10-invariantes-y-trampas.md))—; «Viendo» y «Pendientes» dejan de llevar al anime y llevan al episodio. Antes, 2026-09-01 (**ancho de las fichas de género**): `GenreChips` explica **quién decide el ancho de una ficha** y por qué el componente tiene que contarlo él ([regla R10](10-invariantes-y-trampas.md)); se añade la regla general de que en CustomTkinter `width` es una petición, no un contrato. Antes, 2026-09-01 (**refresco de la banda «Retomar»**): `ResumeBand` y `ResumeCard` estrenan `update_record()`; la portada pasa a ser la **única vista que sale a la red por datos ya guardados**, y se explica por qué va sin *fallback*. Antes, 2026-09-01 (**hover de la lista de episodios**): `EpisodeRow` ata el hover a todos sus hijos y guarda la fila resaltada en un atributo de clase; se explica por qué `AnimeRow` no sufre lo mismo, y la regla de `bind()` gana su consecuencia con el ratón real. Antes, 2026-08-31 (**fondo de la pantalla de carga**): el apartado *Arranque* explica que la pantalla de carga es la ventana entera pintada de `Theme.BG`, y qué se veía antes. Antes, 2026-08-21 (**rediseño de interfaz, fases 1-9**): documento **reescrito entero**. Nacen `gui/theme.py` y los **11** componentes de `gui/components/`; la barra lateral pasa de seis botones sueltos a un `Sidebar` plegable; `SidebarButton` deja de ser un widget; las 6 vistas se rehacen y la ficha crece de 1 156 a 1 734 líneas |
+| **Última revisión** | 2026-12-23 (**escalado de Windows**): §1 —`Metrics.to_logical()` y `ellipsize()` con la fuente escalada—, §2 —la ventana arranca maximizada si no cabe— y §6 y §7 —columnas y envuelto a escala 1— ([reglas R25 y R26](10-invariantes-y-trampas.md)). Antes, 2026-11-08 (**citas a trampas**): las citas a [10](10-invariantes-y-trampas.md) siguen su renumeración (37 trampas), y las de las trampas que pasaron a [05](05-proveedores-y-scraping.md) o a [09 §6m](09-verificacion-y-pruebas.md) apuntan allí. Antes, 2026-10-30 (**el reproductor no congela la ventana**): §12 —`play()` exige que el dueño haya cargado libmpv en un hilo, y la ficha enseña «Cargando las librerías del reproductor» antes que la tarjeta del episodio ([regla R24](10-invariantes-y-trampas.md))—. Antes, 2026-10-28 (**versión 0.5.0**): **§5 reescrito**: las vistas construyen en **su página**, que `clear_frame()` esconde y `show_view()` reutiliza si la firma de datos coincide (B13); §2 al día (`show_view`, `franchise_service`). La ficha (**§8**) gana la **línea de temporadas** en la cabecera, **pestañas perezosas** (Episodios · Temporadas y relacionados · Te puede interesar), el carrusel, los grupos por formato, «← Volver a …» y la tarjeta de fin con la secuela. §6 gana **`TabBar`** y **`franchise_cards`** (**15** componentes), y `PosterGrid` sus `max_columns` y `set_poster()`. Antes, 2026-10-27 (**`<Configure>` de la raíz**, B17): `MainWindow` filtra en Tcl los `<Configure>` que no son de la ventana, el suyo y el de CTk; el reproductor se sigue reajustando al cambiar solo el alto (§12, `relayout()`). Antes, 2026-10-27 (**refresco de episodios**): «Viendo» y «Pendientes» se suscriben a `EpisodeRefresher` y repintan en el sitio; `AnimeRow` y `SidePanel` ganan `update_record()`. Antes, 2026-10-20 (**reproductor in-app**): **§12 nuevo**, el reproductor acoplado —`player_frame` encima de `content_frame`, la columna de información, `VideoPlayer` y `PlayerControls` (con su parámetro `floating`), las tarjetas de estado y la pantalla completa con barra flotante—; `VideoPlayer` entra en el mapa como **12.º componente**; `Theme` gana `VIDEO_BG` (**24** tokens) y `Metrics` las medidas `PLAYER_*`; `MainWindow` gana `player_frame` y seis métodos; la ficha pide los servidores en un hilo daemon y `__play_video()` ya no es solo `webbrowser.open()`; §10 gana el hilo de mpv. Antes, 2026-09-02 (**rejillas adaptables y sinopsis**): `PosterGrid` deja de tener un número fijo de columnas y lo **calcula del ancho**, con `on_columns_changed` para que la vista repagine; `Pager` estrena `set_page_size()`; el tamaño de página pasa de ser una constante a ser `columnas × 2 filas`. La ficha quita el tope de 74 caracteres de la sinopsis y estrena `wrap_synopsis()`, porque `wraplength` no puede con los saltos que trae el proveedor ([reglas R12 y R13](10-invariantes-y-trampas.md)). Antes, 2026-09-01 (**abrir la ficha por un episodio**): la ficha estrena `focus_episode` / `force_ascending` y dos métodos (`__focus_on_episode`, `__scroll_to_episode`); `AnimeRow` corrige sus ataduras —el clic saltaba el botón pero no su interior, así que la píldora **nunca ejecutó su `command`** ([regla R11](10-invariantes-y-trampas.md))—; «Viendo» y «Pendientes» dejan de llevar al anime y llevan al episodio. Antes, 2026-09-01 (**ancho de las fichas de género**): `GenreChips` explica **quién decide el ancho de una ficha** y por qué el componente tiene que contarlo él ([regla R10](10-invariantes-y-trampas.md)); se añade la regla general de que en CustomTkinter `width` es una petición, no un contrato. Antes, 2026-09-01 (**refresco de la banda «Retomar»**): `ResumeBand` y `ResumeCard` estrenan `update_record()`; la portada pasa a ser la **única vista que sale a la red por datos ya guardados**, y se explica por qué va sin *fallback*. Antes, 2026-09-01 (**hover de la lista de episodios**): `EpisodeRow` ata el hover a todos sus hijos y guarda la fila resaltada en un atributo de clase; se explica por qué `AnimeRow` no sufre lo mismo, y la regla de `bind()` gana su consecuencia con el ratón real. Antes, 2026-08-31 (**fondo de la pantalla de carga**): el apartado *Arranque* explica que la pantalla de carga es la ventana entera pintada de `Theme.BG`, y qué se veía antes. Antes, 2026-08-21 (**rediseño de interfaz, fases 1-9**): documento **reescrito entero**. Nacen `gui/theme.py` y los **11** componentes de `gui/components/`; la barra lateral pasa de seis botones sueltos a un `Sidebar` plegable; `SidebarButton` deja de ser un widget; las 6 vistas se rehacen y la ficha crece de 1 156 a 1 734 líneas |
 | **Cubre** | `src/gui/theme.py`, `src/gui/components/**` (incluido `video_player.py`), `src/gui/main_window.py`, `src/gui/anime_window.py`, `src/gui/sidebarButtons/**`, `src/utils/buttons/utilsButtons.py` |
 
 Procedencia: ✅ verificado en ejecución (arranque real de la GUI) · 📖 leído en código · ⚠️ sin verificar.
@@ -63,17 +63,24 @@ Dos clases sin estado:
 - **`Metrics`** — las medidas de `DISENO.md` §3: anchos de barra, tamaños de póster, altos de fila,
   radios.
 
-Tres cosas que no son obvias:
+Cuatro cosas que no son obvias:
 
 | | |
 |---|---|
 | `Theme.font(size, bold, mono)` | Las fuentes **no** son constantes de módulo: un `CTkFont` necesita que ya exista la raíz de Tk, así que a nivel de módulo el import reventaría. Se cachean por `(tamaño, negrita, mono)` |
-| `Theme.ellipsize(texto, fuente, ancho, líneas)` | 🔴 `wraplength` **no** limita a dos líneas, y un `CTkLabel` **no** se recorta a su `height`: envuelve todo lo que haga falta y crece. Todo título de ancho fijo pasa por aquí ([trampa 17](10-invariantes-y-trampas.md)) |
+| `Theme.ellipsize(texto, fuente, ancho, líneas)` | 🔴 `wraplength` **no** limita a dos líneas, y un `CTkLabel` **no** se recorta a su `height`: envuelve todo lo que haga falta y crece. Todo título de ancho fijo pasa por aquí ([trampa 17](10-invariantes-y-trampas.md)). 🆕 Con Windows escalado mide con la fuente que se va a pintar, que se redondea a píxeles enteros |
+| `Metrics.to_logical(widget, píxeles)` 🆕 | 🔴 `winfo_width()` y `event.width` dan píxeles **físicos**, y todo lo de `Metrics` es **lógico**. Quien mida algo para compararlo con una medida o para usarlo de `wraplength` lo convierte aquí. Al 100 % no hace nada ([regla R25](10-invariantes-y-trampas.md)) |
 | `Metrics.POSTER_CACHE_SIZE` | Está **duplicado a mano** en `utils/utils.py:24-33`, con un comentario que nombra a su pareja. `utils/` no puede importar de `gui/` ([01 §2](01-arquitectura.md)) |
 
 ✅ Verificado el 2026-08-21 y de nuevo al cerrar cada fase del reproductor (último, 2026-10-20):
 `git grep -nE "#[0-9A-Fa-f]{6}" -- src/` devuelve **solo** `src/gui/theme.py`. Ni un color literal en
 el resto del árbol.
+
+🆕 **`TXT_3` se aclara a `("#5F6875", "#8A93A1")`** (2026-12-23, decisión del usuario; era
+`("#7C8593", "#6F7885")`). El texto terciario pasa de 3,1-4,2:1 a **4,7-6,1:1** sobre `BG`, `PANEL`,
+`CARD` y `CARD_HOVER`, por encima del 4,5:1 recomendado. ⚠️ A cambio queda más cerca de `TXT_2` (1,24:1
+entre los dos en claro, 1,39:1 en oscuro): se distinguen porque `TXT_3` va además en otro tamaño o en
+mayúsculas. **Ningún estado puede depender solo de la diferencia entre esos dos grises.**
 
 🆕 **`VIDEO_BG = ("#000000", "#000000")`** (2026-09-24) es el único token que pidió el reproductor:
 el fondo de la superficie y de sus tarjetas, **igual en los dos temas**, porque las bandas negras las
@@ -114,6 +121,13 @@ vista muta directamente.
 | `enter_player_fullscreen()` / `exit_player_fullscreen()` / `is_player_fullscreen()` 🆕 | Pantalla completa **manual**, en el monitor de la ventana ([trampa 28](10-invariantes-y-trampas.md)) |
 
 ### Arranque
+
+🆕 **La ventana nace a 1440 × 910 centrada, o maximizada si no cabe** (2026-12-23).
+`__config_main_window()` compara ese tamaño, ya escalado, con el área de trabajo de la pantalla
+principal menos la barra de título. En un 1920 × 1080 cabe al 100 % y no al 125 % (serían
+1800 × 1137). Si no cabe, deja como tamaño «restaurado» el mayor que sí quepa, y `deiconify()` la
+maximiza la primera vez que se muestra, de modo que se pinta una sola vez
+([regla R26](10-invariantes-y-trampas.md)).
 
 0. `__init__` registra los tres proveedores y arranca `UserPersistence` **de forma síncrona** — el
    desplegable tiene que nacer con el valor guardado y el pin aplicado antes de la primera petición.
@@ -272,8 +286,8 @@ Rejilla que **ajusta sus columnas al ancho disponible**. Una celda es un **`CTkF
 UNA fila** de la rejilla, con el póster, el título (a dos líneas, vía `ellipsize`), un pie opcional y
 un hueco libre opcional (`extra_builder`). Así añadir o quitar una línea no toca ningún índice.
 
-🆕 **Cómo decide cuántas columnas** (2026-09-02): `columns_that_fit()` divide su `winfo_width()` entre
-`póster + GRID_GAP_X`. El parámetro `columns` dejó de fijar el número y ahora es solo la **referencia
+🆕 **Cómo decide cuántas columnas** (2026-09-02): `columns_that_fit()` divide su ancho —medido y
+pasado a escala 1 con `Metrics.to_logical()`— entre `póster + GRID_GAP_X`. El parámetro `columns` dejó de fijar el número y ahora es solo la **referencia
 del diseño**: se usa mientras la rejilla todavía no se puede medir, y de ella sale el tamaño de página
 inicial de la vista.
 
@@ -487,7 +501,8 @@ distingue:
 **Rejilla donde se mira, cascada donde se decide** (`DISENO.md` §6).
 
 🆕 **Las columnas ya no son un número fijo: salen del ancho** (2026-09-02). Los 6 y 5 de la tabla son
-lo que da la cuenta a 1440, que es el tamaño con el que se diseñó; maximizado a 1920 son **8 y 7**.
+lo que da la cuenta a 1440, que es el tamaño con el que se diseñó; maximizado a 1920 son **8 y 7**, y
+con Windows al 125 %, donde esa pantalla mide 1536, **6 y 5** (con la barra plegada, 7 y 6).
 Y con ellas se mueve el tamaño de página, porque la regla del diseño —«dos filas llenas, nunca una
 llena y otra coja»— solo se cumple si el número de página **acompaña** al de columnas: cada vista
 declara `ROWS_PER_PAGE = 2` y el resto lo calcula `PosterGrid`. A 1440 salen los 12 y 10 de siempre.
@@ -644,6 +659,8 @@ que se abren:
 «Ver otros 4» / «← Ver los primeros», y estados de cargando (las 4 celdas grises), vacío («No hay más
 animes de A y B que no tengas terminados») y error con **«Reintentar» a mano**. Sin la línea de
 géneros bajo cada póster de la maqueta: ningún resultado de búsqueda los trae.
+
+🆕 **Toda ficha se abre arriba del todo**, venga de donde venga ([regla R27](10-invariantes-y-trampas.md)).
 
 **Abrir un relacionado o una recomendación** reemplaza la ficha y deja **«← Volver a <título>»** arriba
 (P2). Si está guardado, se abre **su fila** con `open_saved_anime(..., history=…)` (trampa 13); si no,

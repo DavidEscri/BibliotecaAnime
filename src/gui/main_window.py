@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "main_window.py"
-__version__ = "0.11"
+__version__ = "0.12"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import copy
@@ -55,6 +55,10 @@ class MainWindow(ctk.CTk):
 
     MAIN_WINDOW_ANCHO = 1440
     MAIN_WINDOW_LARGO = 910
+
+    #: True mientras falte mostrar por primera vez una ventana que no cabe a su
+    #: tamaño de diseño. De clase, porque CTk puede llamar a deiconify() al construirse.
+    __start_maximized: bool = False
 
     def __init__(self):
         super().__init__()
@@ -114,20 +118,58 @@ class MainWindow(ctk.CTk):
         self.__bind_window_configure()
         self.show_loading_screen()
 
-    def __config_main_window(self):
+    def deiconify(self) -> None:
+        """Muestra la ventana; la primera vez, maximizada si el tamaño de diseño no cabe en la pantalla.
+
+        Se hace aquí porque mainloop() oculta la ventana y la vuelve a mostrar al
+        entrar, lo que deshace un maximizado anterior. Con ``after()`` se pintaría
+        antes de que el bucle atienda al hilo de arranque, que falla si espera más de 1 s.
+        """
+        if self.__start_maximized:
+            self.__start_maximized = False
+            self.state("zoomed")
+            return
+        super().deiconify()
+
+    def __config_main_window(self) -> None:
         """Configura tamaño, posición e icono de la ventana principal."""
         self.title("Mi Biblioteca")
-        pantalla_ancho = self.winfo_screenwidth()
-        pantalla_largo = self.winfo_screenheight()
-        x = int((pantalla_ancho / 2) - (self.MAIN_WINDOW_ANCHO / 2))
-        y = int((pantalla_largo / 2) - (self.MAIN_WINDOW_LARGO / 2))
-        self.geometry(f"{self.MAIN_WINDOW_ANCHO}x{self.MAIN_WINDOW_LARGO}+{x}+{y}")
+        # geometry() escala el tamaño pero no la posición, que va en píxeles
+        # físicos, igual que las medidas de la pantalla.
+        scaling = self._get_window_scaling()
+        width, height = round(self.MAIN_WINDOW_ANCHO * scaling), round(self.MAIN_WINDOW_LARGO * scaling)
+        left, top, right, bottom = self.__work_area()
+        free_height = bottom - top - self.__title_bar_height()
+        if width <= right - left and height <= free_height:
+            x = int((self.winfo_screenwidth() / 2) - (width / 2))
+            y = int((self.winfo_screenheight() / 2) - (height / 2))
+            self.geometry(f"{self.MAIN_WINDOW_ANCHO}x{self.MAIN_WINDOW_LARGO}+{x}+{y}")
+        else:
+            self.__start_maximized = True
+            # El tamaño al que vuelve al restaurarla: lo que quepa del de diseño.
+            width, height = min(width, right - left), min(height, free_height)
+            self.geometry(f"{int(width / scaling)}x{int(height / scaling)}"
+                          f"+{left + (right - left - width) // 2}+{top + (free_height - height) // 2}")
         self.iconbitmap(get_resource_path("resources/images/utils/app_icon.ico"))
         self.configure(fg_color=Theme.BG)
 
         self.grid_columnconfigure(0, weight=0)
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure((0, 1, 2), weight=1)
+
+    def __work_area(self) -> Tuple[int, int, int, int]:
+        """:return: (izquierda, arriba, derecha, abajo) de la pantalla principal sin la barra de tareas."""
+        rect = wintypes.RECT()
+        # 0x30 = SPI_GETWORKAREA.
+        if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(rect), 0):
+            return rect.left, rect.top, rect.right, rect.bottom
+        return 0, 0, self.winfo_screenwidth(), self.winfo_screenheight()
+
+    @staticmethod
+    def __title_bar_height() -> int:
+        """:return: Alto en píxeles de la barra de título, que geometry() no cuenta."""
+        # SM_CYCAPTION, SM_CYSIZEFRAME y SM_CXPADDEDBORDER.
+        return sum(ctypes.windll.user32.GetSystemMetrics(metric) for metric in (4, 33, 92))
 
     def __config_main_frames(self):
         """Prepara el contenedor de contenido; la barra lateral se construye después.
