@@ -121,6 +121,10 @@ class MangaProvider(ProviderBase, ABC):
         """
         raise UnsupportedError(f"{self.PROVIDER_NAME} no filtra por género")
 
+    def can_combine(self, genres: List[MangaGenre]) -> bool:
+        """:return: Si sabe buscar obras que cumplan todos esos géneros a la vez. No sale a la red."""
+        return False
+
     def get_updates_since(self, since: str) -> List[MangaInfo]:
         """Obras actualizadas desde una fecha, en los sitios que saben contestarlo.
 

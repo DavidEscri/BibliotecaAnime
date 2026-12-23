@@ -117,6 +117,17 @@ class CoverStore:
         if pending:
             threading.Thread(target=self.__download_all, args=(pending, on_ready), daemon=True).start()
 
+    def get(self, request: CoverRequest) -> bool:
+        """Baja una carátula en el hilo que llama, si no estaba ya.
+
+        :return: True si está en disco.
+        """
+        if not os.path.exists(request.path) and request.url and request.path not in self.__failed:
+            if self.__download(request) is False:
+                with self.__lock:
+                    self.__failed.add(request.path)
+        return os.path.exists(request.path)
+
     def __download_all(self, pending: List[CoverRequest], on_ready: Callable[[CoverRequest], None]) -> None:
         def _one(request: CoverRequest) -> None:
             saved = self.__download(request)

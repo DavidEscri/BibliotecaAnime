@@ -11,7 +11,6 @@ identidad de una obra es su número en la biblioteca, nunca el id de un sitio.
 """
 
 import os
-import webbrowser
 
 from datetime import datetime
 from enum import Enum
@@ -24,12 +23,12 @@ from APIs.common.manga_models import MangaGenre, MangaInfo, MangaOrder, Publicat
 from APIs.common.manga_rules import Match
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
-from dataPersistence.manga_records import ChapterProgress, MangaRecord
+from dataPersistence.manga_records import MangaRecord
 from gui.components.media_icons import manga_nav_icon
 from gui.library_item import LibraryItem, Progress, ReadingPlace, statuses_of
 from gui.manga.manga_catalog import FeedStatus, FoundWork, SearchState
 from gui.manga.manga_texts import (FORMAT_NAMES, PUBLICATION_NAMES, chapter_name, chapter_number, chapters_text,
-                                   genre_name, left_text, plural)
+                                   genre_name, left_text, plural, position_text)
 from gui.media_mode import MANGA_TITLES, DestinationKey
 from gui.media_source import (CatalogItem, CatalogSource, EmptyTexts, HomeState, LibrarySource, MediaFace,
                               MediaTexts, SearchPage, SearchRequest)
@@ -85,18 +84,11 @@ _NUMBERS = {2: "dos", 3: "tres", 4: "cuatro", 5: "cinco", 6: "seis"}
 _RULE_STEPS = 40
 
 
-def _position_text(position: ChapterProgress) -> str:
-    """:return: «por el 42 %» en un capítulo en tiras; en uno con páginas, «página 5 de 13»."""
-    if position.strips or not position.total_pages:
-        return f"por el {round(position.ratio * 100)} %"
-    return f"página {min(position.page + 1, position.total_pages)} de {position.total_pages}"
-
-
 def _progress(record: MangaRecord) -> Progress:
     """Compone los números y las frases del progreso de una obra."""
     done, total, new = record.read_count, record.total_count, record.new_count
     upcoming = record.next_chapter() if total else None
-    where = _position_text(upcoming[1]) if upcoming is not None and upcoming[1] is not None else ""
+    where = position_text(upcoming[1]) if upcoming is not None and upcoming[1] is not None else ""
 
     if not total:
         caption = "Sin capítulos registrados"
@@ -144,7 +136,7 @@ def _place(record: MangaRecord) -> Optional[ReadingPlace]:
         done, total = record.read_count, record.total_count
         text, steps, ratio = f"{done} de {total} leídos", _RULE_STEPS, done / total
     else:
-        where = _position_text(position)
+        where = position_text(position)
         by_pages = not position.strips and position.total_pages
         text = f"{where[0].upper()}{where[1:]}{'' if by_pages else ' del capítulo'}"
         steps = min(position.total_pages, _RULE_STEPS) if by_pages else _RULE_STEPS
@@ -270,24 +262,14 @@ class MangaLibrarySource(_MangaFace, LibrarySource):
     # Acciones
     # ------------------------------------------------------------------
     def open(self, key: str, at_next: bool = False) -> None:
-        """Abre una obra en la web de su sitio, por el capítulo que toca si se pide."""
-        record = self.__hub.library().get(int(key))
-        if record is None:
-            return
-        upcoming = record.next_chapter() if at_next else None
-        if upcoming is None:
-            self.__browse(record.web_url)
-            return
-        links = self.__hub.persistence.get_links(record.id)
-        # El sitio principal primero: a él le falta algún capítulo que otro sí tiene.
-        links.sort(key=lambda link: link.provider_id is not record.main_provider_id)
-        chapter = next((chapter for link in links for chapter in link.info.chapters or [] if chapter.key == upcoming[0]), None)
-        self.__browse(chapter.web_url if chapter is not None else record.web_url)
+        """Abre la ficha de una obra guardada, con el capítulo que toca a la vista si se pide."""
+        self.__hub.open_work(int(key), self.__next_key(key) if at_next else None)
 
-    @staticmethod
-    def __browse(url: Optional[str]) -> None:
-        if url:
-            webbrowser.open(url)
+    def __next_key(self, key: str) -> Optional[str]:
+        """:return: Clave del capítulo por el que toca seguir una obra."""
+        record = self.__hub.library().get(int(key))
+        upcoming = record.next_chapter() if record is not None else None
+        return upcoming[0] if upcoming is not None else None
 
     def start(self, key: str) -> None:
         if not self.__hub.persistence.set_status(int(key), LibraryStatus.WATCHING, True):
@@ -296,7 +278,8 @@ class MangaLibrarySource(_MangaFace, LibrarySource):
         self.__hub.library()
         # La obra ya no está en «Pendientes», así que se sigue donde sí está.
         self.__hub.main_window.navigate_to(DestinationKey.WATCHING)
-        self.open(key, at_next=True)
+        # De menor a mayor, para que lo que toca sea lo primero de la lista.
+        self.__hub.open_work(int(key), self.__next_key(key), ascending=True)
 
     def set_rating(self, key: str, rating: Optional[int]) -> bool:
         return self.__hub.persistence.set_rating(int(key), rating)
@@ -495,10 +478,9 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
     # Navegación
     # ------------------------------------------------------------------
     def open(self, item: CatalogItem) -> None:
-        """Abre un resultado en la web de su sitio."""
-        self.open_url(item.payload.infos[0].web_url)
+        """Abre la ficha de un resultado: la de la biblioteca, si ya es tuyo."""
+        self.__hub.open_found(item.payload.infos)
 
-    @staticmethod
-    def open_url(url: str) -> None:
-        """Abre en el navegador una obra o un capítulo."""
-        webbrowser.open(url)
+    def open_chapter(self, info: MangaInfo, chapter_key: str) -> None:
+        """Abre un capítulo de una portada en el lector, con su ficha detrás."""
+        self.__hub.open_found([info], chapter_key, read=True)

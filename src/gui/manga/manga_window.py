@@ -1,0 +1,681 @@
+__author__ = "Jose David Escribano Orts"
+__subsystem__ = "gui.manga"
+__module__ = "manga_window.py"
+__version__ = "0.1"
+__info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
+
+"""La ficha de un manga, hermana de la del anime: las mismas piezas y en el mismo sitio.
+
+Solo pinta y traduce clics. Quién es la obra, si está en la biblioteca y qué capítulos tiene
+lo sabe ``Work``; leer es cosa de ``ReaderHost``.
+"""
+
+import webbrowser
+
+from datetime import date, datetime, timedelta
+from itertools import combinations
+from tkinter import messagebox
+from typing import Dict, List, Optional, Sequence, Set, Tuple
+
+import customtkinter as ctk
+from PIL import Image
+
+from APIs.common.manga_models import Capability, MangaGenre, MangaInfo, MangaOrder, PublicationStatus
+from APIs.common.manga_rules import ChapterEntry, Match, chapter_key, chapter_order, counted_numbers, same_work
+from APIs.common.models import MediaType
+from dataPersistence.library_status import LibraryStatus
+from dataPersistence.manga_records import MangaRecord
+from gui.components.chapter_list import ChapterList, ChapterRow, GapRow, Row
+from gui.components.empty_state import EmptyState
+from gui.components.media_icons import cover_placeholder, media_icon
+from gui.components.recommendations_tab import Exclusion, RecommendationsTab
+from gui.components.seen_bar import SeenBar
+from gui.components.sheet_header import SheetHeader
+from gui.components.sheet_poster import SheetPoster
+from gui.components.sheet_text import Details, SheetText
+from gui.components.status_buttons import StatusButtons
+from gui.components.tab_bar import TabBar
+from gui.library_item import statuses_of
+from gui.manga.manga_catalog import FoundWork
+from gui.manga.manga_source import seal_of
+from gui.manga.manga_texts import (FORMAT_NAMES, PUBLICATION_NAMES, ago_text, chapter_name, chapter_number, chapters_text,
+                                   gap_text, genre_name, group_name, other_titles, people_text, position_text)
+from gui.manga.reader_host import ReaderHost
+from gui.manga.work import Work, WorkState
+from gui.media_mode import MANGA_TITLES, DestinationKey
+from gui.media_source import CatalogItem
+from gui.sheet_history import SheetVisit
+from gui.theme import MANGA_ACCENT, Metrics, Theme
+from utils.utils import load_rounded_image
+
+#: Ancho del bloque de la barra de leídos con su leyenda.
+SEEN_W = 420
+READ_BUTTON_H = 44
+CONTROL_H = 32
+SEARCH_W = 160
+TABS_PAD_TOP = 24
+TABS_PAD_BOTTOM = 24
+#: Espera antes de ir al capítulo por el que se abre la ficha: medir exige que Tk la haya colocado.
+FOCUS_DELAY_MS = 50
+
+TAB_CHAPTERS = "chapters"
+TAB_RECOMMENDATIONS = "recommendations"
+
+#: Qué sección es cada estado, para decir dónde está una obra.
+_SECTIONS = {LibraryStatus.FAVOURITE: DestinationKey.FAVOURITES, LibraryStatus.WATCHING: DestinationKey.WATCHING,
+             LibraryStatus.PENDING: DestinationKey.PENDING, LibraryStatus.FINISHED: DestinationKey.FINISHED}
+
+#: Un capítulo se llama nuevo si salió hace menos de estos días y es de los últimos…
+_NEW_DAYS = 14
+_NEW_ROWS = 3
+#: …salvo que el sitio subiera ese día unos cuantos de golpe: entonces la fecha es la de la carga, no la suya.
+_BULK_UPLOAD = 5
+
+
+class MangaSheet:
+    """Ficha de una obra. No es una ventana: reemplaza el contenido de ``main_window.content_frame``."""
+
+    def __init__(self, hub, work: Work, chapter: Optional[str] = None, read: bool = False, ascending: bool = False,
+                 history: Sequence[SheetVisit] = ()):
+        """
+        :param hub: MangaHub.
+        :param work: La obra, con su fila si está en la biblioteca.
+        :param chapter: Clave del capítulo que tiene que quedar a la vista.
+        :param read: Abre además ese capítulo en el lector.
+        :param ascending: Empieza la lista por el primer capítulo.
+        :param history: Fichas de las que se viene, la última al final.
+        """
+        self.__hub = hub
+        self.__window = hub.main_window
+        self.__work = work
+        self.__texts = hub.library_source.texts
+        self.__history = list(history)
+        #: Capítulo por el que se abre, hasta que se llega a él, y si además se lee.
+        self.__focus_key, self.__read_focus = chapter, read
+        self.__force_ascending = ascending
+        self.__is_descending = True
+
+        self.__is_painted_ready = False
+        self.__is_painted_empty = False
+        self.__is_seen_noted = False
+        self.__reader: Optional[ReaderHost] = None
+        self.__provider_label: Optional[ctk.CTkLabel] = None
+        self.__place_label: Optional[ctk.CTkLabel] = None
+        self.__text: Optional[SheetText] = None
+        self.__seen_bar: Optional[SeenBar] = None
+        self.__read_button: Optional[ctk.CTkButton] = None
+        self.__note: Optional[ctk.CTkFrame] = None
+        #: Lo que dice la nota que hay debajo del botón, para no rehacerla si sigue igual.
+        self.__note_state: Optional[tuple] = None
+        self.__status_buttons: Optional[StatusButtons] = None
+        self.__tabs: Optional[TabBar] = None
+        self.__chapters: Optional[ChapterList] = None
+        self.__sort_button: Optional[ctk.CTkButton] = None
+        self.__search_entry: Optional[ctk.CTkEntry] = None
+
+    # ------------------------------------------------------------------
+    # Entrada
+    # ------------------------------------------------------------------
+    def show(self) -> None:
+        """Pinta la ficha con lo que se sepa y pide lo que falte."""
+        if self.__window.current_media is not MediaType.MANGA:
+            return
+        self.__choose_order()
+        self.__build()
+        self.__hub.set_sheet(self)
+        self.__work.load(self.__on_work_changed)
+        # Tras empezar a preguntar, para que los huecos digan que se están buscando.
+        self.__refresh()
+        if self.__work.state is WorkState.READY:
+            self.__window.after(FOCUS_DELAY_MS, self.__go_to_focus)
+
+    def is_on_screen(self) -> bool:
+        """:return: True si sigue siendo la ficha abierta, aunque el lector la tape."""
+        return self.__tabs is not None and bool(self.__tabs.winfo_exists())
+
+    def shows(self, work_id: int) -> bool:
+        """:return: True si es la de esa obra de la biblioteca."""
+        return self.__work.record is not None and self.__work.record.id == work_id
+
+    def reload(self) -> None:
+        """La biblioteca ha cambiado por detrás: vuelve a leer la obra y repinta lo que haga falta."""
+        if self.is_on_screen():
+            self.__work.reload()
+            self.__refresh()
+
+    def __choose_order(self) -> None:
+        """De mayor a menor, salvo que se esté leyendo y toque seguir por la primera mitad."""
+        work, is_early = self.__work, False
+        upcoming = work.next_chapter()
+        if upcoming is not None and (work.read_count or work.position(upcoming) is not None):
+            # Se cuentan números y no filas: hay obras con el doble de partes que de capítulos.
+            before = counted_numbers(entry.key for entry in work.entries if chapter_order(entry.key) < chapter_order(upcoming))
+            is_early = len(before) < work.total_count / 2
+        self.__is_descending = not (self.__force_ascending or is_early)
+
+    def __on_work_changed(self) -> None:
+        """Ha contestado un sitio, o ha dejado de hacerlo."""
+        if not self.is_on_screen():
+            return
+        is_ready = self.__work.state is WorkState.READY
+        is_empty = is_ready and not self.__work.entries
+        if is_ready is not self.__is_painted_ready or is_empty is not self.__is_painted_empty or not is_ready:
+            # Lo que había era la espera, o un fallo: ahora se sabe quién es la obra.
+            self.__choose_order()
+            self.__rebuild()
+            if is_ready:
+                self.__window.after(FOCUS_DELAY_MS, self.__go_to_focus)
+        self.__refresh()
+
+    def __rebuild(self) -> None:
+        """Vuelve a pintar la ficha entera, sin cerrar el lector si está abierto."""
+        for widget in self.__sheet_widgets():
+            widget.destroy()
+        self.__build(clear=False)
+
+    def __sheet_widgets(self) -> list:
+        return [widget for widget in self.__window.content_frame.winfo_children() if widget.winfo_manager()]
+
+    # ------------------------------------------------------------------
+    # Cabecera
+    # ------------------------------------------------------------------
+    def __build(self, clear: bool = True) -> None:
+        content = self.__window.content_frame
+        if clear:
+            self.__window.clear_frame()
+            # Se hereda el desplazamiento de lo que había: si la ficha es más corta, saldría en blanco.
+            content._parent_canvas.yview_moveto(0)
+        self.__is_painted_ready = self.__work.state is WorkState.READY
+        self.__is_painted_empty = self.__is_painted_ready and not self.__work.entries
+        self.__build_header(content)
+        self.__build_tabs(content)
+
+    def __build_header(self, content: ctk.CTkFrame) -> None:
+        work, info = self.__work, self.__work.info
+        header = SheetHeader(content, self.__history, accent=MANGA_ACCENT)
+        self.__build_cover(header.frame)
+        column = header.info
+        # La fila vacía con peso empuja los botones de estado abajo, a la altura del pie de la carátula.
+        column.grid_rowconfigure(9, weight=1)
+
+        who = ctk.CTkFrame(column, height=1, fg_color=Theme.TRANSPARENT)
+        who.grid(row=0, column=0, sticky="w")
+        font = Theme.font(*Theme.T_SUB)
+        ctk.CTkLabel(who, text="Proveedor:", font=font, text_color=Theme.TXT_3).grid(row=0, column=0)
+        self.__provider_label = ctk.CTkLabel(who, text=self.__site_name(), font=Theme.font(Theme.T_SUB[0], True),
+                                             text_color=Theme.TXT)
+        self.__provider_label.grid(row=0, column=1, padx=(5, 0))
+        self.__place_label = ctk.CTkLabel(who, text="", font=font, text_color=Theme.TXT_3)
+        self.__place_label.grid(row=0, column=2, padx=(4, 0))
+
+        in_spanish = [link.info.title for link in work.links.values()]
+        self.__text = SheetText(
+            column, 1, info.title, info.synopsis, self.__no_synopsis_text(), [genre_name(genre) for genre in info.genres or []],
+            header.expected_info_width, subtitle=other_titles(info, in_spanish), details=self.__details())
+        if not self.__is_painted_ready:
+            return
+
+        self.__seen_bar = SeenBar(column, SEEN_W, MANGA_ACCENT)
+        self.__seen_bar.grid(row=6, column=0, sticky="w", pady=(16, 0))
+        self.__read_button = ctk.CTkButton(
+            column, text="", width=1, height=READ_BUTTON_H, corner_radius=Metrics.STATUS_BUTTON_RADIUS,
+            font=Theme.font(14, True), image=media_icon("book", 17, MANGA_ACCENT.ink), compound="left",
+            fg_color=MANGA_ACCENT.base, hover_color=MANGA_ACCENT.base, text_color=MANGA_ACCENT.ink, command=self.__read_next)
+        self.__note, self.__note_state = None, None
+        self.__status_buttons = StatusButtons(column, self.__toggle_status, work.statuses, self.__texts.statuses, MediaType.MANGA)
+        self.__status_buttons.grid(row=10, column=0, sticky="ew", pady=(18, 0))
+        self.__refresh_header()
+
+    def __build_cover(self, parent: ctk.CTkFrame) -> None:
+        """La carátula: la de la biblioteca, la del catálogo o, si no se ha bajado nunca, la que llegue."""
+        work, covers, catalog = self.__work, self.__hub.covers, self.__hub.catalog
+        infos = work.full_infos()
+        path = self.__hub.catalog_source.cover_of(infos, work.record)
+        if path is not None:
+            covers.touch([path])
+            SheetPoster(parent, load_rounded_image(path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER)
+                        ).grid(row=0, column=0, sticky="nw")
+            return
+        source = next((info for info in [work.info, *infos] if info.cover_url and info.provider_id is not None), None)
+        target = covers.library_path(work.record.id) if work.record is not None else None
+
+        def _load() -> Optional[Image.Image]:
+            request = catalog.cover_request(None, source, target)
+            if not covers.get(request):
+                return None
+            with Image.open(request.path) as cover:
+                cover.load()
+            return cover
+
+        SheetPoster(parent, cover_placeholder(Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER),
+                    _load if source is not None and self.__is_painted_ready else None).grid(row=0, column=0, sticky="nw")
+
+    def __site_name(self) -> str:
+        provider_id = self.__work.main_provider_id
+        return self.__hub.provider_mgr.get_provider_name(provider_id) if provider_id is not None else "—"
+
+    def __no_synopsis_text(self) -> str:
+        if self.__work.state is WorkState.LOADING:
+            return f"Pidiendo la ficha a {self.__site_name()}…"
+        return f"{self.__site_name()} no trae sinopsis de esta obra." if self.__work.state is WorkState.READY else ""
+
+    def __details(self) -> Details:
+        """:return: «Manga · Natsu Hyuuga y Nekokurage · **En curso** · 89 capítulos»."""
+        work, info = self.__work, self.__work.info
+        before = " · ".join(part for part in (FORMAT_NAMES.get(info.format, ""), people_text(info.authors, info.artists)) if part)
+        if work.state is not WorkState.READY:
+            return before, "", ""
+        status = PUBLICATION_NAMES.get(work.publication.status, "")
+        after = chapters_text(work.total_count)
+        if not status:
+            # Que un solo sitio la dé por acabada no basta para afirmarlo.
+            after = f"estado sin confirmar · {after}"
+        return (f"{before} ·" if before else "", f"{status[:1].upper()}{status[1:]}", f" · {after}" if status else after)
+
+    # ------------------------------------------------------------------
+    # Lo que cambia sin rehacer la ficha
+    # ------------------------------------------------------------------
+    def __refresh(self) -> None:
+        """Pone al día todo lo que depende de los capítulos y de la biblioteca."""
+        if not self.is_on_screen() or not self.__is_painted_ready or self.__work.state is not WorkState.READY:
+            return
+        self.__refresh_header()
+        self.__tabs.set_count(TAB_CHAPTERS, self.__work.total_count)
+        if self.__chapters is not None:
+            self.__chapters.set_rows(self.__rows())
+        if not self.__work.waiting and not self.__is_seen_noted:
+            # Con la ficha ya pintada: guardar espera al disco.
+            self.__is_seen_noted = True
+            self.__window.after(FOCUS_DELAY_MS * 4, self.__work.mark_seen)
+
+    def __refresh_header(self) -> None:
+        work = self.__work
+        self.__provider_label.configure(text=self.__site_name())
+        self.__place_label.configure(text=f"· {'En tu biblioteca' if work.statuses else 'Sin guardar'}")
+        self.__text.set_details(self.__details())
+        done, total = work.read_count, work.total_count
+        upcoming = work.next_chapter() if total else None
+        caption = f"{done} de {total} leídos"
+        if total and upcoming is None:
+            caption += " · leído entero" if work.publication.status is PublicationStatus.FINISHED else " · estás al día"
+        self.__seen_bar.show(done, total, caption)
+        if upcoming is None:
+            self.__read_button.grid_remove()
+        else:
+            self.__read_button.configure(text=f"  {self.__read_text(upcoming)}  ")
+            self.__read_button.grid(row=7, column=0, sticky="w", pady=(16, 0))
+        self.__status_buttons.show(work.statuses)
+        self.__refresh_note()
+
+    def __read_text(self, key: str) -> str:
+        """:return: Lo que hace el botón grande: «Continuar por el 49 · 42 %», o «Empezar»."""
+        position = self.__work.position(key)
+        if position is not None:
+            where = (f"{round(position.ratio * 100)} %" if position.strips or not position.total_pages
+                     else f"página {min(position.page + 1, position.total_pages)}")
+            return f"Continuar por el {chapter_number(key)} · {where}"
+        return f"Continuar por el {chapter_number(key)}" if self.__work.read_count else "Empezar"
+
+    def __refresh_note(self) -> None:
+        """La línea de debajo del botón: si puede ser una que ya tienes, o por qué sale en la portada sin haberla guardado."""
+        work = self.__work
+        record = work.record
+        is_started = (record is not None and not work.statuses and record.last_read_at is not None and not record.resume_hidden
+                      and work.next_chapter() is not None)
+        state = (("doubt", work.doubt.id) if work.doubt is not None
+                 else ("started", work.next_chapter()) if is_started else None)
+        if state == self.__note_state:
+            return
+        self.__note_state = state
+        if self.__note is not None:
+            self.__note.destroy()
+            self.__note = None
+        if state is None:
+            return
+        self.__note = ctk.CTkFrame(self.__status_buttons.master, height=1, fg_color=Theme.TRANSPARENT)
+        self.__note.grid(row=8, column=0, sticky="w", pady=(12, 0))
+        if state[0] == "doubt":
+            self.__note_text(f"¿Es la misma que «{Theme.ellipsize(work.doubt.title, Theme.font(*Theme.T_UI), 300, 1)}»"
+                             f"{self.__section_text(work.doubt)}?", Theme.WARN)
+            self.__note_link("Sí, es la misma", lambda: self.__answer_doubt(True), 1)
+            self.__note_link("No, es otra", lambda: self.__answer_doubt(False), 2)
+        else:
+            self.__note_text(f"Sale en la portada porque la has empezado. Al acabar el {chapter_number(state[1])} "
+                             f"pasará a «Leyendo».", Theme.TXT_2)
+            self.__note_link("Quitarla", self.__hide_from_resume, 1)
+
+    def __note_text(self, text: str, color) -> None:
+        ctk.CTkLabel(self.__note, text=text, font=Theme.font(*Theme.T_UI), text_color=color, height=24).grid(row=0, column=0)
+
+    def __note_link(self, text: str, command, column: int) -> None:
+        ctk.CTkButton(self.__note, text=text, width=1, height=24, corner_radius=Metrics.RADIUS_CONTROL,
+                      font=Theme.font(Theme.T_UI[0], True), fg_color=Theme.TRANSPARENT, hover_color=MANGA_ACCENT.soft,
+                      text_color=MANGA_ACCENT.base, command=command).grid(row=0, column=column, padx=(8, 0))
+
+    def __section_text(self, record: MangaRecord) -> str:
+        """:return: «, que tienes en Favoritos y Leyendo», o que la has empezado si no está en ninguna sección."""
+        statuses = statuses_of(record)
+        names = [MANGA_TITLES[section] for status, section in _SECTIONS.items() if status in statuses]
+        return f", que tienes en {' y '.join(names)}" if names else ", que has empezado"
+
+    # ------------------------------------------------------------------
+    # Biblioteca
+    # ------------------------------------------------------------------
+    def __ask_same(self, record: MangaRecord) -> Optional[bool]:
+        """Pregunta antes de guardar una obra que se parece a otra que ya está."""
+        return messagebox.askyesnocancel(
+            "Puede que ya la tengas",
+            f"«{self.__work.info.title}» se parece mucho a «{record.title}»{self.__section_text(record)}.\n\n"
+            f"¿Es la misma?\n\n"
+            f"Sí: se sigue con la que tienes, con lo que llevas leído.\n"
+            f"No: se guarda aparte, y no se vuelve a preguntar.")
+
+    def __toggle_status(self, status: LibraryStatus) -> None:
+        self.__work.toggle_status(status, self.__ask_same)
+        self.__refresh()
+
+    def __answer_doubt(self, is_same: bool) -> None:
+        # after() porque la nota que tiene el botón pulsado se destruye al contestar.
+        self.__window.after(0, lambda: (self.__work.answer_doubt(is_same), self.__after_answer()))
+
+    def __after_answer(self) -> None:
+        if self.is_on_screen():
+            # Puede haber pasado a ser la fila guardada, con su título, su sinopsis y su carátula.
+            self.__rebuild()
+            self.__refresh()
+
+    def __hide_from_resume(self) -> None:
+        self.__window.after(0, lambda: (self.__work.hide_from_resume(), self.__refresh()))
+
+    # ------------------------------------------------------------------
+    # Pestañas
+    # ------------------------------------------------------------------
+    def __build_tabs(self, content: ctk.CTkFrame) -> None:
+        """Capítulos siempre delante. «Te puede interesar» no pide nada hasta que se abre."""
+        work = self.__work
+        self.__chapters = None
+        self.__tabs = TabBar(content, on_change=self.__on_tab, accent=MANGA_ACCENT)
+        self.__tabs.grid(row=1, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(TABS_PAD_TOP, TABS_PAD_BOTTOM))
+        self.__tabs.add_tab(TAB_CHAPTERS, "Capítulos", self.__build_chapters_tab,
+                            count=work.total_count if self.__is_painted_ready else None)
+        if self.__is_painted_ready and self.__recommendation_genres():
+            self.__tabs.add_tab(TAB_RECOMMENDATIONS, "Te puede interesar", self.__build_recommendations_tab)
+
+    def __on_tab(self, key: str) -> None:
+        if self.__chapters is None:
+            return
+        if key == TAB_CHAPTERS:
+            self.__chapters.activate()
+        else:
+            self.__chapters.deactivate()
+
+    def __build_chapters_tab(self, body: ctk.CTkFrame, tools: ctk.CTkFrame) -> None:
+        if not self.__is_painted_ready or self.__is_painted_empty:
+            self.__build_no_chapters(body)
+            return
+        self.__sort_button = ctk.CTkButton(
+            tools, text=self.__sort_text(), width=1, height=CONTROL_H, corner_radius=Metrics.RADIUS_CONTROL,
+            font=Theme.font(*Theme.T_UI), fg_color=Theme.CARD, hover_color=Theme.CARD_HOVER, text_color=Theme.TXT_2,
+            border_width=1, border_color=Theme.LINE, command=self.__toggle_order)
+        self.__sort_button.grid(row=0, column=0, sticky="e")
+        self.__search_entry = ctk.CTkEntry(
+            tools, placeholder_text="Ir al capítulo…", width=SEARCH_W, height=CONTROL_H, corner_radius=Metrics.RADIUS_CONTROL,
+            font=Theme.font(*Theme.T_UI), fg_color=Theme.CARD, border_width=1, border_color=Theme.LINE, text_color=Theme.TXT,
+            placeholder_text_color=Theme.TXT_3)
+        self.__search_entry.grid(row=0, column=1, sticky="e", padx=(9, 0))
+        self.__search_entry.bind("<Return>", self.__search, add="+")
+
+        width = self.__window.content_frame.winfo_width()
+        available = Metrics.to_logical(body, width) if width > 1 else Metrics.WINDOW_W - Metrics.SIDEBAR_W
+        self.__chapters = ChapterList(body, self.__window.content_frame, self.__tabs or body.master, self.__open_chapter,
+                                      self.__toggle_read, available - 2 * Metrics.CONTENT_PAD_X, MANGA_ACCENT)
+        self.__chapters.grid(row=0, column=0, sticky="ew")
+        self.__chapters.set_rows(self.__rows())
+        self.__chapters.activate()
+        self.__chapters.focus_rows()
+
+    def __build_no_chapters(self, body: ctk.CTkFrame) -> None:
+        """Lo que ocupa el sitio de la lista: se está pidiendo, el sitio no contesta o no hay ninguno."""
+        work, name = self.__work, self.__site_name()
+        if work.state is WorkState.LOADING:
+            EmptyState(body, f"Pidiendo los capítulos a {name}…").grid(row=0, column=0, pady=(50, 60))
+            return
+        if work.state is WorkState.FAILED:
+            reasons = [f"{self.__hub.provider_mgr.get_provider_name(provider_id)} {answer.detail.split(' (')[0] or 'no la tiene'}."
+                       for provider_id, answer in work.failures.items()]
+            EmptyState(body, "No se ha podido abrir la ficha", hint=" ".join(reasons), action_text="Reintentar",
+                       on_action=self.__retry, accent=MANGA_ACCENT).grid(row=0, column=0, pady=(40, 0))
+        else:
+            hint = "Lo estamos mirando en los demás sitios." if work.waiting else "Los demás sitios tampoco los tienen."
+            EmptyState(body, f"{name} tiene la ficha, pero ningún capítulo", hint=hint).grid(row=0, column=0, pady=(40, 0))
+        url = work.info.web_url
+        if url:
+            ctk.CTkButton(body, text=f"Ver la página en {name} ↗", width=1, height=CONTROL_H,
+                          corner_radius=Metrics.RADIUS_CONTROL, font=Theme.font(*Theme.T_UI), fg_color=Theme.CARD,
+                          hover_color=Theme.CARD_HOVER, text_color=Theme.TXT_2, border_width=1, border_color=Theme.LINE,
+                          command=lambda: webbrowser.open(url)).grid(row=1, column=0, pady=(12, 40))
+
+    def __retry(self) -> None:
+        def _again() -> None:
+            self.__work.load(self.__on_work_changed)
+            self.__rebuild()
+
+        self.__window.after(0, _again)
+
+    # ------------------------------------------------------------------
+    # Lista de capítulos
+    # ------------------------------------------------------------------
+    def __rows(self) -> List[Row]:
+        """Traduce los capítulos a filas, con un aviso donde falte alguno."""
+        work, moment = self.__work, datetime.now()
+        upcoming, fresh = work.next_chapter(), self.__fresh_keys(moment.date())
+        seen = chapter_order(work.seen_until) if work.seen_until else None
+        rows: List[Row] = []
+        season, expected = "", 1
+        for entry in work.entries:
+            # Los que no llevan número no dejan hueco; una temporada nueva vuelve a empezar por el 1.
+            for this_season, number in counted_numbers([entry.key]):
+                if this_season != season:
+                    season, expected = this_season, 1
+                if number > expected:
+                    rows.append(GapRow(gap_text(expected, number - 1, self.__gap_reason())))
+                expected = max(expected, number + 1)
+            is_read = entry.key in work.read
+            is_new = not is_read and (entry.key in fresh or (seen is not None and seen < chapter_order(entry.key)
+                                                             and not entry.key.startswith("x:")))
+            note, is_strong = self.__row_note(entry, is_read, entry.key == upcoming, is_new, moment)
+            rows.append(ChapterRow(entry.key, chapter_name(entry.key), note, is_strong, is_read))
+        return rows[::-1] if self.__is_descending else rows
+
+    def __row_note(self, entry: ChapterEntry, is_read: bool, is_next: bool, is_new: bool,
+                   moment: datetime) -> Tuple[str, bool]:
+        """:return: La línea de estado de un capítulo y si va destacada. Uno leído ya lo dice con el interruptor."""
+        chapter, position = entry.versions[0], self.__work.position(entry.key)
+        where = position_text(position) if position is not None else ""
+        if is_next and (self.__work.read_count or where):
+            state = " · ".join(part for part in ("Siguiente para ti", where) if part)
+        elif where:
+            state = f"{where[0].upper()}{where[1:]}"
+        elif is_new:
+            state = " · ".join(part for part in ("Nuevo", ago_text(chapter.published_at, chapter.released_at, moment)) if part)
+        else:
+            state = "" if is_read else "Sin leer"
+        is_strong = bool(where) or is_new or state.startswith("Siguiente")
+
+        elsewhere = chapter.provider_id is not self.__work.main_provider_id
+        site = f"en {self.__hub.provider_mgr.get_provider_name(chapter.provider_id)}" if elsewhere else ""
+        if site and not state:
+            site = f"E{site[1:]}"
+        official = "solo en la web oficial ↗" if chapter.external_url is not None else ""
+        return " · ".join(part for part in (state, site, group_name(chapter.group), official) if part), is_strong
+
+    def __fresh_keys(self, today: date) -> Set[str]:
+        """:return: Los últimos capítulos, si acaban de salir."""
+        oldest = (today - timedelta(days=_NEW_DAYS)).isoformat()
+        uploaded: Dict[str, int] = {}
+        for entry in self.__work.entries:
+            day = entry.versions[0].published_at
+            if day:
+                uploaded[day] = uploaded.get(day, 0) + 1
+        return {entry.key for entry in self.__work.entries[-_NEW_ROWS:]
+                if (entry.versions[0].published_at or "") >= oldest and uploaded[entry.versions[0].published_at] < _BULK_UPLOAD}
+
+    def __gap_reason(self) -> str:
+        work = self.__work
+        if work.waiting:
+            return "Los estamos buscando en los demás sitios."
+        paused = [provider_id for provider_id in self.__hub.provider_mgr.list_providers()
+                  if self.__hub.provider_mgr.is_paused(provider_id)]
+        if work.failures or paused:
+            return "No los tiene ninguno de los sitios que han contestado."
+        return "No los tiene ningún sitio."
+
+    def __sort_text(self) -> str:
+        return "Mayor a menor  ↓" if self.__is_descending else "Menor a mayor  ↑"
+
+    def __toggle_order(self) -> None:
+        self.__is_descending = not self.__is_descending
+        self.__sort_button.configure(text=self.__sort_text())
+        self.__chapters.set_rows(self.__rows(), to_top=True)
+
+    def __search(self, _event=None) -> str:
+        """«Ir al capítulo…»: lleva hasta él, o dice que no está."""
+        text = self.__search_entry.get().strip()
+        if not text:
+            return "break"
+        self.__chapters.hide_notice()
+        if self.__chapters.show_key(chapter_key(text)):
+            self.__chapters.focus_rows()
+        else:
+            self.__chapters.show_notice(f"No hay ningún capítulo {text}.")
+        return "break"
+
+    def __go_to_focus(self) -> None:
+        """Deja a la vista el capítulo por el que se ha abierto la ficha y, si es lo que se quería, lo abre."""
+        key, read = self.__focus_key, self.__read_focus
+        if key is None or self.__chapters is None or not self.is_on_screen():
+            return
+        if self.__work.entry(key) is None:
+            if not self.__work.waiting:
+                self.__focus_key = None
+                print(f"«{self.__work.info.title}» no tiene el capítulo {key}")
+            else:
+                # Puede que lo tenga uno de los sitios que faltan por contestar.
+                self.__window.after(FOCUS_DELAY_MS * 4, self.__go_to_focus)
+            return
+        self.__focus_key = None
+        self.__chapters.show_key(key)
+        if read:
+            self.__open_chapter(key)
+
+    def __toggle_read(self, key: str, read: bool) -> None:
+        """El interruptor de una fila: marcar llega hasta ahí, y se puede deshacer; desmarcar es solo ése."""
+        changed = self.__work.set_read(key, read, self.__ask_same)
+        self.__refresh()
+        if changed is None or not self.is_on_screen():
+            return
+        self.__chapters.hide_notice()
+        if read and len(changed) > 1:
+            self.__chapters.show_notice(f"Marcados hasta el {chapter_number(key)}", "Deshacer", lambda: self.__undo_read(changed))
+
+    def __undo_read(self, keys: List[str]) -> None:
+        def _undo() -> None:
+            self.__work.undo_read(keys)
+            self.__chapters.hide_notice()
+            self.__refresh()
+
+        self.__window.after(0, _undo)
+
+    # ------------------------------------------------------------------
+    # Leer
+    # ------------------------------------------------------------------
+    def __read_next(self) -> None:
+        key = self.__work.next_chapter()
+        if key is not None:
+            self.__open_chapter(key)
+
+    def __open_chapter(self, key: str) -> None:
+        entry = self.__work.entry(key)
+        if entry is None or self.__reader is not None:
+            return
+        self.__chapters.show_key(key)
+        self.__reader = ReaderHost(self.__hub, self.__work, entry, self.__on_reader_closed)
+        # after() porque el panel esconde la lista cuyo clic se está atendiendo.
+        self.__window.after(0, self.__open_reader)
+
+    def __open_reader(self) -> None:
+        if self.is_on_screen():
+            self.__reader.open()
+        else:
+            self.__reader = None
+
+    def __on_reader_closed(self) -> None:
+        self.__reader = None
+        if self.is_on_screen():
+            self.__window.after(0, self.__after_reading)
+
+    def __after_reading(self) -> None:
+        if self.is_on_screen() and self.__chapters is not None:
+            self.reload()
+            self.__chapters.focus_rows()
+
+    # ------------------------------------------------------------------
+    # Te puede interesar
+    # ------------------------------------------------------------------
+    def __recommendation_genres(self) -> List[MangaGenre]:
+        """:return: Los géneros por los que buscar en el sitio elegido: los dos primeros que sepa combinar, o uno. Vacío si no filtra."""
+        provider_id = self.__hub.provider_mgr.get_default_provider_id()
+        if provider_id is None:
+            return []
+        provider, values = self.__hub.provider_mgr.get(provider_id), self.__work.info.genres or []
+        genres = sorted((genre for genre in MangaGenre if genre.value in values and provider.can_combine([genre])),
+                        key=lambda genre: values.index(genre.value))
+        return next((list(pair) for pair in combinations(genres, 2) if provider.can_combine(list(pair))), genres[:1])
+
+    def __build_recommendations_tab(self, body: ctk.CTkFrame, _tools: ctk.CTkFrame) -> None:
+        genres, manager = self.__recommendation_genres(), self.__hub.provider_mgr
+        provider_id = manager.get_default_provider_id()
+        order = (MangaOrder.POPULARITY if Capability.ORDER_POPULARITY in manager.get(provider_id).CAPABILITIES
+                 else MangaOrder.RELEVANCE)
+
+        def _search(page: int) -> Tuple[List[MangaInfo], int]:
+            answer = manager.ask(provider_id, "search_by_genres_and_order", genres, order, page)
+            return (answer.value.items, page + 1 if answer.value.has_more else page) if answer.ok else ([], page)
+
+        source = self.__hub.catalog_source
+        RecommendationsTab(
+            body, [genre_name(genre.value) for genre in genres], "mangas", manager.get_provider_name(provider_id),
+            search=_search, judge=self.__judge_recommendations,
+            find_cover=lambda item: source.cover_of(item.payload.infos, self.__record_of(item)),
+            load_covers=source.load_covers,
+            on_open=lambda item: self.__hub.open_found(item.payload.infos, history=[*self.__history, self.__visit()]),
+            media=MediaType.MANGA, status_texts=self.__texts.statuses, accent=MANGA_ACCENT)
+
+    def __record_of(self, item: CatalogItem) -> Optional[MangaRecord]:
+        record, match = self.__hub.last_library.find(item.payload.infos[0])
+        return record if match is Match.SAME else None
+
+    def __judge_recommendations(self, infos: List[MangaInfo]) -> List[Tuple[CatalogItem, Optional[Exclusion]]]:
+        """Quita la propia obra y aparta lo que ya has terminado."""
+        work, index = self.__work, self.__hub.library()
+        own_ids = {(link.provider_id, link.manga_id) for link in work.links.values()}
+        judged: List[Tuple[CatalogItem, Optional[Exclusion]]] = []
+        for info in infos:
+            record, match = index.find(info)
+            record = record if match is Match.SAME else None
+            if ((info.provider_id, info.id) in own_ids or (record is not None and self.shows(record.id))
+                    or same_work(work.info, info)[0] is Match.SAME):
+                continue
+            item = CatalogItem(f"{info.provider_id.value}:{info.id}", info.title, status=seal_of(record),
+                               payload=FoundWork((info,)))
+            judged.append((item, Exclusion.FINISHED if record is not None and record.is_finished else None))
+        return judged
+
+    def __visit(self) -> SheetVisit:
+        """:return: Esta ficha, para volver a ella sin red. No la guarda: retendría sus widgets."""
+        hub, record = self.__hub, self.__work.record
+        infos = self.__work.full_infos()
+        if record is not None:
+            work_id = record.id
+            return SheetVisit(self.__work.info.title, lambda history: hub.open_work(work_id, history=history))
+        return SheetVisit(self.__work.info.title, lambda history: hub.open_found(infos, history=history))

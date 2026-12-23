@@ -173,6 +173,13 @@ class TabBar(ctk.CTkFrame):
     def has_tab(self, key: str) -> bool:
         return key in self.__tabs
 
+    def set_count(self, key: str, count: int) -> None:
+        """Cambia el número de una pestaña que se añadió con él."""
+        count_label = self.__tabs[key].count_label
+        if count_label is not None and count_label.cget("text") != str(count):
+            count_label.configure(text=str(count))
+            self.__fit_count(count_label)
+
     # ------------------------------------------------------------------
     # Pintado e interacción
     # ------------------------------------------------------------------

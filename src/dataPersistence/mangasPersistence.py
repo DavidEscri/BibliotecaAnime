@@ -493,6 +493,17 @@ class MangasPersistence(ServiceDB):
             self.__update_statement(work_id, {column: current[column] for column in
                                               (MangaField.REJECTED_LINKS, MangaField.MAIN_PROVIDER_ID)})])
 
+    def reject_link(self, work_id: int, provider_id: MangaProviderId, manga_id: str) -> bool:
+        """Recuerda que lo que hay en un sitio no es esta obra, aunque se parezca, para no volver a preguntarlo."""
+        record = self.get_work(work_id)
+        if record is None:
+            return False
+        rejected = record.rejected_links.setdefault(provider_id, [])
+        if manga_id in rejected:
+            return True
+        rejected.append(manga_id)
+        return self.__update(work_id, {MangaField.REJECTED_LINKS: record.to_db_dict()[MangaField.REJECTED_LINKS]})
+
     def mark_not_found(self, work_id: int, provider_id: MangaProviderId) -> bool:
         """Anota que hoy se ha buscado la obra en un sitio y no la tiene."""
         record = self.get_work(work_id)

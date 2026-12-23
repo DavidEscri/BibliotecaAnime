@@ -226,6 +226,8 @@ class MainWindow(ctk.CTk):
             corner_radius=0,
             fg_color=Theme.BG
         )
+        #: El del lector de manga. No existe hasta que se lee algo.
+        self.__reader_frame: Optional[ctk.CTkFrame] = None
         #: El panel abierto, si lo hay. Solo puede haber uno.
         self.__panel: Optional[_Panel] = None
         #: Cómo estaba todo antes de la pantalla completa; None fuera de ella.
@@ -312,7 +314,7 @@ class MainWindow(ctk.CTk):
         return main_frame
 
     # ------------------------------------------------------------------
-    # Paneles: el reproductor, acoplado encima de la ficha
+    # Paneles: el reproductor, acoplado encima de la ficha, y el lector, en su lugar
     # ------------------------------------------------------------------
     def show_player_frame(self, owner: Any) -> ctk.CTkFrame:
         """Muestra el panel del reproductor en la fila de encima de content_frame.
@@ -327,6 +329,19 @@ class MainWindow(ctk.CTk):
         self.__show_panel(_Panel(self.player_frame, owner, owner.close_player, owner.relayout_player,
                                  hides_content=False))
         return self.player_frame
+
+    def show_reader_frame(self, owner: Any) -> ctk.CTkFrame:
+        """Muestra el panel del lector de manga, que ocupa toda la columna.
+
+        La ficha no se destruye: se esconde, y al volver está igual.
+
+        :param owner: Objeto con ``close_reader()``, que para el lector, y ``relayout_reader()``.
+        :return: El frame donde el dueño lo compone.
+        """
+        if self.__reader_frame is None:
+            self.__reader_frame = ctk.CTkFrame(self, width=1, height=1, corner_radius=0, fg_color=Theme.BG)
+        self.__show_panel(_Panel(self.__reader_frame, owner, owner.close_reader, owner.relayout_reader, hides_content=True))
+        return self.__reader_frame
 
     def close_player(self) -> None:
         """Cierra el reproductor si hay uno abierto y retira su panel. Sin efecto si no lo hay."""

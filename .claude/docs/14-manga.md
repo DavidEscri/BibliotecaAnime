@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Qué cubre** | Todo lo propio del manga: los proveedores (§1), el motor del lector (§2), la biblioteca (§3) y el modo manga con sus vistas (§4). **El modo está apagado** salvo con `BIBLIOTECA_MANGA=1`, y todavía no tiene ficha ni lector: pulsar una obra abre su web |
-| **Última revisión** | 2026-12-23: §1 a §4 |
+| **Qué cubre** | Todo lo propio del manga: los proveedores (§1), el motor del lector (§2), la biblioteca (§3), el modo manga con sus vistas (§4) y la ficha (§5). **El modo está apagado** salvo con `BIBLIOTECA_MANGA=1`. Se puede leer un capítulo, pero todavía no guarda por dónde vas |
+| **Última revisión** | 2026-12-23: §1 a §5 |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -39,7 +39,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 3. 🔴 **Solo capítulos en español.**
 4. Sin red al importar ni al construirse. Toda petición pasa por su `SiteClient`.
 5. Cabeceras: las de ese sitio y ninguna más ([05 §9](05-proveedores-y-scraping.md)).
-6. Traduce sus géneros a `MangaGenre`. Un género entra en el catálogo si al menos dos sitios saben filtrar por él.
+6. Traduce sus géneros a `MangaGenre`. Un género entra en el catálogo si al menos dos sitios saben filtrar por él. `can_combine()` dice, sin red, si sabe buscar por varios a la vez.
 7. Una clase intermedia tiene que listar `ABC` entre sus bases ([trampa 8](10-invariantes-y-trampas.md)).
 
 ### 1.3 · Los dos sitios
@@ -105,6 +105,8 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 | En ManhwaWeb, el enlace de un capítulo puede llevar otro id que la obra | *Solo Leveling*: `comic-el-chetado_…` | Se pide con el id de la obra, que contesta igual |
 | ManhwaWeb tiene fichas sin capítulos | *Nana* | `chapters == []`: está, pero no se puede leer |
 | ManhwaWeb mezcla novelas | Salen en la búsqueda con `_tipo` «novela» | Se quitan |
+| 🔴 La ficha de LeerCapitulo lleva antes que la suya las carátulas de una lista de populares | Toda obra abierta sale con la carátula de otra (*Shangri-La Frontier* en Kusuriya) | `.lc-cover-lg`. Si no está, ninguna |
+| LeerCapitulo sirve las páginas desde otro dominio | Un arnés que solo deja salir a los dos sitios cree que falla | Dejar salir todo lo que no sea de anime |
 | ManhwaWeb disfraza títulos | «Solo L3vel1ng», «Torre de Di0s» | Los alternativos llevan el bueno, pero solo en la ficha |
 
 ### 1.7 · Si un sitio deja de funcionar
@@ -338,7 +340,7 @@ $env:BIBLIOTECA_MANGA = "1"; python src/app.py
 | `gui/manga/manga_hub.py` | `MangaHub`: **la puerta**. Importa, abre la BD, registra los sitios y crea las vistas. Es el único que nombra sitios concretos |
 | `gui/manga/manga_home.py` | `MangaHomeView`: la portada. Es la única vista propia; las otras cinco son las del anime, con otra fuente |
 | `gui/manga/manga_source.py` | `MangaLibrarySource` y `MangaCatalogSource`: traducen `MangaRecord` y `MangaInfo` a lo que pintan las vistas, y todas las frases |
-| `gui/manga/manga_catalog.py` | `MangaCatalog`: la portada del sitio elegido y las búsquedas en todos. Hilos y caché de sesión |
+| `gui/manga/manga_catalog.py` | `MangaCatalog`: la portada del sitio elegido, las búsquedas en todos, la ficha de una obra en cada uno (§5.3) y las páginas de un capítulo. Hilos y caché de sesión |
 | `gui/manga/work_index.py` | `WorkIndex`: la biblioteca en memoria, para reconocer lo que llega de la red |
 | `gui/manga/chapter_refresher.py` | `ChapterRefresher`: pone al día los capítulos guardados, con la misma `ProviderQueue` que el anime |
 | `gui/manga/manga_texts.py` | Cómo se dicen capítulos, fechas y géneros. Sin Tk ni red |
@@ -435,3 +437,114 @@ Escriben en la BD desde un hilo solo `save_latest()` y `save_provider_state()`, 
 ### 4.13 · Probarlo
 
 `.claude/plan-manga/arnes/gui_manga.py`, sobre una caja de arena que llena `sembrar.py` y contra las respuestas guardadas (`cinta_manga.py`): `fotos`, `pereza`, `tardias`, `datos`, `refresco`, `primera` y `varios` se pueden lanzar a la vez; `tiempos`, `huecos` y `d18`, solos. `real` es el único que sale a la red.
+
+---
+
+## 5. La ficha de manga
+
+### 5.1 · Las piezas
+
+| Módulo | Qué es |
+|---|---|
+| `gui/manga/work.py` | `Work`: la obra abierta. Quién es, en qué sitios está, sus capítulos y lo leído. **Sin Tk**. Es quien decide si ya está en la biblioteca |
+| `gui/manga/manga_window.py` | `MangaSheet`: la ficha. Compone las piezas de `components/` y traduce clics |
+| `gui/components/chapter_list.py` | `ChapterList`: la lista entera en un lienzo. No sabe de bibliotecas ni de sitios |
+| `gui/manga/reader_host.py` | `ReaderHost`: el lector dentro de la ventana, y de qué sitio salen las páginas |
+
+Se abre siempre por `MangaHub`:
+
+| Entrada | Para qué |
+|---|---|
+| `open_work(work_id, chapter=, ascending=)` | Algo de la biblioteca. Pinta lo guardado en el acto, con red o sin ella |
+| `open_found(infos, chapter=, read=)` | Algo que ha dado un sitio. Si ya está guardado, abre **su fila**. Con `read=True`, abre además ese capítulo en el lector |
+
+### 5.2 · La identidad
+
+🔴 **La ficha trabaja con la fila de la biblioteca, venga de donde venga el clic** ([trampa 13](10-invariantes-y-trampas.md)). `Work` la busca dos veces: al abrir, con lo que da el listado, y al llegar la ficha completa, con `WorkIndex.find(thorough=True)`, que ya tiene todos los títulos y los autores. ✅ 37 comprobaciones: la misma obra
+abierta desde la portada, desde el otro sitio, con otro nombre y con un id cambiado, y los ocho cambios de estado, sin una fila de más.
+
+- **Abrir no crea nada.** La fila nace con el primer estado o el primer capítulo marcado, con todos los sitios que ya se conozcan.
+- **Lo dudoso se pregunta en la ficha**: «¿Es la misma que «Jujutsu Kaisen», que tienes en Finalizados?». «No, es otra» se guarda en `rejected_links` (`reject_link()`) y no se vuelve a preguntar. Si se pulsa un estado sin contestar, pregunta un diálogo, y cancelar no guarda nada.
+- **Una fila sin estados** es una obra empezada sin guardar. La ficha dice «Sin guardar» y por qué sale en la portada, con «Quitarla».
+- Marcar un capítulo de una obra sin ningún estado la pone en «Leyendo», como en el anime ([trampa 5](10-invariantes-y-trampas.md)).
+
+### 5.3 · Completarse sola
+
+La primera ficha que contesta se pinta ya; las demás llegan detrás y solo añaden filas.
+
+| Al abrir | Peticiones |
+|---|---|
+| Una que no conocíamos | 1 a su sitio (2 si da los capítulos aparte) y, en cada uno de los demás, una búsqueda y, si aparece, su ficha |
+| Una guardada | 1 por sitio que lleve más de 30 minutos sin mirarse, y la búsqueda donde no se sepa si está. Donde no estaba no se repite en 7 días |
+| Volver a abrirla, o «← Volver a …» | Ninguna: `MangaCatalog` recuerda las 12 últimas fichas durante 30 minutos |
+
+- `MangaCatalog.find_in_site()` solo acepta lo que `same_work()` da por la misma, y lo comprueba otra vez con la ficha completa. Si la búsqueda da cinco resultados o menos y ninguno casa, mira la ficha del primero: el sitio puede conocerla por un título que en el listado no enseña.
+- Un título disfrazado («Solo L3vel1ng») no se busca: se usa el primer alternativo que se pueda escribir.
+- Lo que llega se guarda aunque la ficha ya se haya cerrado: la petición está hecha.
+- `ChapterRefresher.update_link()` y `add_link()` son los únicos caminos por los que se escribe un vínculo desde la red. Avisan a las vistas y a la ficha abierta.
+
+### 5.4 · La lista de capítulos
+
+Una fila por capítulo, sin corte: nombre, estado e interruptor. El estado dice, por este orden, «Siguiente para ti · por el 42 %», por dónde se dejó uno a medias, «Nuevo · ayer» o «Sin leer»; detrás, el sitio si no es el de la ficha, el grupo y si solo está en la web oficial. Uno leído no dice nada: ya lo cuenta el interruptor.
+
+- **Los huecos son una fila de aviso**: «Faltan 33 capítulos, del 679 al 711. No los tiene ningún sitio». Mientras se pregunta a los demás dice que se están buscando, y si alguno no ha contestado, que no los tiene ninguno de los que sí.
+- **«Nuevo»** es lo posterior a lo último que viste o, entre los tres últimos, lo que salió hace menos de 14 días. Si ese día hay cinco o más con la misma fecha, no cuenta: es una carga masiva del sitio.
+- **El interruptor marca hasta ahí**, por número, y ofrece «Deshacer»; apagarlo es solo ese capítulo. Uno sin número se marca solo.
+- **Orden**: de mayor a menor, salvo que vayas por la primera mitad o entres por «Empezar».
+- «Ir al capítulo…» entiende lo mismo que las claves: `1017,5`, `cap. 12`.
+- Teclado: flechas, Entrar para leer, Espacio para marcar, RePág, AvPág, Inicio y Fin.
+
+🔴 **El lienzo no mide lo que la lista.** One Piece son 66 000 px y una ventana de Windows no pasa de 32 767. Mide lo que cabe, y `_PageScroll` une su desplazamiento con el de la página: hacia abajo se mueve la página y, cuando no da más, la lista; la barra de la página mide las dos cosas. Para eso ocupa el
+`yscrollcommand`, el `command` de la barra y la rueda de la ventana **mientras la pestaña está a la vista**, y los devuelve al irse. 🔴 Son comandos de Tcl registrados a mano y borrados a mano: `content_frame` vive toda la sesión, y con `configure(yscrollcommand=función)` retendría la lista para siempre ([regla R18](10-invariantes-y-trampas.md)).
+
+⚠️ **`deactivate()` hay que llamarlo a mano al cambiar de pestaña**: esconder un marco no manda `<Unmap>` a sus hijos.
+
+### 5.5 · Leer
+
+Pulsar una fila, el botón grande o un capítulo de la portada abre `MainWindow.show_reader_frame()`: el panel ocupa la columna y la ficha se esconde debajo, sin destruirse. Las páginas se piden **ahí**.
+
+`ReaderHost` prueba las versiones del capítulo en orden, cada una una vez: la de la ficha y luego las demás. Pasa a la siguiente si el sitio no da las páginas o si sus dos primeras imágenes no llegan, y lo dice: «LeerCapitulo no responde. Seguimos en ManhwaWeb». Si no queda ninguna, una tarjeta explica por qué y ofrece el navegador; **no lo abre por su
+cuenta**. Se abre por donde se dejó y, si el otro sitio lo reparte en otras páginas, a la misma altura.
+
+⚠️ **Todavía no guarda el sitio ni marca lo leído**, ni tiene modos, capítulo siguiente ni pantalla completa: es la fase 11.
+
+### 5.6 · Hilos
+
+| Hilo | Cuántos | Vuelve a Tk |
+|---|---|---|
+| Primera ficha de una obra nueva | 1 | `MangaHub.post()` |
+| Completarla | 1 por sitio | Igual |
+| Páginas de un capítulo | 1 | Igual, con número de petición |
+| Carátula que no estaba en disco | 1 (`SheetPoster`) | `after(0, …)` |
+| El lector | Los de §2.5 | — |
+
+### 5.7 · Medidas
+
+✅ 2026-12-23, 4 núcleos, sobre una copia y sin red. En los sitios reales, tres obras nuevas se abrieron y se completaron en 3-4 s, con 3 páginas pedidas cada una.
+
+| Medida | Objetivo | 100 % | 125 % |
+|---|---|---|---|
+| Abrir la ficha guardada: Kusuriya · One Piece (1 280 filas) | — (en el anime, ~745 ms) | 388 · 428 ms | 457 · 528 ms |
+| De eso, la lista de One Piece | ≤ 150 ms | ~65 ms | — |
+| Paso de dos filas: p95 (máx) | ≤ 16 ms | 6,5 (8,5) | 7,5 (14,1) |
+| Saltar a cualquier capítulo (máx) | — | 8,6 (17) | 9,9 (18) |
+| Marcar un capítulo de 1 202, con su escritura | — | 126 ms | 137 ms |
+| Ventanas de Tk de la ficha | ~120 en el diseño | 145 | 145 |
+| Tras 50 fichas y 10 lecturas: ventanas · MB | no crecen | 529 → 531 · 93,4 → 90,7 | 529 → 531 · 96,2 → 94,3 |
+
+Las dos ventanas de más son el marco del lector, que se crea la primera vez y se queda.
+
+### 5.8 · Trampas
+
+| Trampa | Síntoma | Qué se hace |
+|---|---|---|
+| Una barra de progreso indeterminada destruida en marcha | Su animación sigue llamando a un widget que no existe | `stop()` antes de destruirla |
+| `unbind(secuencia, id)` en Python 3.10 borra **todos** los manejadores de esa secuencia | La página deja de ajustarse a su contenido | Una etiqueta propia en `bindtags()`, que se quita entera |
+| Pintar la barra de CustomTkinter llama a `update_idletasks()` | Cada `set()` obliga a colocar todo lo pendiente | Solo si el valor cambia |
+| Al entrar en un lienzo, Tk manda `<Enter>` y no `<Motion>` | La fila por la que se entra no se enciende hasta mover otra vez el ratón | Los dos, al mismo manejador |
+| Hay grupos con letras de adorno («𖤐 𝕯𝖆𝖗𝖐 𝕷𝖊𝖌𝖊𝖓𝖉𝖘 𖤐») | Cuadraditos | `group_name()`: las pasa a letras corrientes y quita lo que Windows no sabe pintar |
+| Una rejilla de Tk vacía conserva su alto | «Reintentar» de «Te puede interesar» salía 370 px más abajo, a veces fuera de la ventana. **También en el anime** | `grid_remove()` a la rejilla cuando no hay nada que enseñar |
+
+### 5.9 · Probarlo
+
+`.claude/plan-manga/arnes/gui_ficha_manga.py`, sobre una caja de arena y sin red: `fotos`, `identidad`, `lista`, `leer` y `red` se pueden lanzar a la vez; `tiempos` y `raton`, solos: el segundo mueve el puntero de verdad. `real` sale a los dos sitios.

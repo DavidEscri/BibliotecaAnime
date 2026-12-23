@@ -313,5 +313,4 @@ class MangaHomeView(SidebarButton):
             self.__catalog.open(CatalogItem(key, "", payload=FoundWork((self.__infos[key],))))
 
     def __open_chapter(self, key: str, chapter_key: str) -> None:
-        chapter = next(chapter for chapter in self.__infos[key].latest_chapters if chapter.key == chapter_key)
-        self.__catalog.open_url(chapter.web_url)
+        self.__catalog.open_chapter(self.__infos[key], chapter_key)
