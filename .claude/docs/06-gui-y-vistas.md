@@ -76,6 +76,12 @@ Cuatro cosas que no son obvias:
 `git grep -nE "#[0-9A-Fa-f]{6}" -- src/` devuelve **solo** `src/gui/theme.py`. Ni un color literal en
 el resto del árbol.
 
+🆕 **`TXT_3` se aclara a `("#5F6875", "#8A93A1")`** (2026-12-23, decisión del usuario; era
+`("#7C8593", "#6F7885")`). El texto terciario pasa de 3,1-4,2:1 a **4,7-6,1:1** sobre `BG`, `PANEL`,
+`CARD` y `CARD_HOVER`, por encima del 4,5:1 recomendado. ⚠️ A cambio queda más cerca de `TXT_2` (1,24:1
+entre los dos en claro, 1,39:1 en oscuro): se distinguen porque `TXT_3` va además en otro tamaño o en
+mayúsculas. **Ningún estado puede depender solo de la diferencia entre esos dos grises.**
+
 🆕 **`VIDEO_BG = ("#000000", "#000000")`** (2026-09-24) es el único token que pidió el reproductor:
 el fondo de la superficie y de sus tarjetas, **igual en los dos temas**, porque las bandas negras las
 pinta mpv y no cambian con la apariencia. Lo demás son medidas en `Metrics` (`PLAYER_INFO_W` = 330,

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "theme.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Tokens visuales del rediseño: **la única fuente de verdad** de colores, tipografía y medidas.
@@ -52,7 +52,7 @@ class Theme:
     #: Texto secundario (sinopsis, ítems inactivos).
     TXT_2: ColorToken = ("#525A66", "#A6AEBA")
     #: Texto terciario (géneros, contadores, subtítulos).
-    TXT_3: ColorToken = ("#7C8593", "#6F7885")
+    TXT_3: ColorToken = ("#5F6875", "#8A93A1")
 
     #: Selección, progreso y acción principal.
     ACCENT: ColorToken = ("#3A55C9", "#6D8AF0")
