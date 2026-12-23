@@ -20,7 +20,6 @@ Es el fichero donde confundir la identidad de visualización con la de
 persistencia (ver ``AnimeWindowViewer``) duplica filas en la biblioteca real.
 """
 
-import re
 import threading
 import webbrowser
 import customtkinter as ctk
@@ -41,6 +40,7 @@ from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, Relate
     SeasonCarousel, SeasonLink, format_chip
 from gui.components.poster_grid import PosterGrid, PosterItem
 from gui.components.sheet_poster import SheetPoster
+from gui.components.sheet_text import SheetText
 from gui.components.status_pill import StatusPill
 from gui.components.tab_bar import TabBar
 from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished, player_icon
@@ -110,10 +110,9 @@ SHEET_GAP = 30
 #: Aire por encima de la ficha y por debajo de la lista de episodios.
 SHEET_PAD_TOP = 26
 SHEET_PAD_BOTTOM = 24
-#: Separación por encima de cada bloque de la columna de información, de arriba
-#: abajo: título, sinopsis, géneros, temporada anterior y siguiente, barra de
-#: vistos y botones de estado. El bloque de proveedor va el primero y no lleva.
-INFO_GAPS = (12, 14, 16, 16, 18, 18)
+#: Separación por encima de lo que va debajo de los géneros en la columna de
+#: información: temporada anterior y siguiente, barra de vistos y botones de estado.
+INFO_GAPS = (16, 18, 18)
 #: «← Volver a …» encima de la ficha y su separación con ella.
 BACK_PAD_TOP = 16
 BACK_GAP = 10
@@ -125,10 +124,6 @@ SEEN_W = 420
 SEEN_H = 22
 #: Separación entre la barra y su leyenda.
 SEEN_GAP = 12
-#: Fichas de género.
-GENRE_CHIP_H = 26
-GENRE_CHIP_GAP = 7
-GENRE_CHIP_PAD_X = 11
 #: Lado del glifo de los botones de estado.
 STATUS_ICON_SIZE = 14
 #: Alto del botón «Actualizar a …» del bloque de proveedor.
@@ -141,9 +136,6 @@ EPISODE_NUMBER_W = 96
 #: Controles de la cabecera de episodios.
 EPISODE_CONTROL_H = 32
 EPISODE_SEARCH_W = 160
-#: Umbral por debajo del cual un `<Configure>` no obliga a recolocar. Sin él,
-#: cada redimensionado de la ventana repintaría las fichas decenas de veces.
-RELAYOUT_THRESHOLD = 8
 
 #: Espera antes de desplegar el episodio por el que se ha abierto la ficha y
 #: desplazarse hasta él: le da un turno al bucle de eventos para que la ficha se
@@ -226,37 +218,6 @@ class SheetVisit:
 
 
 # TODO: Agregar botón para alternar entre el manga y el anime.
-
-
-#: Fin de línea al estilo Windows o Mac clásico, normalizado a ``\n`` antes que
-#: nada: ninguno de los dos patrones de abajo lo reconocería.
-_CARRIAGE_RETURN = re.compile(r"\r\n?")
-#: Un salto de línea con espacios o tabuladores alrededor, sin otro salto pegado:
-#: es un corte de renglón del sitio de origen, no una separación de párrafos.
-_SOFT_BREAK = re.compile(r"(?<!\n)[ \t]*\n[ \t]*(?!\n)")
-#: Dos o más saltos seguidos, con lo que haya entre medias: eso sí es un párrafo.
-_PARAGRAPH_BREAK = re.compile(r"[ \t]*\n[ \t\n]*\n[ \t]*")
-
-
-def wrap_synopsis(synopsis: Optional[str]) -> Optional[str]:
-    """Normaliza los saltos de línea de la sinopsis para que envuelva bien al pintarla.
-
-    ``wraplength`` no puede deshacer un ``\\n`` explícito, así que un salto
-    suelto del proveedor se convierte en espacio y dos seguidos (un párrafo) se
-    conservan. Se hace al pintar, no al raspar, para que también beneficie a las
-    filas ya guardadas en BD sin migrar nada.
-
-    :param synopsis: Sinopsis tal como la da el proveedor; admite None.
-    :return: Sinopsis normalizada, o None si no había ninguna.
-    """
-    if not synopsis:
-        return synopsis
-    # Primero los párrafos, a un marcador que el texto no puede contener: si se
-    # colapsaran antes los saltos sueltos, el patrón de párrafo no encontraría nada.
-    marker = "\x00"
-    text = _PARAGRAPH_BREAK.sub(marker, _CARRIAGE_RETURN.sub("\n", synopsis).strip())
-    text = _SOFT_BREAK.sub(" ", text)
-    return text.replace(marker, "\n\n")
 
 
 def show_anime_info_error(anime_id: Union[str, int]) -> None:
@@ -723,11 +684,6 @@ class AnimeWindowViewer:
         self.__status_state: Dict[AnimeStatus, bool] = {status: False for status in STATUS_SECTION_NAMES}
 
         # --- Widgets de la ficha ------------------------------------------
-        self.__info_column: Optional[ctk.CTkFrame] = None
-        self.__title_label: Optional[ctk.CTkLabel] = None
-        self.__synopsis_label: Optional[ctk.CTkLabel] = None
-        self.__tags_frame: Optional[ctk.CTkFrame] = None
-        self.__tags: List[ctk.CTkBaseClass] = []
         self.__seen_frame: Optional[ctk.CTkFrame] = None
         self.__status_buttons: Dict[AnimeStatus, ctk.CTkButton] = {}
         self.__episodes_body: Optional[ctk.CTkFrame] = None
@@ -800,9 +756,6 @@ class AnimeWindowViewer:
         self.__failed_servers: set = set()
         #: Número de la última resolución pedida: una respuesta con otro número llega tarde.
         self.__play_request_seq: int = 0
-        #: Ancho con el que se midieron por última vez la sinopsis y las fichas de
-        #: género. Sin esto, cada `<Configure>` las recolocaría otra vez.
-        self.__laid_out_width: int = 0
 
     def __incoming_order_is_descending(self) -> bool:
         """Si la lista de episodios llega de mayor a menor.
@@ -923,17 +876,18 @@ class AnimeWindowViewer:
         # La fila vacía con peso es la que empuja los botones de estado abajo. Una
         # fila con peso recibe el espacio sobrante aunque no tenga ningún hijo.
         info.grid_rowconfigure(6, weight=1)
-        self.__info_column = info
 
         self.__build_provider_block(info)
-        self.__build_title(info)
+        # El ancho esperado es el peor caso: la ventana de partida, con la barra
+        # lateral desplegada, menos el póster y los márgenes.
+        SheetText(info, 1, self.anime_info.title, self.anime_info.synopsis,
+                  "Este proveedor no ha dado sinopsis de este anime.",
+                  [refactor_genre_text(genre) for genre in self.anime_info.genres or []],
+                  expected_width=(Metrics.WINDOW_W - Metrics.SIDEBAR_W - 2 * Metrics.CONTENT_PAD_X
+                                  - Metrics.SHEET_POSTER[0] - SHEET_GAP))
         self.__build_season_links(info)
         self.__build_seen_bar(info)
         self.__build_status_buttons(info)
-
-        # El ancho de esta columna cambia al plegar la barra lateral, y de él
-        # dependen el envuelto de la sinopsis y el de las fichas de género.
-        info.bind("<Configure>", self.__on_info_configure)
 
     def __build_poster(self, sheet: ctk.CTkFrame) -> None:
         """El póster, del disco o descargado en un hilo.
@@ -948,140 +902,13 @@ class AnimeWindowViewer:
         load = None if cached_path is not None else lambda: download_poster(self.persistence_poster_url)
         SheetPoster(sheet, image, load).grid(row=0, column=0, sticky="nw")
 
-    def __build_title(self, info: ctk.CTkFrame) -> None:
-        """Título, sinopsis y fichas de género."""
-        self.__title_label = ctk.CTkLabel(
-            info,
-            text=self.anime_info.title,
-            font=Theme.font(*Theme.T_SHEET),
-            text_color=Theme.TXT,
-            justify="left",
-            anchor="w"
-        )
-        self.__title_label.grid(row=1, column=0, sticky="w", pady=(INFO_GAPS[0], 0))
-
-        self.__synopsis_label = ctk.CTkLabel(
-            info,
-            text=(wrap_synopsis(self.anime_info.synopsis)
-                  or "Este proveedor no ha dado sinopsis de este anime."),
-            font=Theme.font(*Theme.T_BODY),
-            text_color=Theme.TXT_2,
-            justify="left",
-            anchor="w"
-        )
-        self.__synopsis_label.grid(row=2, column=0, sticky="ew", pady=(INFO_GAPS[1], 0))
-
-        # height=1 por lo de siempre: un CTkFrame sin hijos conserva sus 200 px
-        # por defecto como tamaño pedido y estiraría la fila que lo contiene.
-        self.__tags_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        self.__tags_frame.grid(row=3, column=0, sticky="ew", pady=(INFO_GAPS[2], 0))
-
-        self.__relayout_text(self.__available_width())
-
-    def __available_width(self) -> int:
-        """Ancho útil de la columna de información, a escala 1.
-
-        Mientras el marco no está mapeado ``winfo_width()`` devuelve 1, así que se
-        reserva el ancho de la ventana menos la barra lateral desplegada, el
-        póster y los márgenes: es el peor caso, y en cuanto llegue el primer
-        `<Configure>` se recalcula con el real.
-        """
-        width = self.__info_column.winfo_width() if self.__info_column is not None else 1
-        if width > 1:
-            return Metrics.to_logical(self.__info_column, width)
-        return (Metrics.WINDOW_W - Metrics.SIDEBAR_W - 2 * Metrics.CONTENT_PAD_X
-                - Metrics.SHEET_POSTER[0] - SHEET_GAP)
-
-    def __relayout_text(self, available: int) -> None:
-        """Reparte el ancho disponible entre título, sinopsis y fichas de género.
-
-        Los tres usan todo el ancho de la columna. Envolver es cosa de
-        wraplength, y para que sirva de algo el texto no puede traer saltos
-        propios: de eso se encarga wrap_synopsis() al construir la etiqueta.
-        """
-        self.__laid_out_width = available
-        if self.__title_label is not None:
-            self.__title_label.configure(wraplength=available)
-        if self.__synopsis_label is not None:
-            self.__synopsis_label.configure(wraplength=available)
-        self.__place_genre_tags(available)
-
-    def __place_genre_tags(self, available: int) -> None:
-        """Pinta los géneros como fichas, envolviendo por ancho.
-
-        Con ``place()`` y no con ``grid()``: las columnas de una rejilla son
-        comunes a todas las filas, así que la tercera ficha de cada fila acabaría
-        compartiendo ancho —el de la más larga— y la fila se abriría en huecos.
-        Es la misma razón por la que ``GenreChips`` lo hace así.
-        """
-        for tag in self.__tags:
-            tag.destroy()
-        self.__tags.clear()
-        if self.__tags_frame is None:
-            return
-
-        genres = self.anime_info.genres or []
-        tag_font = Theme.font(*Theme.T_META)
-        row, used = 0, 0
-        for genre in genres:
-            text = refactor_genre_text(genre)
-            width = tag_font.measure(text) + 2 * GENRE_CHIP_PAD_X
-            if used and used + width > available:
-                row, used = row + 1, 0
-            y = row * (GENRE_CHIP_H + GENRE_CHIP_GAP)
-            # El borde lo pinta un CTkFrame y el texto va encima: CTkLabel no tiene
-            # border_width. El relleno es BG y no transparent porque un CTkFrame
-            # transparente no dibuja su rectángulo y se pierde también el borde.
-            chip = ctk.CTkFrame(
-                self.__tags_frame,
-                width=width,
-                height=GENRE_CHIP_H,
-                corner_radius=Metrics.pill_radius(GENRE_CHIP_H),
-                fg_color=Theme.BG,
-                border_width=1,
-                border_color=Theme.LINE
-            )
-            chip.place(x=used, y=y)
-            # La etiqueta va DENTRO de la ficha, no al lado. Como hermana suya y
-            # del mismo tamaño la tapaba entera —incluido el borde—, porque un
-            # CTkLabel transparente sigue pintando su fondo encima.
-            label = ctk.CTkLabel(
-                chip,
-                text=text,
-                # Más baja que la ficha a propósito: un CTkLabel transparente pinta
-                # el fondo del padre, y a su alto por defecto borraría los tramos
-                # rectos del borde.
-                width=tag_font.measure(text) + 2,
-                height=GENRE_CHIP_H - 8,
-                font=tag_font,
-                fg_color=Theme.TRANSPARENT,
-                text_color=Theme.TXT_2
-            )
-            # Con place() el hijo no arrastra el tamaño del marco, así que la
-            # ficha conserva sus 26 px de alto sin tocar grid_propagate.
-            label.place(relx=0.5, rely=0.5, anchor="center")
-            self.__tags.append(chip)
-            used += width + GENRE_CHIP_GAP
-
-        # Con los hijos colocados por place() el marco no pide alto: hay que
-        # dárselo o las fichas se solapan con lo que venga debajo.
-        height = 0 if not genres else (row + 1) * (GENRE_CHIP_H + GENRE_CHIP_GAP) - GENRE_CHIP_GAP
-        self.__tags_frame.configure(width=available, height=max(1, height))
-
-    def __on_info_configure(self, event) -> None:
-        """Re-envuelve el texto cuando la columna cambia de ancho de verdad (p.ej. al plegar la sidebar)."""
-        width = Metrics.to_logical(self.__info_column, event.width)
-        if abs(width - self.__laid_out_width) <= RELAYOUT_THRESHOLD:
-            return
-        self.__relayout_text(width)
-
     # ------------------------------------------------------------------
     # Barra de vistos
     # ------------------------------------------------------------------
     def __build_seen_bar(self, info: ctk.CTkFrame) -> None:
         """«N de M vistos», calculado sin tocar la persistencia."""
         self.__seen_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        self.__seen_frame.grid(row=5, column=0, sticky="w", pady=(INFO_GAPS[4], 0))
+        self.__seen_frame.grid(row=5, column=0, sticky="w", pady=(INFO_GAPS[1], 0))
         self.__refresh_seen_bar()
 
     def __refresh_seen_bar(self) -> None:
@@ -1407,7 +1234,7 @@ class AnimeWindowViewer:
     def __build_status_buttons(self, info: ctk.CTkFrame) -> None:
         """Los cuatro botones, en una fila que reparte el ancho a partes iguales."""
         actions_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        actions_frame.grid(row=7, column=0, sticky="ew", pady=(INFO_GAPS[5], 0))
+        actions_frame.grid(row=7, column=0, sticky="ew", pady=(INFO_GAPS[2], 0))
         actions_frame.grid_columnconfigure(tuple(range(len(STATUS_ORDER))), weight=1, uniform="status")
 
         self.__status_buttons.clear()
@@ -1714,7 +1541,7 @@ class AnimeWindowViewer:
         if prequel is None and sequel is None:
             return
         links = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        links.grid(row=4, column=0, sticky="ew", pady=(INFO_GAPS[3], 0))
+        links.grid(row=4, column=0, sticky="ew", pady=(INFO_GAPS[0], 0))
         links.grid_columnconfigure(1, weight=1)
         records = self.__library_records()
         for column, related_anime, forward in ((0, prequel, False), (2, sequel, True)):
