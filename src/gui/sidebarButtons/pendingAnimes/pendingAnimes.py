@@ -26,11 +26,11 @@ from APIs.common.animeProviderMgr import AnimeProviderManager, AnimeProviderMana
 from APIs.common.models import AnimeInfo
 from dataPersistence.animesPersistence import AnimesPersistence, AnimesPersistenceSingleton, AnimeStatus, AnimeRecord
 from dataPersistence.userPersistence import UserPersistence
+from gui.anime_source import library_items, resume_progress
 from gui.anime_window import open_saved_anime, sync_saved_posters_async
 from gui.components.anime_row import AnimeRow, RowAction
 from gui.components.empty_state import EmptyState, ICON_SIZE as EMPTY_ICON_SIZE
 from gui.components.order_menu import OrderMenu
-from gui.components.resume_card import resume_progress
 from gui.components.status_pill import StatusPill
 from gui.components.view_header import ViewHeader
 from gui.theme import Metrics, Theme
@@ -270,7 +270,7 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
         for index, anime_record in enumerate(sorted_animes):
             anime_row = AnimeRow(
                 self.__list_frame,
-                anime_record,
+                library_items([anime_record], self.anime_provider_mgr)[0],
                 poster_size=Metrics.ROW_PENDING_POSTER,
                 show_progress=False,
                 action=self.__row_action(),
@@ -307,8 +307,8 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
             self.__header.set_subtitle(self.__subtitle(self.__pending_animes))
         anime_row = self.__rows.get(anime_id)
         if anime_row is not None and anime_row.winfo_exists():
-            anime_row.update_record(anime_record, action=self.__row_action(),
-                                    meta_text=self.__meta_text(anime_record))
+            anime_row.update_item(library_items([anime_record], self.anime_provider_mgr)[0],
+                                  action=self.__row_action(), meta_text=self.__meta_text(anime_record))
 
     # ------------------------------------------------------------------
     # Navegación y acciones
@@ -319,15 +319,16 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
         # ("Solo Leveling" -> "Ore dake Level Up na Ken"). Ver SavedAnimeSearch.
         self.__search.search(search_entry.get())
 
-    def __on_start_watching(self, anime_record: AnimeRecord):
+    def __on_start_watching(self, anime_id: str):
         """«Empezar»: mueve el anime a «Viendo» y abre su ficha por el primer episodio.
 
         El AnimeInfo se construye desde la fila guardada, no desde datos del
         proveedor: su anime_id es el slug del sitio que la guardó, y usar otro
         insertaría una fila nueva en vez de mover ésta.
 
-        :param anime_record: Fila a mover de pendientes a viendo.
+        :param anime_id: Identificador de la fila a mover de pendientes a viendo.
         """
+        anime_record = next(record for record in self.__pending_animes if str(record.anime_id) == anime_id)
         anime_info = AnimeInfo(
             id=anime_record.anime_id,
             title=anime_record.title,

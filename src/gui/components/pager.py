@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "pager.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Paginador: «Mostrando A-B de N» a la izquierda y los botones de página a la derecha.
@@ -23,7 +23,7 @@ from typing import Callable, List, Optional, Tuple
 
 import customtkinter as ctk
 
-from gui.theme import Metrics, Theme
+from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
 
 
 class Pager(ctk.CTkFrame):
@@ -33,17 +33,20 @@ class Pager(ctk.CTkFrame):
     #: suspensivos. Impar a propósito: así la página actual queda centrada.
     __MAX_PAGE_BUTTONS = 7
 
-    def __init__(self, parent, page_size: int, on_page: Callable[[int], None], **kwargs):
+    def __init__(self, parent, page_size: int, on_page: Callable[[int], None],
+                 accent: Accent = ANIME_ACCENT, **kwargs):
         """Construye el paginador.
 
         :param page_size: Elementos por página.
         :param on_page: Recibe el número de página pedido, empezando en 1; la
             vista es quien repinta, el paginador no sabe qué hay debajo.
+        :param accent: Acento del medio al que pertenece.
         """
         super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
 
         self.page_size = page_size
         self.__on_page = on_page
+        self.__accent = accent
         self.__total = 0
         self.__page = 1
         #: Número de páginas cuando las cuenta el proveedor. ``None`` es el modo
@@ -201,9 +204,9 @@ class Pager(ctk.CTkFrame):
             height=28,
             corner_radius=Metrics.RADIUS_CONTROL,
             font=Theme.font(*Theme.T_NUM),
-            fg_color=Theme.ACCENT if is_current else Theme.CARD,
-            hover_color=Theme.ACCENT if is_current else Theme.CARD_HOVER,
-            text_color=Theme.ACCENT_INK if is_current else Theme.TXT_2,
+            fg_color=self.__accent.base if is_current else Theme.CARD,
+            hover_color=self.__accent.base if is_current else Theme.CARD_HOVER,
+            text_color=self.__accent.ink if is_current else Theme.TXT_2,
             border_width=0 if is_current else 1,
             border_color=Theme.LINE,
             command=(lambda: None) if is_current else (lambda p=page_number: self.__go(p))

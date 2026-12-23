@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "poster_grid.py"
-__version__ = "0.6"
+__version__ = "0.7"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Rejilla de pósters: el componente que comparten nuevos, favoritos, finalizados, buscar y «Te puede interesar».
@@ -32,7 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import customtkinter as ctk
 from PIL import Image
 
-from dataPersistence.animesPersistence import AnimeStatus
+from dataPersistence.library_status import LibraryStatus
 from gui.components.status_pill import StatusPill
 from gui.theme import Metrics, Theme
 from utils.utils import load_rounded_image, round_image
@@ -42,8 +42,8 @@ from utils.utils import load_rounded_image, round_image
 class PosterItem:
     """Una celda de la rejilla.
 
-    :param key: lo que recibe ``on_click``. Normalmente el ``anime_id``.
-    :param title: título del anime, a dos líneas.
+    :param key: lo que recibe ``on_click``: el identificador de la obra.
+    :param title: título de la obra, a dos líneas.
     :param poster_path: ruta del JPG cacheado. Si no existe, se pinta el
         placeholder gris de ``load_rounded_image()``.
     :param badge: texto del sello superpuesto (el «12 / 12» de finalizados).
@@ -54,7 +54,7 @@ class PosterItem:
     :param footer: línea de apoyo bajo el título (el proveedor). ``None`` la omite
         y la celda queda más baja.
     :param data: lo que la vista necesite recuperar en ``extra_builder`` sin
-        volver a buscarlo por ``key`` (en «Favoritos», el ``AnimeRecord``). La
+        volver a buscarlo por ``key`` (en «Favoritos», el ``LibraryItem``). La
         rejilla no lo mira: solo lo transporta.
 
     El sello siempre usa la superficie oscura opaca de ``BADGE_BG`` y texto
@@ -65,7 +65,7 @@ class PosterItem:
     title: str
     poster_path: Optional[str] = None
     badge: Optional[str] = None
-    badge_status: Optional[AnimeStatus] = None
+    badge_status: Optional[LibraryStatus] = None
     footer: Optional[str] = None
     data: Any = None
 

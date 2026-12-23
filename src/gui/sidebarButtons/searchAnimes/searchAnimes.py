@@ -242,7 +242,7 @@ class SearchButton(utilsButtons.SidebarButton):
         # El ancho de envuelto se descuenta del que ocupa el control de orden: si
         # las fichas ocuparan la fila entera, la última de cada línea se metería
         # debajo del desplegable.
-        self.__chips = GenreChips(filters_frame, on_change=self.__on_genres_changed)
+        self.__chips = GenreChips(filters_frame, AnimeGenreFilter, on_change=self.__on_genres_changed)
         self.__chips.grid(row=0, column=0, sticky="ew", padx=(0, 200))
 
         self.__order_menu = OrderMenu(

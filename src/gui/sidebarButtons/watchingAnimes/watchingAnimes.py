@@ -12,13 +12,14 @@ from typing import Dict, List, Optional, Union
 from APIs.common.animeProviderMgr import AnimeProviderManager, AnimeProviderManagerSingleton
 from dataPersistence.animesPersistence import (AnimesPersistence, AnimesPersistenceSingleton, AnimeRecord,
                                                AnimeStatus)
+from gui.anime_source import library_items, resume_progress
 from gui.anime_window import open_saved_anime
 from gui.components.anime_row import AnimeRow, RowAction
 from gui.components.empty_state import EmptyState, ICON_SIZE as EMPTY_ICON_SIZE
-from gui.components.resume_card import resume_progress
 from gui.components.side_panel import SidePanel
 from gui.components.status_pill import StatusPill
 from gui.components.view_header import ViewHeader
+from gui.library_item import LibraryItem
 from gui.theme import Metrics, Theme
 from utils.buttons import utilsButtons
 
@@ -123,12 +124,12 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
         if side_record is not None:
             self.__side_panel = SidePanel(
                 body,
-                side_record,
-                provider_name=self.__provider_name(side_record),
+                self.__item(side_record),
+                "LO ÚLTIMO QUE VEÍAS",
                 # El botón lleva al episodio; el póster y el título, a la ficha a
                 # secas. Es el mismo reparto que en la fila: la acción es la que
                 # promete un episodio concreto, y solo ella tiene que cumplirlo.
-                on_action=lambda _anime_id: self.__on_row_action(self.__side_panel.anime_record),
+                on_action=self.__on_row_action,
                 on_click=self.__on_anime_click
             )
             self.__side_panel.grid(row=0, column=1, sticky="n", padx=(32, 0))
@@ -205,11 +206,9 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
                 return anime_record
         return watching_animes[0]
 
-    def __provider_name(self, anime_record: AnimeRecord) -> str:
-        """De qué sitio es la fila. Vacío mientras no se sepa, en vez de «desconocido»."""
-        if anime_record.provider_id is None:
-            return ""
-        return self.anime_provider_mgr.get_provider_name(anime_record.provider_id)
+    def __item(self, anime_record: AnimeRecord) -> LibraryItem:
+        """:return: La fila en el modelo neutro que pintan los componentes."""
+        return library_items([anime_record], self.anime_provider_mgr)[0]
 
     # ------------------------------------------------------------------
     # Lista
@@ -241,12 +240,11 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
         for index, anime_record in enumerate(watching_animes):
             anime_row = AnimeRow(
                 self.__list_frame,
-                anime_record,
+                self.__item(anime_record),
                 poster_size=Metrics.ROW_WATCHING_POSTER,
                 show_progress=True,
                 action=self.__row_action(anime_record),
                 on_click=self.__on_anime_click,
-                provider_name=self.__provider_name(anime_record),
                 show_separator=(index != last_index)
             )
             anime_row.grid(row=index, column=0, sticky="ew")
@@ -267,10 +265,10 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
             self.__header.set_subtitle(self.__subtitle(self.__watching_animes))
         anime_row = self.__rows.get(anime_id)
         if anime_row is not None and anime_row.winfo_exists():
-            anime_row.update_record(anime_record, action=self.__row_action(anime_record))
+            anime_row.update_item(self.__item(anime_record), action=self.__row_action(anime_record))
         if (self.__side_panel is not None and self.__side_panel.winfo_exists()
-                and str(self.__side_panel.anime_record.anime_id) == anime_id):
-            self.__side_panel.update_record(anime_record)
+                and self.__side_panel.item.key == anime_id):
+            self.__side_panel.update_item(self.__item(anime_record))
 
     def __row_action(self, anime_record: AnimeRecord) -> Optional[RowAction]:
         """La píldora «Episodio N →» que sale al pasar el ratón por la fila.
@@ -292,15 +290,16 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
         # ("Solo Leveling" -> "Ore dake Level Up na Ken"). Ver SavedAnimeSearch.
         self.__search.search(search_entry.get())
 
-    def __on_row_action(self, anime_record: AnimeRecord):
+    def __on_row_action(self, anime_id: str):
         """Abre la ficha del anime con el próximo episodio ya desplegado.
 
         No fuerza orden ascendente (al revés que «Empezar» en Pendientes): con
         un anime largo servido de mayor a menor, forzarlo dejaría fuera de los
         25 primeros el episodio por el que va el usuario.
 
-        :param anime_record: Fila cuya ficha se abre.
+        :param anime_id: Identificador de la fila cuya ficha se abre.
         """
+        anime_record = next(record for record in self.__watching_animes if str(record.anime_id) == anime_id)
         next_episode, _episodes, _fraction = resume_progress(anime_record)
         open_saved_anime(self.main_window, anime_record.anime_id, focus_episode=next_episode)
 

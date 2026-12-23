@@ -13,6 +13,7 @@ from typing import List, Union
 from APIs.common.animeProviderMgr import AnimeProviderManager, AnimeProviderManagerSingleton
 from APIs.common.models import AnimeInfo
 from dataPersistence.animesPersistence import AnimeRecord
+from gui.anime_source import library_items
 from gui.anime_window import AnimeWindowViewer, open_saved_anime, show_anime_info_error
 from gui.components.empty_state import EmptyState, glyph as empty_glyph
 from gui.components.pager import Pager
@@ -93,7 +94,8 @@ class RecentAnimeButton(utilsButtons.SidebarButton):
             empty_state.grid(row=1, column=0, pady=(60, 0))
             return
 
-        resume_band = ResumeBand(content, resume_records, on_click=self.__on_saved_anime_click)
+        resume_band = ResumeBand(content, library_items(resume_records, self.anime_provider_mgr),
+                                 "RETOMAR DONDE LO DEJASTE", on_click=self.__on_saved_anime_click)
         if resume_band.has_content():
             resume_band.grid(row=1, column=0, sticky="ew",
                              padx=Metrics.CONTENT_PAD_X, pady=(0, 28))
@@ -147,7 +149,7 @@ class RecentAnimeButton(utilsButtons.SidebarButton):
         :param anime_record: Fila ya releída de la BD.
         """
         if self.__resume_band is not None and self.__resume_band.winfo_exists():
-            self.__resume_band.update_record(anime_record)
+            self.__resume_band.update_item(library_items([anime_record], self.anime_provider_mgr)[0])
 
     def __on_columns_changed(self, columns: int) -> None:
         """La ventana ha cambiado de ancho y ahora cabe otro número de columnas.

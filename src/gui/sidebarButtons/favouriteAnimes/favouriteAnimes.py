@@ -36,6 +36,7 @@ from gui.components.poster_grid import PosterGrid, PosterItem
 from gui.components.rating_stars import RatingStars
 from gui.components.status_pill import StatusPill
 from gui.components.view_header import ViewHeader
+from gui.library_item import statuses_of
 from gui.theme import Metrics, Theme
 from utils.buttons import utilsButtons
 from utils.utils import find_cached_poster_path
@@ -272,7 +273,7 @@ class FavouritesButton(utilsButtons.SidebarButton):
         """Traduce una fila de la biblioteca a una celda de la rejilla."""
         # El sello dice qué más es este anime aparte de favorito, para no
         # repetir el mismo dato en las diez celdas.
-        status = StatusPill.other_status(anime_record)
+        status = StatusPill.other_status(statuses_of(anime_record))
         # Colores por defecto de PosterGrid (fondo oscuro opaco, texto blanco,
         # color del estado solo en el glifo): el par pastel de la píldora no se
         # lee bien sobre una carátula clara.

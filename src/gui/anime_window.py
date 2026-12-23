@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_window.py"
-__version__ = "0.20"
+__version__ = "0.21"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Ficha de detalle de un anime: la pantalla desde la que se ve un episodio.
@@ -44,6 +44,7 @@ from gui.components.status_pill import StatusPill
 from gui.components.tab_bar import TabBar
 from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished, player_icon
 from gui.franchise_service import FormatHint, FranchiseLine, closest_related, deduce_format_from_title
+from gui.library_item import statuses_of
 from gui.theme import Metrics, Theme
 from utils.utils import refactor_genre_text, download_poster, find_cached_poster_path, \
     load_rounded_image, round_image, download_anime_poster_by_status, move_anime_poster_by_status, \
@@ -379,7 +380,7 @@ def library_status(anime_record: Optional[AnimeRecord]) -> Optional[AnimeStatus]
     """
     if anime_record is None:
         return None
-    status = StatusPill.other_status(anime_record)
+    status = StatusPill.other_status(statuses_of(anime_record))
     if status is not None:
         return status
     return AnimeStatus.FAVOURITE if anime_record.is_favourite else None
