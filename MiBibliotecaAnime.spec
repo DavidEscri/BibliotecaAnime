@@ -92,6 +92,7 @@ a = Analysis(
         'gui.components.sheet_text',
         'gui.components.side_panel',
         'gui.components.sidebar',
+        'gui.components.status_buttons',
         'gui.components.status_pill',
         'gui.components.tab_bar',
         'gui.components.video_player',

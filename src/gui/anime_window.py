@@ -27,7 +27,7 @@ import customtkinter as ctk
 from collections import OrderedDict
 from dataclasses import dataclass, replace
 from tkinter import messagebox
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 from PIL import Image
 
 from APIs.common.models import AnimeFormat, AnimeGenreFilter, AnimeInfo, AnimeOrderFilter, AnimeProviderId, \
@@ -42,6 +42,7 @@ from gui.components.poster_grid import PosterGrid, PosterItem
 from gui.components.seen_bar import SeenBar
 from gui.components.sheet_poster import SheetPoster
 from gui.components.sheet_text import SheetText
+from gui.components.status_buttons import StatusButtons
 from gui.components.status_pill import StatusPill
 from gui.components.tab_bar import TabBar
 from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished, player_icon
@@ -75,15 +76,6 @@ STATUS_SECTION_NAMES = {
     AnimeStatus.FINISHED:  "Finalizados",
     AnimeStatus.PENDING:   "Pendientes",
 }
-
-#: Orden de los cuatro botones de estado, de izquierda a derecha. El texto y
-#: los colores de cada uno los pone ``StatusPill``.
-STATUS_ORDER: Tuple[AnimeStatus, ...] = (
-    AnimeStatus.FAVOURITE,
-    AnimeStatus.WATCHING,
-    AnimeStatus.PENDING,
-    AnimeStatus.FINISHED,
-)
 
 #: Los tres que se apagan entre sí. ``FAVOURITE`` no está: es independiente y se
 #: puede tener a la vez que cualquiera de estos.
@@ -120,8 +112,6 @@ BACK_GAP = 10
 BACK_TITLE_W = 520
 #: Ancho máximo del bloque de la barra de vistos.
 SEEN_W = 420
-#: Lado del glifo de los botones de estado.
-STATUS_ICON_SIZE = 14
 #: Alto del botón «Actualizar a …» del bloque de proveedor.
 FIX_BUTTON_H = 30
 #: Cabecera y filas de la lista de episodios.
@@ -681,7 +671,7 @@ class AnimeWindowViewer:
 
         # --- Widgets de la ficha ------------------------------------------
         self.__seen_bar: Optional[SeenBar] = None
-        self.__status_buttons: Dict[AnimeStatus, ctk.CTkButton] = {}
+        self.__status_buttons: Optional[StatusButtons] = None
         self.__episodes_body: Optional[ctk.CTkFrame] = None
         self.__sort_button: Optional[ctk.CTkButton] = None
         self.__episode_rows: Dict[Any, EpisodeRow] = {}
@@ -883,7 +873,8 @@ class AnimeWindowViewer:
                                   - Metrics.SHEET_POSTER[0] - SHEET_GAP))
         self.__build_season_links(info)
         self.__build_seen_bar(info)
-        self.__build_status_buttons(info)
+        self.__status_buttons = StatusButtons(info, self.__toggle_status, self.__active_statuses())
+        self.__status_buttons.grid(row=7, column=0, sticky="ew", pady=(INFO_GAPS[2], 0))
 
     def __build_poster(self, sheet: ctk.CTkFrame) -> None:
         """El póster, del disco o descargado en un hilo.
@@ -1188,54 +1179,9 @@ class AnimeWindowViewer:
     # persistence_anime_id, nunca self.anime_info: si no, cambiar de proveedor y
     # pulsar un botón crearía una fila nueva en ANIMES para el mismo anime.
     # ------------------------------------------------------------------
-    def __build_status_buttons(self, info: ctk.CTkFrame) -> None:
-        """Los cuatro botones, en una fila que reparte el ancho a partes iguales."""
-        actions_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        actions_frame.grid(row=7, column=0, sticky="ew", pady=(INFO_GAPS[2], 0))
-        actions_frame.grid_columnconfigure(tuple(range(len(STATUS_ORDER))), weight=1, uniform="status")
-
-        self.__status_buttons.clear()
-        for column, status in enumerate(STATUS_ORDER):
-            # width=1 y sticky="ew": sin decirle un ancho, un CTkButton se queda
-            # con los 140 px de la librería y los cuatro dejan de repartirse la
-            # fila a partes iguales.
-            button = ctk.CTkButton(
-                actions_frame,
-                text=StatusPill.text(status),
-                font=Theme.font(*Theme.T_UI),
-                width=1,
-                height=Metrics.STATUS_BUTTON_H,
-                corner_radius=Metrics.STATUS_BUTTON_RADIUS,
-                compound="left",
-                command=lambda chosen=status: self.__toggle_status(chosen)
-            )
-            padx = (0 if column == 0 else Metrics.STATUS_BUTTON_GAP, 0)
-            button.grid(row=0, column=column, sticky="ew", padx=padx)
-            self.__status_buttons[status] = button
-
-        self.__refresh_status_buttons()
-
-    def __refresh_status_buttons(self) -> None:
-        """Enciende o apaga cada botón según el estado que tenga la fila.
-
-        Encendido: fondo pastel del estado y texto de su color, sin borde.
-        Apagado: fondo de tarjeta, borde y texto secundario.
-        """
-        for status, button in self.__status_buttons.items():
-            if not button.winfo_exists():
-                continue
-            is_on = self.__status_state[status]
-            text_color, background = StatusPill.colors(status)
-            ink = text_color if is_on else Theme.TXT_2
-            button.configure(
-                font=Theme.font(Theme.T_UI[0], is_on),
-                image=StatusPill.icon(status, STATUS_ICON_SIZE, color=ink),
-                fg_color=background if is_on else Theme.CARD,
-                hover_color=background if is_on else Theme.CARD_HOVER,
-                text_color=ink,
-                border_width=0 if is_on else 1,
-                border_color=Theme.LINE
-            )
+    def __active_statuses(self) -> Set[AnimeStatus]:
+        """Los estados que tiene encendidos ahora la ficha."""
+        return {status for status, is_on in self.__status_state.items() if is_on}
 
     def __toggle_status(self, status: AnimeStatus) -> None:
         """Alterna el estado pulsado, llamando a add_to_* o remove_from_* según cómo esté la fila."""
@@ -1245,7 +1191,7 @@ class AnimeWindowViewer:
     def __after_status_change(self) -> None:
         """Repinta los botones, pone al día los pósters en disco y refresca los contadores de la sidebar."""
         sync_saved_posters_async(self.main_window.animes_persistence, self.__persistence_anime_info())
-        self.__refresh_status_buttons()
+        self.__status_buttons.show(self.__active_statuses())
         self.__refresh_hub_lists()
 
     def __refresh_hub_lists(self) -> None:
