@@ -34,14 +34,13 @@ class AdultContentError(Exception):
     """La obra es para adultos: la aplicación no la enseña."""
 
 
-#: Géneros, tal como los escriben los sitios, que hacen que una obra no se enseñe.
-#: "mature" no está a propósito: lo llevan Berserk o 20th Century Boys.
-ADULT_GENRES = frozenset({"adult", "adulto", "adultos", "hentai", "smut", "erotico", "erotica", "lolicon", "shotacon",
-                          "bakunyuu", "netorare", "porn", "pornographic"})
+#: Géneros con los que un sitio marca expresamente una obra como +18. Solo eso: lo que
+#: únicamente lo sugiere ("mature", "smut", "ecchi"…) no cuenta y la obra se enseña.
+ADULT_GENRES = frozenset({"adult", "adulto", "adultos", "hentai", "erotico", "erotica", "lolicon", "shotacon",
+                          "porn", "pornographic"})
 
-#: Títulos que lo dicen ellos mismos: hay sitios que no marcan todas las obras para adultos.
-#: "hentai" no está a propósito: en japonés es «pervertido» y lo llevan series para todos.
-_ADULT_TITLE = re.compile(r"(?i)\ber[oó]tic\w*|\bporno?\w*|\+\s?18\b|\br-?18\b")
+#: La misma marca, cuando el sitio la pone en el título.
+_ADULT_TITLE = re.compile(r"(?i)\+\s?18\b|\br-?18\b")
 
 
 class MangaProvider(ProviderBase, ABC):
