@@ -98,6 +98,7 @@ a = Analysis(
         'gui.main_window',
         'gui.media_mode',
         'gui.media_source',
+        'gui.provider_queue',
         'utils.buttons.utilsButtons',
         'utils.db.sqlite',
         'utils.http_session',
