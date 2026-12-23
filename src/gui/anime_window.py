@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_window.py"
-__version__ = "0.18"
+__version__ = "0.19"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Ficha de detalle de un anime: la pantalla desde la que se ve un episodio.
@@ -986,7 +986,7 @@ class AnimeWindowViewer:
         self.__relayout_text(self.__available_width())
 
     def __available_width(self) -> int:
-        """Ancho útil de la columna de información.
+        """Ancho útil de la columna de información, a escala 1.
 
         Mientras el marco no está mapeado ``winfo_width()`` devuelve 1, así que se
         reserva el ancho de la ventana menos la barra lateral desplegada, el
@@ -995,7 +995,7 @@ class AnimeWindowViewer:
         """
         width = self.__info_column.winfo_width() if self.__info_column is not None else 1
         if width > 1:
-            return width
+            return Metrics.to_logical(self.__info_column, width)
         return (Metrics.WINDOW_W - Metrics.SIDEBAR_W - 2 * Metrics.CONTENT_PAD_X
                 - Metrics.SHEET_POSTER[0] - SHEET_GAP)
 
@@ -1077,9 +1077,10 @@ class AnimeWindowViewer:
 
     def __on_info_configure(self, event) -> None:
         """Re-envuelve el texto cuando la columna cambia de ancho de verdad (p.ej. al plegar la sidebar)."""
-        if abs(event.width - self.__laid_out_width) <= RELAYOUT_THRESHOLD:
+        width = Metrics.to_logical(self.__info_column, event.width)
+        if abs(width - self.__laid_out_width) <= RELAYOUT_THRESHOLD:
             return
-        self.__relayout_text(event.width)
+        self.__relayout_text(width)
 
     # ------------------------------------------------------------------
     # Barra de vistos
@@ -1881,7 +1882,8 @@ class AnimeWindowViewer:
         groups: Dict[str, List[RelatedAnime]] = {name: [] for name in RELATION_GROUPS}
         for related in self.__others:
             groups[self.__group_of(related)].append(related)
-        width_hint = self.__tabs.winfo_width() if self.__tabs.winfo_width() > 1 else \
+        tabs_width = self.__tabs.winfo_width()
+        width_hint = Metrics.to_logical(self.__tabs, tabs_width) if tabs_width > 1 else \
             Metrics.WINDOW_W - Metrics.SIDEBAR_W - 2 * Metrics.CONTENT_PAD_X
 
         row = 0

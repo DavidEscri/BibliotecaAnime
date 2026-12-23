@@ -4,7 +4,7 @@
 |---|---|
 | **Fecha** | 2026-11-08 · rama `feature/reorganizar-trampas` · sobre **`936213f`** |
 | **Cubre** | los **43** módulos con contenido de `src/` (42 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
-| **Última revisión** | 2026-11-08 (**reorganización**): las 17 trampas que no eran del código pasan a su documento temático —las 12 de comportamiento de los sitios a [05](05-proveedores-y-scraping.md) (§3, §3b, §5b y §9) y las 5 que engañan a un script o a una medición a [09 §6m](09-verificacion-y-pruebas.md)— y las que quedan se renumeran: **37 trampas**; las reglas R1-R24 no cambian. La numeración de 54 está en `936213f`. Antes, el mismo día (**depuración**): se borran las trampas que ya no pueden darse con el código actual, las resueltas cuya causa sigue viva —la librería, Windows o los sitios— pasan a **reglas** condensadas (R1-R24) y todo se renumera: **54 trampas y 24 reglas**. La numeración anterior (1-84) está en el historial de git, en `2578546`; los planes de `.claude/plan-*` la siguen usando |
+| **Última revisión** | 2026-12-23 (**escalado de Windows**): reglas nuevas **R25** (píxeles físicos y lógicos) y **R26** (nada pesado antes del bucle), y R12 y R13 las citan: **26 reglas**. Antes, 2026-11-08 (**reorganización**): las 17 trampas que no eran del código pasan a su documento temático —las 12 de comportamiento de los sitios a [05](05-proveedores-y-scraping.md) (§3, §3b, §5b y §9) y las 5 que engañan a un script o a una medición a [09 §6m](09-verificacion-y-pruebas.md)— y las que quedan se renumeran: **37 trampas**; las reglas R1-R24 no cambian. La numeración de 54 está en `936213f`. Antes, el mismo día (**depuración**): se borran las trampas que ya no pueden darse con el código actual, las resueltas cuya causa sigue viva —la librería, Windows o los sitios— pasan a **reglas** condensadas (R1-R24) y todo se renumera: **54 trampas y 24 reglas**. La numeración anterior (1-84) está en el historial de git, en `2578546`; los planes de `.claude/plan-*` la siguen usando |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -963,13 +963,14 @@ pulsando y contando qué manejador corre ([09 §6e](09-verificacion-y-pruebas.md
 Con `sticky="w"` un widget mide su contenido, y sacar columnas de ese `winfo_width()` es un punto
 fijo. `PosterGrid` va con `sticky="ew"` y peso en la columna del padre; el sobrante se reparte con
 `weight=1` + `uniform`, y al encoger se **quita** el peso (trampa 19). Se comprueba midiendo a dos
-anchos de ventana ([09 §6f](09-verificacion-y-pruebas.md)).
+anchos de ventana ([09 §6f](09-verificacion-y-pruebas.md)). Lo medido se pasa a escala 1 antes de
+compararlo (R25).
 
 ### R13. `wraplength` no deshace un `\n`
 
 Un salto dentro del texto corta siempre. Todo texto de la red que se pinte con `wraplength` pasa antes
 por una normalización: `wrap_synopsis()` vuelve espacio los saltos sueltos y conserva los dobles, que
-son párrafos. Se hace al pintar, no al raspar.
+son párrafos. Se hace al pintar, no al raspar. Y el ancho que se le da va a escala 1 (R25).
 
 ### R14. Las etiquetas de servidor pasan por `__server_url_map()`
 
@@ -1039,6 +1040,35 @@ La primera carga de una copia nueva de `libmpv-2.dll` —cada compilación crea 
 antivirus 4,5-13 s, y mientras tanto Windows bloquea cualquier otra carga de DLL del proceso. La
 ficha la carga en el hilo del resolutor, con la tarjeta «Cargando las librerías del reproductor». No
 se precarga: dentro del proceso solo cambia de sitio el congelado; la vía medida sería un proceso hijo.
+
+### R25. Lo que mide Tk son píxeles físicos; lo que se le pide a CustomTkinter, lógicos
+
+`winfo_width()`, `event.width` y las medidas de la pantalla van en píxeles físicos. `width`, `height`,
+`wraplength`, `Metrics`, `padx` y `font.measure()` de una fuente de `Theme` van a escala 1, y
+CustomTkinter los multiplica por el escalado de Windows. Al 100 % coinciden, así que mezclarlos **no se
+ve en la máquina de desarrollo**: al 125 % la rejilla contaba 8 columnas donde caben 6 y cortaba todas
+las carátulas, y la sinopsis se salía por la derecha.
+
+- Toda medida pasa por **`Metrics.to_logical(widget, px)`** antes de compararla o de reenviarla.
+- `geometry()` de CTk escala el **tamaño** pero no la **posición**. Con medidas físicas de los dos, la
+  de `tkinter.Tk` (trampa 28).
+- `grid_columnconfigure(minsize=…)` no lo escala nadie: va en físicos.
+- La fuente escalada se redondea a píxeles enteros y puede salir **más ancha** que en proporción (19 px
+  al 125 % son 24, no 23,75). Por eso `Theme.ellipsize()` mide con la fuente que se va a pintar.
+
+Se comprueba con `ctk.set_widget_scaling(1.25)` y `ctk.set_window_scaling(1.25)` **antes** de crear la
+ventana. ⚠️ Es el factor de CustomTkinter, no un Windows al 125 % de verdad.
+
+### R26. Nada que pinte mucho antes de entrar en el bucle de Tk
+
+El hilo de arranque nace en `__init__`, antes de `mainloop()`. Su `after()` espera al bucle **1 s como
+mucho** y luego lanza `main thread is not in main loop`: el hilo muere y **la pantalla de carga no se
+va nunca**. El `mainloop()` de CTk oculta la ventana, hace un `update()` y la vuelve a mostrar antes de
+entrar en el bucle, y ese `update()` ejecuta los `after(0, …)` pendientes.
+
+Por eso el arranque maximizado está en `MainWindow.deiconify()` y no en un `after(0, …)`, que pintaba la
+ventana entera ahí dentro (✅ visto fallar con la máquina cargada). Tampoco sirve `state("zoomed")` en
+`__init__`: ese ocultar y mostrar lo deshace.
 
 ---
 

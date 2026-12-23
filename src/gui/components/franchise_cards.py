@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "franchise_cards.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Piezas con las que la ficha enseña la franquicia de un anime.
@@ -575,14 +575,15 @@ class RelatedGrid(ctk.CTkFrame):
     def set_cards(self, cards: List[RelatedCard], width_hint: int) -> None:
         """Coloca las tarjetas.
 
-        :param width_hint: Ancho a usar mientras el marco no se ha medido.
+        :param width_hint: Ancho a escala 1 que usar mientras el marco no se ha medido.
         """
         self.__cards = cards
         self.__layout(width_hint)
 
     def __on_configure(self, event) -> None:
-        if self.__columns_for(event.width) != self.__columns:
-            self.__layout(event.width)
+        width = Metrics.to_logical(self, event.width)
+        if self.__columns_for(width) != self.__columns:
+            self.__layout(width)
 
     def __columns_for(self, width: int) -> int:
         return max(1, (width + self.__gap) // (self.__min_card_width + self.__gap))
