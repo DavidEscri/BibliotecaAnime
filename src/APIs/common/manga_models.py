@@ -7,7 +7,7 @@ En todos vale la misma regla: [] es «no tiene» y None es «no lo sé».
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.common"
 __module__ = "manga_models.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 from dataclasses import dataclass, field
@@ -134,7 +134,9 @@ class ChapterInfo:
 
     key es la clave normalizada con la que se compara entre sitios; number, el
     texto tal como lo da el sitio; chapter_id, lo que ese sitio necesita para dar
-    las páginas. external_url indica que solo se lee en la web oficial.
+    las páginas. external_url indica que solo se lee en la web oficial. published_at
+    es un día (AAAA-MM-DD) y released_at, el momento exacto en ISO-8601: solo lo
+    llevan los capítulos de una portada, y si el sitio lo dice.
     """
     key: str
     number: Optional[str]
@@ -147,6 +149,7 @@ class ChapterInfo:
     published_at: Optional[str] = None
     external_url: Optional[str] = None
     provider_id: Optional[MangaProviderId] = None
+    released_at: Optional[str] = None
 
 
 @dataclass

@@ -1,0 +1,155 @@
+__author__ = "Jose David Escribano Orts"
+__subsystem__ = "gui.manga"
+__module__ = "chapter_refresher.py"
+__version__ = "0.1"
+__info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
+
+"""Refresco en segundo plano de los capítulos de la biblioteca de manga.
+
+Lo guardado es lo que había el día en que se miró. Con varios sitios por obra,
+preguntar a todos serían cientos de peticiones, así que se ahorra de tres maneras:
+
+- de cada obra se mira solo el vínculo que va más adelantado; los demás, al abrir su ficha;
+- una portada ya descargada dice qué ha cambiado: lo que no sale en ella y se miró
+  después de su novedad más antigua, sigue igual;
+- como mucho ``MAX_PER_PASS`` peticiones cada vez, empezando por lo que lleva más sin mirarse.
+
+Escribe en la biblioteca sin que el usuario lo pida, y por eso una respuesta vacía o
+más corta que lo guardado no toca nada: el sitio puede estar a medias.
+"""
+
+from datetime import timedelta
+from typing import Callable, Iterable, List, Optional, Tuple
+
+from APIs.common.manga_models import MangaInfo
+from APIs.common.manga_provider_mgr import Answer, Outcome
+from APIs.common.manga_rules import chapter_order
+from dataPersistence.manga_records import Link, now
+from gui.manga.manga_catalog import FeedStatus
+from gui.provider_queue import ProviderQueue, ProviderTask
+
+#: Lo que identifica una tarea: la obra y su id en el sitio.
+_LinkKey = Tuple[int, str]
+
+
+class ChapterRefresher:
+    """Pone al día las obras guardadas y avisa de las que cambian.
+
+    La red va en los hilos de la cola; escribir en la BD y avisar a las vistas, en el de Tk.
+    """
+
+    #: Peticiones que puede encolar cada llamada a refresh().
+    MAX_PER_PASS: int = 12
+
+    def __init__(self, hub):
+        """
+        :param hub: MangaHub, del que salen la biblioteca, los proveedores y las portadas.
+        """
+        self.__hub = hub
+        self.__queue: ProviderQueue[Answer] = ProviderQueue(hub.main_window, self.__fetch, self.__apply)
+        self.__listeners: List[Callable[[int], None]] = []
+
+    # ------------------------------------------------------------------
+    # API pública
+    # ------------------------------------------------------------------
+    def subscribe(self, listener: Callable[[int], None]) -> None:
+        """Registra a quien hay que avisar, en el hilo de Tk, con el número de cada obra que cambie."""
+        self.__listeners.append(listener)
+
+    def refresh(self, work_ids: Iterable[int], urgent: bool = False) -> None:
+        """Encola las obras que no se hayan mirado hace poco y vuelve en el acto.
+
+        :param work_ids: Obras, en el orden en que interesan.
+        :param urgent: Las pone delante de la cola: es lo que la vista tiene en pantalla.
+        """
+        links_by_work = self.__hub.last_library.links_by_work
+        recent = now(timedelta(seconds=self.__queue.FRESH_FOR_S))
+        pending: List[Tuple[str, int, Link]] = []
+        for work_id in work_ids:
+            link = self.__leading_link(links_by_work.get(work_id, []))
+            if link is None or (link.checked_at or "") >= recent or self.__unchanged_in_feed(work_id, link):
+                continue
+            pending.append((link.checked_at or "", work_id, link))
+        # Lo que lleva más sin mirarse, primero: con más obras que el tope, a todas les llega el turno.
+        pending.sort(key=lambda item: item[0])
+        self.__queue.add([ProviderTask(link.provider_id, (work_id, link.manga_id))
+                          for _, work_id, link in pending[:self.MAX_PER_PASS]], urgent=urgent)
+
+    # ------------------------------------------------------------------
+    # Qué merece una petición
+    # ------------------------------------------------------------------
+    def __leading_link(self, links: List[Link]) -> Optional[Link]:
+        """:return: El vínculo que va más adelantado de los que se pueden consultar, o None."""
+        provider_mgr = self.__hub.provider_mgr
+        usable = [link for link in links
+                  if link.provider_id in provider_mgr.list_providers() and not provider_mgr.is_paused(link.provider_id)]
+        # A igualdad gana el primero, que es el sitio preferido.
+        return max(usable, key=lambda link: chapter_order(link.info.last_chapter or "0"), default=None)
+
+    def __unchanged_in_feed(self, work_id: int, link: Link) -> bool:
+        """:return: True si la portada de su sitio, ya descargada, basta para saber que la obra sigue igual."""
+        feed, age = self.__hub.catalog.feed(link.provider_id), self.__hub.catalog.feed_age(link.provider_id)
+        if feed.status is not FeedStatus.READY or age is None or age > self.__queue.FRESH_FOR_S:
+            return False
+        listed: Optional[MangaInfo] = next((info for info in feed.items if info.id == link.manga_id), None)
+        if listed is not None:
+            known = {chapter.key for full in self.__hub.persistence.get_links(work_id)
+                     if full.provider_id is link.provider_id for chapter in full.info.chapters or []}
+            return bool(known) and all(chapter.key in known for chapter in listed.latest_chapters or [])
+        moments = [info.latest_chapters[0].released_at for info in feed.items if info.latest_chapters]
+        oldest = min((moment for moment in moments if moment), default=None)
+        return oldest is not None and (link.checked_at or "") > oldest
+
+    # ------------------------------------------------------------------
+    # Hilo de cada proveedor
+    # ------------------------------------------------------------------
+    def __fetch(self, task: ProviderTask) -> Optional[Answer]:
+        """Pide la ficha con sus capítulos. Que el sitio diga que ya no la tiene es una respuesta, no un fallo suyo."""
+        _, manga_id = task.key
+        answer = self.__hub.provider_mgr.ask(task.provider_id, "get_manga_info", manga_id)
+        if answer.ok and answer.value.chapters is None:
+            chapters = self.__hub.provider_mgr.ask(task.provider_id, "get_chapters", manga_id)
+            if not chapters.ok:
+                return None
+            answer.value.chapters = chapters.value
+        return answer if answer.outcome in (Outcome.OK, Outcome.EMPTY) else None
+
+    # ------------------------------------------------------------------
+    # Hilo de Tk
+    # ------------------------------------------------------------------
+    def __apply(self, task: ProviderTask, answer: Answer) -> None:
+        """Guarda lo que haya cambiado y avisa a las vistas.
+
+        Se relee el vínculo antes de escribir: mientras llegaba la respuesta pudo
+        separarse de la obra o cambiar de id.
+        """
+        if not self.__hub.main_window.winfo_exists():
+            return
+        work_id, manga_id = task.key
+        persistence = self.__hub.persistence
+        link = next((link for link in persistence.get_links(work_id)
+                     if (link.provider_id, link.manga_id) == (task.provider_id, manga_id)), None)
+        if link is None:
+            return
+        info: Optional[MangaInfo] = answer.value
+        known = link.info.chapters or []
+        if info is None or not info.chapters or len(info.chapters) < len(known):
+            print(f"[{task.provider_id.value}] {manga_id}: contesta con menos capítulos de los guardados; se dejan los que había")
+            persistence.mark_checked(task.provider_id, manga_id)
+            return
+        if ([chapter.key for chapter in info.chapters] == [chapter.key for chapter in known]
+                and info.declared_status is link.info.declared_status):
+            persistence.mark_checked(task.provider_id, manga_id)
+            return
+
+        # El id es el del vínculo: hay sitios que en la ficha contestan con otro equivalente.
+        if not persistence.save_link(work_id, Link(task.provider_id, manga_id, info, now(), link.origin)):
+            return
+        before = self.__hub.library().get(work_id)
+        self.__hub.update_union(work_id)
+        after = self.__hub.library().get(work_id)
+        if before is None or after is None or before == after:
+            return
+        print(f"«{after.title}» pasa de {before.total_count} a {after.total_count} capítulos")
+        for listener in list(self.__listeners):
+            listener(work_id)

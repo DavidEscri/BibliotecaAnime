@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Qué cubre** | Todo lo propio del manga. Hoy, la capa de proveedores (§1), el motor del lector (§2) y la biblioteca (§3): **la interfaz no los usa todavía** y la aplicación no carga ninguno de estos módulos |
-| **Última revisión** | 2026-12-23: §1, §2 y §3 |
+| **Qué cubre** | Todo lo propio del manga: los proveedores (§1), el motor del lector (§2), la biblioteca (§3) y el modo manga con sus vistas (§4). **El modo está apagado** salvo con `BIBLIOTECA_MANGA=1`, y todavía no tiene ficha ni lector: pulsar una obra abre su web |
+| **Última revisión** | 2026-12-23: §1 a §4 |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -72,7 +72,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 - ✅ 369 obras en 15 peticiones (unos 18 s con 1 s entre ellas): `adult`, `hentai`, `lolicon` y `shotacon`. Vale 7 días.
 - El primer listado espera a tenerla. Una vieja se sigue usando hasta que alguien llame a `prepare()`.
-- `export_state()` y `restore_state()` sirven para conservarla entre sesiones. Sin eso, son 15 peticiones por sesión.
+- `export_state()` y `restore_state()` la conservan entre sesiones, en `PROVIDER_STATE` (§3.2).
 - Si sale vacía, **falla**: es preferible quedarse sin portada a enseñarlas.
 - `mature` y `smut` no cuentan: el primero lo llevan Berserk y 20th Century Boys; el segundo, romances corrientes.
 - Lo que el sitio no marca **se enseña**, aunque el título haga sospechar. Es a propósito.
@@ -136,7 +136,7 @@ want(mosaicos, páginas) ─► 3 hilos bajan a disco ─► 2 hilos decodifican
 - **Lo que se quiere se sustituye entero** en cada movimiento: tras un salto no queda trabajo viejo.
 - **El sitio es (página, fracción)**, nunca píxeles. Hasta que la página pedida se ve, manda la pedida (`__pinned`): con los altos supuestos, el lienzo puede ser más corto y recortarla.
 - El bucle espera 1 ms con mosaicos por pintar, 8 con trabajo en marcha y 50 sin nada que hacer.
-- Los bytes van a `%TEMP%\MiBiblioteca\lector\<pid>\<n>`; los borra el último hilo al cerrar. `remove_stale_caches()` limpia los de procesos muertos y **nadie la llama todavía**: lo hará el modo manga al entrar.
+- Los bytes van a `%TEMP%\MiBiblioteca\lector\<pid>\<n>`; los borra el último hilo al cerrar. `remove_stale_caches()` limpia los de procesos muertos al entrar en el modo manga.
 
 ### 2.2 · Los modos
 
@@ -228,7 +228,7 @@ Al abrir un capítulo de 45 páginas y cerrarlo en la segunda se bajan 7-10.
 | `dataPersistence/chapter_set.py` | `ChapterSet`: un conjunto de capítulos y sus cuentas (leídos, nuevos, por cuál seguir). Sin red ni disco |
 | `dataPersistence/library_status.py` | `LibraryStatus`, el enum de los cuatro estados. **Común con el anime**, que lo sigue llamando `AnimeStatus` |
 
-🔴 **`DB_Mangas.db` es la biblioteca del usuario**, tan irrecuperable como `DB_Animes.db`: ningún script escribe en la real. No existe hasta `start()`, que nadie llama todavía: lo hará el modo manga al entrar.
+🔴 **`DB_Mangas.db` es la biblioteca del usuario**, tan irrecuperable como `DB_Animes.db`: ningún script escribe en la real. No existe hasta `start()`, que se llama al entrar en el modo manga.
 `DB_Animes.db` no se abre para nada de manga.
 
 ### 3.2 · La obra es nuestra y cada sitio es un vínculo
@@ -318,3 +318,120 @@ En `USER_SETTINGS`, sin migrar: `default_manga_provider`, `last_media_mode`, `ma
 ### 3.9 · Probarlo
 
 `.claude/plan-manga/arnes/biblioteca.py`, siempre sobre una caja de arena: `esquema`, `registro`, `estados`, `identidad`, `cuentas`, `progreso`, `puente`, `preferencias` y `averias` se pueden lanzar a la vez; `matar` y `ritmo` matan procesos de verdad; `tiempos`, solo y en el disco de la aplicación.
+
+---
+
+## 4. El modo manga y sus vistas
+
+### 4.1 · Encenderlo
+
+`MANGA_ENABLED`, en `gui/media_mode.py`: vale `True` con la variable de entorno `BIBLIOTECA_MANGA=1`. Apagado, la barra dice «Mi Biblioteca» y no hay ni un widget más.
+
+```powershell
+$env:BIBLIOTECA_MANGA = "1"; python src/app.py
+```
+
+### 4.2 · Las piezas
+
+| Módulo | Qué es |
+|---|---|
+| `gui/manga/manga_hub.py` | `MangaHub`: **la puerta**. Importa, abre la BD, registra los sitios y crea las vistas. Es el único que nombra sitios concretos |
+| `gui/manga/manga_home.py` | `MangaHomeView`: la portada. Es la única vista propia; las otras cinco son las del anime, con otra fuente |
+| `gui/manga/manga_source.py` | `MangaLibrarySource` y `MangaCatalogSource`: traducen `MangaRecord` y `MangaInfo` a lo que pintan las vistas, y todas las frases |
+| `gui/manga/manga_catalog.py` | `MangaCatalog`: la portada del sitio elegido y las búsquedas en todos. Hilos y caché de sesión |
+| `gui/manga/work_index.py` | `WorkIndex`: la biblioteca en memoria, para reconocer lo que llega de la red |
+| `gui/manga/chapter_refresher.py` | `ChapterRefresher`: pone al día los capítulos guardados, con la misma `ProviderQueue` que el anime |
+| `gui/manga/manga_texts.py` | Cómo se dicen capítulos, fechas y géneros. Sin Tk ni red |
+| `utils/covers.py` | `CoverStore`: carátulas en disco |
+| `gui/components/continue_panel.py`, `release_section.py`, `media_icons.py` | La obra grande y las de al lado; las novedades de un día en un lienzo; los iconos |
+
+### 4.3 · Quien no entra no paga nada
+
+🔴 **`MainWindow.__open_manga()` es el único `import` de `gui.manga` en todo el código**, y va en un hilo. Hasta entonces no se importa ningún módulo de manga, no existen `DB_Mangas.db` ni `resources/images/manga/` y no se pide nada. ✅ Comprobado con `sys.modules` y contando peticiones, tras recorrer las seis vistas de
+anime: encendido y sin entrar son 14 ventanas de Tk más (el selector) y la misma memoria.
+
+Primera entrada: la barra cambia ya y la página dice «Abriendo tu biblioteca de manga…» → en un hilo, `MangaHub(main_window)` → de vuelta en Tk, `build_context()` y la vista que se haya pulsado entretanto → la portada pinta **lo tuyo** → se pide lo del sitio.
+
+### 4.4 · Cambiar de medio
+
+`MainWindow.set_mode()` cierra el panel abierto, cambia el `MediaContext` de la barra y enseña la portada de ese medio. El último se guarda en `last_media_mode`, en un hilo, y es en el que se arranca. Arrancando en manga no se pide nada de anime: los estrenos llegan la primera vez que se pasa a él (`HomeState.is_loading`).
+
+🔴 **Lo que llega tarde de un modo no se pinta en el otro**: quien vaya a abrir una ficha o a cambiar de vista desde un hilo mira antes `main_window.current_media`. Lo hacen `open_saved_anime()`, `AnimeCatalogSource` y la recarga de estrenos. Lo que solo repinta su propia página conservada no hace falta que mire nada.
+
+🔴 **Las páginas de los dos modos se conservan** (D18). ✅ Medido con las doce vistas visitadas: 149 MB frente a los 118 de solo anime, sin crecer en 225 cambios. Soltarlas al cambiar dejaría 134, pero alternar pasaría de 249 a 422 ms y cada vista habría que rehacerla. Si algún día no caben, esa es la palanca.
+
+### 4.5 · La portada
+
+- **Arriba, lo tuyo**: la última obra leída con algo por leer, y hasta tres más. Sale de la biblioteca, con red o sin ella. Lo que está al día no sale.
+- **Abajo, el sitio elegido**, por días. «Ayer» suma lo que la app vio y ya no sale (`LATEST_SEEN`): LeerCapitulo solo enseña unas 13 horas. Si un sitio enseña más atrás, va en «Antes».
+- Cada día es **un lienzo** (`ReleaseSection`): doce tarjetas con widgets serían unas 350 ventanas de Tk, y son 90 en toda la portada. Lo que se pulsa se decide por coordenadas. Solo se bajan las carátulas de lo que se ve.
+- La firma de la vista guarda **la fecha** de cada capítulo, no «hace 2 h»: si no, habría que rehacer la portada en cada visita. Al volver, `refresh_ages()` cambia solo esos textos.
+- Una portada vale 30 minutos. Pasados, se renueva por detrás y lo nuevo se ve en la visita siguiente, sin mover lo que se está mirando.
+
+### 4.6 · Buscar
+
+- Se pregunta **a todos los sitios a la vez** y se pinta según llegan. Lo que se ve no cambia de sitio: `PosterGrid.extend()` solo añade. Una obra que está en dos sitios es una tarjeta (`same_work()`); si ya la tienes, también se juntan las que cada sitio llama de una forma.
+- 🔴 **No se filtra por parecido con el texto**, solo se pone delante lo que coincide. ✅ Con búsquedas reales, filtrar escondía aciertos: «Tower of God» da *Torre de Dios*; «Oshi no Ko», *【My Star】*; y «kusuriya», *Los Diarios de la Boticaria*. El sitio conoce sus otros títulos, pero el listado no los trae.
+- No se promete un total de páginas: `SearchPage.open_ended`. En la segunda solo se pregunta a los sitios que tenían más.
+- Que un sitio no sepa (dos géneros en LeerCapitulo) o no conteste **se dice** junto al recuento. Si no contesta ninguno, no se dice «no lo tienen».
+
+### 4.7 · Reconocer una obra
+
+`WorkIndex.find(info)` busca por vínculo, por id externo y por título, con los títulos de la obra y los de todos sus vínculos, y respeta `rejected_links`. Para sellar listas basta el título exacto; 🔴 **antes de guardar hay que llamarla con `thorough=True`**, que compara con toda la biblioteca y también avisa de las dudas.
+
+`MangaHub.library()` relee la BD y devuelve el índice: el mismo objeto si nada ha cambiado, y si ha cambiado repinta los contadores. `last_library` es la última lectura, sin volver a leer.
+
+### 4.8 · El refresco de capítulos
+
+Al entrar en la portada, «Leyendo» o «Pendientes». «Finalizados», no.
+
+- Un vínculo por obra, **el más adelantado**, y como mucho 12 peticiones por pasada, empezando por lo que lleva más sin mirarse. Lo mirado hace menos de 30 minutos no se pide, tampoco tras reiniciar (`checked_at`).
+- **Antes se mira la portada, que ya está pagada**: lo que no sale en ella y se miró después de su novedad más antigua sigue igual. A quien abre la app dos veces al día le ahorra casi todo.
+- Una lista vacía o más corta que la guardada no toca nada. Si nada ha cambiado, `mark_checked()` anota la hora sin esperar al disco.
+- `MangaHub.update_union()` rehace la unión y el veredicto con todos los vínculos.
+
+### 4.9 · Carátulas
+
+`resources/images/manga/library/<obra>.jpg` y `catalog/<sitio>_<huella del id>.jpg`. 🔴 **Nunca con las funciones de `utils.py`**: `one-piece.jpg` es del anime, y sus purgas borran lo que no está en la lista. `library/` no se borra sola; `catalog/`, a los 14 días sin usarse.
+
+Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403 o un 429 deja de pedirlas a ese sitio 30 minutos. A una obra guardada sin carátula se le busca una al enseñarla, y se ve en la visita siguiente.
+
+### 4.10 · Hilos
+
+| Hilo | Cuántos | Vuelve a Tk |
+|---|---|---|
+| Abrir el modo manga | 1, una vez | `after(0, __on_manga_ready)` |
+| Portada | 1 por sitio, como mucho uno a la vez. Después de entregar, `prepare()` si toca | `MangaHub.post()` |
+| Búsqueda | 1 por sitio | Igual, dentro del cerrojo de la búsqueda, para que lleguen en orden |
+| Carátulas | 1 que reparte entre 4 | Igual |
+| Refresco | 1 por sitio (`ProviderQueue`) | `after(0, …)` |
+| Guardar el último modo | 1, **sin** `daemon` | No |
+
+Escriben en la BD desde un hilo solo `save_latest()` y `save_provider_state()`, que no leen antes de escribir. Todo lo demás, desde Tk.
+
+### 4.11 · Medidas
+
+✅ 2026-12-23, 4 núcleos, biblioteca de 18 obras, sin red.
+
+| Medida | Resultado |
+|---|---|
+| Entrar por primera vez: el clic · lo tuyo a la vista | 67 ms · 454 ms, con un hueco máximo del bucle de 192 ms |
+| Alternar, ya abierto: a manga · a anime | 109 · 148 ms |
+| Primera visita: Favoritos · Leyendo · Pendientes · Finalizados · Buscar | 317 · 392 · 275 · 144 · 187 ms |
+| Volver: portada · Favoritos · Leyendo · Pendientes · Finalizados · Buscar | 69 · 120 · 177 · 109 · 55 · 44 ms |
+| Portada: ventanas de Tk · peticiones | 90 · 1, y las 6-12 carátulas que se ven |
+| Ver las 89 obras de un día | 314 ms |
+| Buscar por género, 59 obras en dos tandas | 470 ms el mayor hueco (en el anime, 307 con menos celdas) |
+
+### 4.12 · Trampas
+
+| Trampa | Síntoma | Qué se hace |
+|---|---|---|
+| Un marco que abarca una fila que no existe (`rowspan=2`) | Mueve un píxel la fila de al lado: la columna del proveedor de «Viendo» | Solo se abarca si hay algo en la segunda fila |
+| Leer los PNG de la barra en cada cambio de contexto | 50 ms de los 100 que costaba | Cada ítem conserva sus iconos por medio: la barra no se destruye ([regla R16](10-invariantes-y-trampas.md)) |
+| Las carátulas de ManhwaWeb están en otros dominios (`img1mw.xyz`) | Mirando solo el dominio del sitio, parece que no pide ninguna | Contar también esos |
+| La portada de LeerCapitulo no dice si es manga o manhwa | La tarjeta sale sin formato si no está en tu biblioteca | Se deja en blanco |
+
+### 4.13 · Probarlo
+
+`.claude/plan-manga/arnes/gui_manga.py`, sobre una caja de arena que llena `sembrar.py` y contra las respuestas guardadas (`cinta_manga.py`): `fotos`, `pereza`, `tardias`, `datos`, `refresco`, `primera` y `varios` se pueden lanzar a la vez; `tiempos`, `huecos` y `d18`, solos. `real` es el único que sale a la red.

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "pager.py"
-__version__ = "0.4"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Paginador: «Mostrando A-B de N» a la izquierda y los botones de página a la derecha.
@@ -16,7 +16,8 @@ Hay dos formas de decirle cuántas páginas hay, y no son intercambiables:
   las rejillas lo derivan del número de columnas que quepan (``set_page_size()``).
 - ``set_pages(u, p)`` — quien trocea es el proveedor: la búsqueda pide una
   página y el sitio devuelve esos resultados y cuál es la última página. El
-  total no se conoce, así que el texto pasa a ser «Página P de U».
+  total no se conoce, así que el texto pasa a ser «Página P de U». Si tampoco se
+  sabe cuántas páginas hay, solo «Página P».
 """
 
 from typing import Callable, List, Optional, Tuple
@@ -52,6 +53,8 @@ class Pager(ctk.CTkFrame):
         #: Número de páginas cuando las cuenta el proveedor. ``None`` es el modo
         #: normal, en el que se deducen de ``__total`` y ``page_size``.
         self.__provider_pages: Optional[int] = None
+        #: Si ``__provider_pages`` es solo hasta donde se sabe que se puede ir.
+        self.__open_ended = False
 
         self.grid_columnconfigure(0, weight=1)
 
@@ -109,7 +112,7 @@ class Pager(ctk.CTkFrame):
         self.__page = min(max(1, page), self.total_pages())
         self.__repaint()
 
-    def set_pages(self, total_pages: int, page: int = 1) -> None:
+    def set_pages(self, total_pages: int, page: int = 1, open_ended: bool = False) -> None:
         """Fija las páginas cuando las cuenta el proveedor; no llama a on_page.
 
         Lo usa «Buscar»: cada página es una petición al sitio, así que aquí no
@@ -117,8 +120,10 @@ class Pager(ctk.CTkFrame):
 
         :param total_pages: Última página que dice el proveedor.
         :param page: Página que se está viendo.
+        :param open_ended: Puede haber más páginas que las que dice: no se promete un total.
         """
         self.__provider_pages = max(1, total_pages)
+        self.__open_ended = open_ended
         self.__total = 0
         self.__page = min(max(1, page), self.__provider_pages)
         self.__repaint()
@@ -156,7 +161,8 @@ class Pager(ctk.CTkFrame):
         self.grid()
 
         if self.__provider_pages is not None:
-            self.__range_label.configure(text=f"Página {self.__page} de {self.__provider_pages}")
+            total = "" if self.__open_ended else f" de {self.__provider_pages}"
+            self.__range_label.configure(text=f"Página {self.__page}{total}")
         else:
             start, end = self.slice_bounds()
             self.__range_label.configure(text=f"Mostrando {start + 1}-{end} de {self.__total}")

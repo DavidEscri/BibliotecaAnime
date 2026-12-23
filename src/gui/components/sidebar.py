@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "sidebar.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Barra lateral del rediseño: navegación, proveedor y apariencia.
@@ -9,6 +9,9 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 Los destinos, los contadores y los proveedores se los da un ``MediaContext``:
 esta clase solo decide cómo se ven y cuál está activo, nunca qué hacen. Cambiar
 de contexto reapunta lo que ya está pintado, sin recrear ningún widget.
+
+El título es el selector de medio: la palabra grande dice dónde estás y la de debajo
+lleva al otro. Si la aplicación solo tiene uno, es un título corriente.
 
 El ancho fijo necesita ``grid_propagate(False)`` *y* un ``minsize`` en la
 columna 0 del padre: sin el segundo, la rejilla de ``MainWindow`` le roba
@@ -19,15 +22,22 @@ apariencia lo resuelve CustomTkinter sin recorrer los hijos a mano. Y todo
 hijos conserva su alto por defecto (200) como tamaño pedido.
 """
 
-from typing import Callable, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 import customtkinter as ctk
+from PIL import Image
 
+from APIs.common.models import MediaType
 from dataPersistence.userPersistence import UserPersistence
-from gui.media_mode import DestinationKey, MediaContext
+from gui.components.media_icons import media_icon
+from gui.media_mode import MEDIA_NAMES, DestinationKey, MediaContext
 from gui.theme import Accent, Metrics, Theme
 from utils.buttons.utilsButtons import SidebarButton
 from utils.utils import get_resource_path, load_dual_image
+
+
+#: Icono de cada medio en la barra plegada.
+_MEDIA_GLYPHS: Dict[MediaType, str] = {MediaType.ANIME: "play", MediaType.MANGA: "book"}
 
 
 class _NavItem:
@@ -71,7 +81,10 @@ class _NavItem:
         )
         self.accent_bar.grid(row=0, column=0, sticky="ns")
 
-        self.expanded_icon = self.destination.sidebar_icon((Metrics.NAV_ICON, Metrics.NAV_ICON))
+        #: Los dos iconos del ítem en cada medio. Leerlos cuesta más que todo lo demás del
+        #: cambio, y aquí se pueden conservar: la barra vive lo que la aplicación.
+        self.__icons: Dict[MediaType, Tuple[ctk.CTkImage, ctk.CTkImage]] = {}
+        self.expanded_icon, self.collapsed_icon = self.__icons_of(context.media)
         self.icon_label = ctk.CTkLabel(self.expanded_frame, text="", font=Theme.font(*Theme.T_UI), image=self.expanded_icon)
         self.icon_label.grid(row=0, column=1, padx=(Metrics.NAV_ITEM_PAD_X - 2, Metrics.NAV_ITEM_GAP))
 
@@ -103,9 +116,6 @@ class _NavItem:
         self.collapsed_frame.grid_rowconfigure(0, minsize=Metrics.NAV_COLLAPSED_SIZE)
         self.collapsed_frame.grid_columnconfigure(0, minsize=Metrics.NAV_COLLAPSED_SIZE)
 
-        self.collapsed_icon = self.destination.sidebar_icon(
-            (Metrics.NAV_COLLAPSED_ICON, Metrics.NAV_COLLAPSED_ICON)
-        )
         self.collapsed_icon_label = ctk.CTkLabel(
             self.collapsed_frame, text="", font=Theme.font(*Theme.T_UI), image=self.collapsed_icon
         )
@@ -164,14 +174,22 @@ class _NavItem:
     # ------------------------------------------------------------------
     # Estado
     # ------------------------------------------------------------------
+    def __icons_of(self, media: MediaType) -> Tuple[ctk.CTkImage, ctk.CTkImage]:
+        """:return: Los iconos del destino actual, desplegado y plegado, que son los de ese medio."""
+        if media not in self.__icons:
+            self.__icons[media] = (
+                self.destination.sidebar_icon((Metrics.NAV_ICON, Metrics.NAV_ICON)),
+                self.destination.sidebar_icon((Metrics.NAV_COLLAPSED_ICON, Metrics.NAV_COLLAPSED_ICON))
+            )
+        return self.__icons[media]
+
     def set_context(self, context: MediaContext) -> None:
         """Reapunta el ítem a la vista del mismo sitio en otro medio."""
         self.destination = context.destinations[self.key]
         self.show_counter = self.key in context.counters
         self.__accent = context.accent
-        self.expanded_icon = self.destination.sidebar_icon((Metrics.NAV_ICON, Metrics.NAV_ICON))
+        self.expanded_icon, self.collapsed_icon = self.__icons_of(context.media)
         self.icon_label.configure(image=self.expanded_icon)
-        self.collapsed_icon = self.destination.sidebar_icon((Metrics.NAV_COLLAPSED_ICON, Metrics.NAV_COLLAPSED_ICON))
         self.collapsed_icon_label.configure(image=self.collapsed_icon)
         self.text_label.configure(text=self.destination.sidebar_text)
         self.badge_label.configure(fg_color=self.__accent.soft, text_color=self.__accent.base)
@@ -232,7 +250,7 @@ class _NavItem:
 
 
 class Sidebar(ctk.CTkFrame):
-    """Barra lateral completa: cabecera, seis destinos, proveedor y apariencia.
+    """Barra lateral completa: selector de medio, seis destinos, proveedor y apariencia.
 
     Es el ``sidebar_frame`` de ``MainWindow``: se sigue pudiendo ocultar con
     ``grid_forget()`` durante la pantalla de carga y volver a mostrar con
@@ -243,17 +261,21 @@ class Sidebar(ctk.CTkFrame):
     #: encima y el pie por debajo; si se añade un destino, esta constante sube.
     __SPACER_ROW = 20
 
-    def __init__(self, main_window, context: MediaContext):
+    def __init__(self, main_window, context: MediaContext,
+                 on_media: Optional[Callable[[MediaType], None]] = None):
         """Construye la barra lateral.
 
         :param main_window: El hub, del que salen la preferencia de plegado y la apariencia.
         :param context: Medio que se enseña de entrada.
+        :param on_media: Se llama con el medio pulsado en el selector, también si es el
+            que está en uso. Sin él no hay selector.
         """
         super().__init__(main_window, width=Metrics.SIDEBAR_W, corner_radius=0, fg_color=Theme.PANEL)
 
         self.__main_window = main_window
         self.__user_persistence: UserPersistence = main_window.user_persistence
         self.__context: MediaContext = context
+        self.__on_media = on_media
 
         self.__collapsed: bool = self.__user_persistence.get_sidebar_collapsed()
 
@@ -281,23 +303,27 @@ class Sidebar(ctk.CTkFrame):
         self.__context = context
         for item in self.__items:
             item.set_context(context)
+        self.__provider_label.configure(text=context.provider_label)
         self.__load_providers()
         self.refresh_pin_button()
         self.refresh_counts()
+        if self.__on_media is not None:
+            self.__paint_switch()
 
     # ------------------------------------------------------------------
     # Construcción
     # ------------------------------------------------------------------
     def __build_header(self) -> None:
-        """Construye el título y el botón de plegado."""
+        """Construye el título, o el selector de medio en su lugar, y el botón de plegado."""
         self.__header_frame = ctk.CTkFrame(self, fg_color=Theme.TRANSPARENT, height=64)
         self.__header_frame.grid(row=0, column=0, sticky="ew", padx=10, pady=(16, 12))
         self.__header_frame.grid_columnconfigure(0, weight=1)
 
+        has_switch = self.__on_media is not None
         self.__title_label = ctk.CTkLabel(
             self.__header_frame,
-            text="Mi Biblioteca",
-            font=Theme.font(*Theme.T_VIEW),
+            text="" if has_switch else "Mi Biblioteca",
+            font=Theme.font(*(Theme.T_MEDIA if has_switch else Theme.T_VIEW)),
             text_color=Theme.TXT,
             anchor="w"
         )
@@ -316,12 +342,83 @@ class Sidebar(ctk.CTkFrame):
             command=self.toggle_collapsed
         )
         self.__collapse_button.grid(row=0, column=1, sticky="e")
+        if has_switch:
+            self.__build_switch()
+
+    def __build_switch(self) -> None:
+        """Completa el selector: la raya y el otro medio, y los dos botones de la barra plegada."""
+        self.__title_label.configure(cursor="hand2")
+        self.__title_label.bind("<Button-1>", lambda _event: self.__on_media(self.__context.media), add="+")
+        self.__media_rule = ctk.CTkFrame(self.__header_frame, width=Metrics.MEDIA_RULE[0], height=Metrics.MEDIA_RULE[1],
+                                         corner_radius=0, fg_color=self.__context.accent.base)
+        self.__other_media_button = ctk.CTkButton(
+            self.__header_frame,
+            text="",
+            compound="left",
+            # El ancho lo pide el contenido: por defecto serían 140 px.
+            width=1,
+            height=32,
+            corner_radius=Metrics.RADIUS_CONTROL,
+            border_spacing=0,
+            font=Theme.font(*Theme.T_MEDIA_OTHER),
+            fg_color=Theme.TRANSPARENT,
+            hover_color=Theme.CARD_HOVER,
+            text_color=Theme.TXT_3,
+            command=lambda: self.__on_media(self.__other_media())
+        )
+        self.__media_squares: List[ctk.CTkButton] = [
+            ctk.CTkButton(
+                self.__header_frame,
+                text="",
+                compound="top",
+                width=Metrics.MEDIA_BUTTON_W,
+                height=height,
+                corner_radius=Metrics.RADIUS_CARD,
+                border_spacing=0,
+                font=Theme.font(11, True, False),
+                command=command
+            )
+            for height, command in zip(Metrics.MEDIA_BUTTON_H, (lambda: self.__on_media(self.__context.media),
+                                                                lambda: self.__on_media(self.__other_media())))
+        ]
+        self.__paint_switch()
+
+    def __other_media(self) -> MediaType:
+        """:return: El medio que no se está enseñando."""
+        return MediaType.ANIME if self.__context.media is MediaType.MANGA else MediaType.MANGA
+
+    def __paint_switch(self) -> None:
+        """Pone en el selector los nombres, los iconos y el acento del medio en uso."""
+        current, other, accent = self.__context.media, self.__other_media(), self.__context.accent
+        self.__title_label.configure(text=MEDIA_NAMES[current])
+        self.__media_rule.configure(fg_color=accent.base)
+        self.__other_media_button.configure(text=f" {MEDIA_NAMES[other]}", image=media_icon("swap", 15, Theme.TXT_3))
+        current_square, other_square = self.__media_squares
+        current_square.configure(text=MEDIA_NAMES[current], image=media_icon(_MEDIA_GLYPHS[current], 19, accent.ink),
+                                 fg_color=accent.base, hover_color=accent.base, text_color=accent.ink)
+        other_square.configure(text=MEDIA_NAMES[other], image=media_icon(_MEDIA_GLYPHS[other], 17, Theme.TXT_3),
+                               fg_color=Theme.TRANSPARENT, hover_color=Theme.CARD_HOVER, text_color=Theme.TXT_3)
+
+    def __place_switch(self) -> None:
+        """Coloca las piezas del selector que tocan según esté plegada la barra."""
+        expanded = (self.__media_rule, self.__other_media_button)
+        for widget in (self.__media_squares if not self.__collapsed else expanded):
+            widget.grid_remove()
+        # Plegada, todo va en una sola columna centrada; desplegada, el botón de plegar tiene la suya.
+        self.__header_frame.grid_columnconfigure(0, weight=1)
+        self.__collapse_button.grid_configure(column=0 if self.__collapsed else 1, columnspan=2 if self.__collapsed else 1)
+        if self.__collapsed:
+            for row, square in enumerate(self.__media_squares, start=1):
+                square.grid(row=row, column=0, columnspan=2, pady=(10 if row == 1 else 3, 0))
+        else:
+            self.__media_rule.grid(row=1, column=0, sticky="w", padx=(8, 0), pady=(2, 0))
+            self.__other_media_button.grid(row=2, column=0, columnspan=2, sticky="w", padx=(2, 0), pady=(8, 0))
 
     def __build_provider_block(self) -> None:
         """Construye el desplegable de proveedor y su botón de pin."""
         self.__provider_label = ctk.CTkLabel(
             self,
-            text="PROVEEDOR",
+            text=self.__context.provider_label,
             font=Theme.font(*Theme.T_LABEL),
             text_color=Theme.TXT_3,
             anchor="w"
@@ -356,6 +453,8 @@ class Sidebar(ctk.CTkFrame):
         self.__pin_icon_pinned = load_dual_image(
             f"{icons_path}/fijado_light.png", f"{icons_path}/fijado_dark.png", (20, 20)
         )
+        #: El mismo pin en el acento de otro medio; se dibuja la primera vez que hace falta.
+        self.__tinted_pins: Dict[Accent, ctk.CTkImage] = {}
         self.__pin_icon_unpinned = load_dual_image(
             f"{icons_path}/no_fijado_light.png", f"{icons_path}/no_fijado_dark.png", (20, 20)
         )
@@ -379,10 +478,12 @@ class Sidebar(ctk.CTkFrame):
         El contenido sale SIEMPRE del registro: la GUI no mantiene su propia lista.
         """
         provider_mgr = self.__context.provider_mgr
-        self.provider_optionmenu.configure(values=[info.name for info in provider_mgr.list_providers_info()])
+        self.provider_optionmenu.configure(values=[info.name for info in self.__context.list_providers()])
         current_provider_id = provider_mgr.get_default_provider_id()
         if current_provider_id is not None:
             self.provider_optionmenu.set(provider_mgr.get_provider_name(current_provider_id))
+        else:
+            self.provider_optionmenu.set("")
 
     def __build_appearance_block(self) -> None:
         """Construye el desplegable de apariencia (claro/oscuro/sistema)."""
@@ -446,6 +547,8 @@ class Sidebar(ctk.CTkFrame):
             self.__title_label.grid()
             self.__header_frame.grid_columnconfigure(0, weight=1)
             self.__collapse_button.grid_configure(sticky="e")
+        if self.__on_media is not None:
+            self.__place_switch()
 
         for index, item in enumerate(self.__items):
             if self.__collapsed:
@@ -517,14 +620,31 @@ class Sidebar(ctk.CTkFrame):
     def refresh_pin_button(self) -> None:
         """Sincroniza el icono del pin con la selección actual.
 
-        Marcado (azul) significa "lo que estás usando es tu predeterminado"; en
+        Marcado (en el acento) significa "lo que estás usando es tu predeterminado"; en
         gris, que te has desviado solo para esta sesión.
         """
         if not self.pin_provider_button.winfo_exists():
             return
-        self.pin_provider_button.configure(
-            image=self.__pin_icon_pinned if self.__context.is_pinned() else self.__pin_icon_unpinned
-        )
+        if not self.__context.is_pinned():
+            icon = self.__pin_icon_unpinned
+        elif self.__context.media is MediaType.ANIME:
+            icon = self.__pin_icon_pinned
+        else:
+            icon = self.__tinted_pin(self.__context.accent)
+        self.pin_provider_button.configure(image=icon)
+
+    def __tinted_pin(self, accent: Accent) -> ctk.CTkImage:
+        """:return: El pin fijado, teñido con un acento. Vive lo que la barra, como los otros dos."""
+        if accent not in self.__tinted_pins:
+            def _tint(theme: str, tone: str) -> Image.Image:
+                path = get_resource_path(f"resources/images/utils/fijado_{theme}.png")
+                silhouette = Image.open(path).convert("RGBA").getchannel("A")
+                pin = Image.new("RGBA", silhouette.size, tone)
+                pin.putalpha(silhouette)
+                return pin
+            variants: Tuple[Image.Image, Image.Image] = (_tint("light", accent.base[0]), _tint("dark", accent.base[1]))
+            self.__tinted_pins[accent] = ctk.CTkImage(*variants, size=(20, 20))
+        return self.__tinted_pins[accent]
 
     def set_provider_name(self, provider_name: str) -> None:
         """Pone el desplegable en un proveedor concreto, sin disparar su comando."""

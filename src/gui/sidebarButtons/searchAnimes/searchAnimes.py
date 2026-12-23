@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "sidebarButtons"
 __module__ = "searchAnimes.py"
-__version__ = "0.7"
+__version__ = "0.8"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """«Buscar»: la única pestaña que trae cosas de fuera, y la única que puede duplicarte la biblioteca.
@@ -22,6 +22,8 @@ import customtkinter as ctk
 
 from enum import Enum
 from typing import Dict, List, Optional
+
+from PIL import Image
 
 from gui.components.empty_state import EmptyState, glyph as empty_glyph
 from gui.components.genre_chips import GenreChips
@@ -113,7 +115,7 @@ class SearchButton(utilsButtons.SidebarButton):
         # aquí el contenido de una página lo decide el proveedor, no el ancho,
         # así que la rejilla solo se recoloca con los resultados que ya tiene.
         self.__poster_grid = PosterGrid(content, columns=6, poster_size=Metrics.GRID6_POSTER,
-                                        on_click=self.__on_poster_click)
+                                        on_click=self.__on_poster_click, media=self.catalog.media)
         self.__poster_grid.grid(row=3, column=0, sticky="ew", padx=(PosterGrid.OUTER_PAD_X, 0))
 
         # La fila 4 la ocupa el estado vacío cuando hace falta; el paginador baja
@@ -294,7 +296,7 @@ class SearchButton(utilsButtons.SidebarButton):
                             lambda result: self.__display_results(result, generation))
 
     def __display_results(self, page: SearchPage, generation: int) -> None:
-        """Pinta una página de resultados."""
+        """Pinta una página de resultados, o le suma lo que acaba de llegar de otro proveedor."""
         # Dos guardas, y las dos hacen falta: la primera descarta respuestas de
         # búsquedas que ya no son la actual; la segunda, respuestas que llegan
         # cuando el usuario ya se ha ido a otra pestaña y la rejilla no existe
@@ -306,12 +308,19 @@ class SearchButton(utilsButtons.SidebarButton):
 
         self.catalog.last_search = page
         items = self.catalog.with_library(page.items)
+        without_cover = [item for item in items if item.poster_path is None and item.key not in self.__displayed]
         self.__displayed = {item.key: item for item in items}
 
-        self.__poster_grid.show([self.__poster_item(item) for item in items])
-        self.__pager.set_pages(page.last_page, page.request.page)
+        self.__poster_grid.extend([self.__poster_item(item) for item in items])
+        self.__pager.set_pages(page.last_page, page.request.page, page.open_ended)
         self.__set_status(self.catalog.results_text(page, items))
         self.__refresh_empty_state(page)
+        self.catalog.load_covers(without_cover, lambda key, cover: self.__on_cover(key, cover, generation))
+
+    def __on_cover(self, key: str, cover: Image.Image, generation: int) -> None:
+        """Pone una carátula que ha llegado después de pintar su celda."""
+        if generation == self.__generation and self.__poster_grid is not None and self.__poster_grid.winfo_exists():
+            self.__poster_grid.set_poster(key, cover)
 
     def __set_status(self, text: str) -> None:
         if self.__results_label is not None and self.__results_label.winfo_exists():
@@ -328,10 +337,10 @@ class SearchButton(utilsButtons.SidebarButton):
         texto o los géneros.
         """
         self.__clear_empty_state()
-        if page.items:
+        if page.items or page.waiting:
             return
 
-        texts = self.catalog.no_results(page.request)
+        texts = self.catalog.no_results(page)
         empty_state = EmptyState(
             self.__page,
             texts.message,
@@ -380,7 +389,8 @@ class SearchButton(utilsButtons.SidebarButton):
             title=item.title,
             poster_path=item.poster_path,
             badge=self.catalog.texts.statuses[item.status] if item.status is not None else None,
-            badge_status=item.status
+            badge_status=item.status,
+            footer=item.footer
         )
 
     def __on_poster_click(self, key: str):

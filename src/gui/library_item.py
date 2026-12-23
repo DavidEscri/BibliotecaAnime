@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "library_item.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Una obra de la biblioteca tal y como se pinta, sea anime o manga.
@@ -46,6 +46,25 @@ class Progress:
     resume_action: str
     #: Duración de la obra («24 episodios»), vacía si no se sabe.
     length: str
+    #: Lo que ha salido y aún no se ha mirado («1 nuevo»), vacío si no hay nada.
+    news: str = ""
+
+
+@dataclass(frozen=True)
+class ReadingPlace:
+    """El sitio exacto en el que se dejó una obra, para la tarjeta grande de la portada de manga."""
+
+    #: Cuándo: «Lo dejaste anoche».
+    when: str
+    #: Por cuál: «Capítulo 49 de 89».
+    unit: str
+    #: Por dónde de él: «Por el 42 % del capítulo». Si no se ha empezado, lo leído de la obra.
+    position: str
+    #: Tomo, vacío si no se sabe.
+    volume: str
+    #: Marcas de la regla y cuántas van llenas.
+    steps: int
+    done_steps: int
 
 
 @dataclass(frozen=True)
@@ -68,6 +87,8 @@ class LibraryItem:
     #: Calificación de 0 a 10, o None si está sin calificar.
     rating: Optional[int]
     progress: Progress
+    #: Por dónde retomarla. None si no se ha empezado, no queda nada o el medio no lo dice.
+    place: Optional[ReadingPlace] = None
 
 
 def statuses_of(record: Any) -> FrozenSet[LibraryStatus]:

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "sidebarButtons"
 __module__ = "finishedAnimes.py"
-__version__ = "0.7"
+__version__ = "0.8"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """«Finalizados»: el archivo, en rejilla de seis con el sello de completado sobre la carátula.
@@ -99,7 +99,8 @@ class FinishedAnimeButton(utilsButtons.SidebarButton):
 
         self.__poster_grid = PosterGrid(content, columns=6, poster_size=Metrics.GRID6_POSTER,
                                         on_click=self.library.open,
-                                        on_columns_changed=self.__on_columns_changed)
+                                        on_columns_changed=self.__on_columns_changed,
+                                        media=self.library.media)
         # sticky="ew" y no "w": es lo que da a la rejilla el ancho de la ventana
         # para que decida cuántas columnas caben.
         self.__poster_grid.grid(row=1, column=0, sticky="ew", padx=(PosterGrid.OUTER_PAD_X, 0))

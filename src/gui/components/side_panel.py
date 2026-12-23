@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "side_panel.py"
-__version__ = "0.4"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Panel lateral de «Viendo»: la tarjeta grande de lo último que estabas viendo.
@@ -18,9 +18,9 @@ from typing import Callable, Optional
 
 import customtkinter as ctk
 
+from gui.components.media_icons import item_poster
 from gui.library_item import LibraryItem
 from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
-from utils.utils import load_rounded_image
 
 
 class SidePanel(ctk.CTkFrame):
@@ -75,7 +75,7 @@ class SidePanel(ctk.CTkFrame):
         card.grid_columnconfigure(0, weight=1)
 
         #: Referencia viva a la imagen: Tk no la mantiene y el panel saldría en blanco.
-        self.__image = load_rounded_image(item.poster_path, Metrics.SHEET_POSTER, Metrics.RADIUS_POSTER)
+        self.__image = item_poster(item, Metrics.SHEET_POSTER, Metrics.RADIUS_POSTER)
         poster_label = ctk.CTkLabel(card, text="", font=Theme.font(*Theme.T_UI), image=self.__image)
         poster_label.grid(row=0, column=0, padx=self.CARD_PAD, pady=(self.CARD_PAD, 0))
 

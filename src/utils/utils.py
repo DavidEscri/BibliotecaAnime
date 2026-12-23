@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "utils"
 __module__ = "utils.py"
-__version__ = "0.7"
+__version__ = "0.8"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import os
@@ -291,6 +291,18 @@ def round_image(image: Image.Image, image_size: tuple[int, int], radius: int = 0
     :param radius: Radio de las esquinas redondeadas; 0 para no redondear.
     :return: Imagen lista para un widget CustomTkinter.
     """
+    image = round_corners(image, image_size, radius)
+    return ctk.CTkImage(light_image=image, dark_image=image, size=image_size)
+
+
+def round_corners(image: Image.Image, image_size: tuple[int, int], radius: int = 0) -> Image.Image:
+    """Reduce una imagen al tamaño pedido y vuelve transparente lo que queda fuera de sus esquinas.
+
+    :param image: Imagen de origen; no se modifica.
+    :param image_size: Tamaño al que se reduce.
+    :param radius: Radio de las esquinas; 0 para no redondear.
+    :return: Imagen nueva, en RGBA.
+    """
     image = image.convert("RGBA").resize(image_size, Image.LANCZOS)
     if radius > 0:
         # La máscara va en escala de grises y se pega como canal alfa: lo que
@@ -301,8 +313,7 @@ def round_image(image: Image.Image, image_size: tuple[int, int], radius: int = 0
             (0, 0, image_size[0] - 1, image_size[1] - 1), radius=radius, fill=255
         )
         image.putalpha(mask)
-
-    return ctk.CTkImage(light_image=image, dark_image=image, size=image_size)
+    return image
 
 
 def load_dual_image(light_path: str, dark_path: str,

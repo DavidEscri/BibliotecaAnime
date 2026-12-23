@@ -11,7 +11,7 @@ de escribir y cuentan con que nadie escriba entre medias.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "DataPersistence"
 __module__ = "mangasPersistence.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import os
@@ -450,6 +450,11 @@ class MangasPersistence(ServiceDB):
             statements.append(self.__update_statement(work_id, {
                 column: current[column] for column in (MangaField.NOT_FOUND_IN, MangaField.REJECTED_LINKS)}))
         return self.__run(statements)
+
+    def mark_checked(self, provider_id: MangaProviderId, manga_id: str) -> bool:
+        """Anota que se acaba de mirar un vínculo y seguía igual. No espera al disco: perderlo solo cuesta otra petición."""
+        return self.__run([(f"UPDATE {self.TABLE_LINKS} SET checked_at = ? WHERE provider_id = ? AND manga_id = ?",
+                            (now(), provider_id.value, manga_id))], durable=False)
 
     def relocate_link(self, provider_id: MangaProviderId, old_id: str, new_id: str) -> bool:
         """Cambia el id de una obra en un sitio que los ha renombrado. El progreso no se entera.

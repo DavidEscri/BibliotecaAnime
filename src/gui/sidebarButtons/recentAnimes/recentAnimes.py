@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "sidebarButtons"
 __module__ = "recentAnimes.py"
-__version__ = "0.9"
+__version__ = "0.10"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import customtkinter as ctk
@@ -60,7 +60,8 @@ class RecentAnimeButton(utilsButtons.SidebarButton):
         """
         home = self.catalog.home()
         resume_items = self.library.recently_opened() if home.items else []
-        signature = (tuple((item.key, item.title) for item in home.items), home.subtitle, tuple(resume_items))
+        signature = (tuple((item.key, item.title) for item in home.items), home.subtitle, home.is_loading,
+                     tuple(resume_items))
         page = self.main_window.show_view(self, signature)
         if page is not None:
             self.__show_page(page, home, resume_items)
@@ -70,9 +71,13 @@ class RecentAnimeButton(utilsButtons.SidebarButton):
     def __show_page(self, content: ctk.CTkFrame, home: HomeState, resume_items: List[LibraryItem]):
         self.__resume_band = None
 
-        header = ViewHeader(content, self.catalog.texts.titles[DestinationKey.HOME], home.subtitle)
+        header = ViewHeader(content, self.catalog.texts.titles[DestinationKey.HOME],
+                            None if home.is_loading else home.subtitle)
         header.grid(row=0, column=0, sticky="ew")
 
+        if home.is_loading:
+            EmptyState(content, home.subtitle).grid(row=1, column=0, pady=(60, 0))
+            return
         if not home.items:
             texts = self.catalog.texts.empty[DestinationKey.HOME]
             empty_state = EmptyState(

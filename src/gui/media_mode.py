@@ -1,19 +1,32 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "media_mode.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
-"""Lo que la barra lateral necesita de un medio, y las claves de sus vistas."""
+"""El anime y el manga vistos desde el hub: el interruptor, sus nombres y lo que la barra necesita de cada uno.
+
+Aquí no se importa nada del manga: este módulo se carga siempre, y quien no entre en
+ese modo no paga nada por él.
+"""
+
+import os
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Callable, Dict
+from typing import Callable, Dict, List
 
-from APIs.common.models import MediaType
+from APIs.common.models import MediaType, ProviderInfo
 from APIs.common.provider_base import ProviderRegistry
 from gui.theme import Accent
 from utils.buttons.utilsButtons import SidebarButton
+
+
+#: Si la aplicación ofrece el modo manga. Apagado, ni el selector existe.
+MANGA_ENABLED: bool = os.environ.get("BIBLIOTECA_MANGA") == "1"
+
+#: Cómo se llama cada medio en el selector.
+MEDIA_NAMES: Dict[MediaType, str] = {MediaType.ANIME: "Anime", MediaType.MANGA: "Manga"}
 
 
 class DestinationKey(Enum):
@@ -30,6 +43,17 @@ class DestinationKey(Enum):
     SEARCH = "search"
 
 
+#: Vistas del modo manga. Están aquí porque la barra las enseña mientras se carga lo demás.
+MANGA_TITLES: Dict[DestinationKey, str] = {
+    DestinationKey.HOME:       "Nuevos capítulos",
+    DestinationKey.FAVOURITES: "Favoritos",
+    DestinationKey.WATCHING:   "Leyendo",
+    DestinationKey.PENDING:    "Pendientes",
+    DestinationKey.FINISHED:   "Finalizados",
+    DestinationKey.SEARCH:     "Buscar",
+}
+
+
 @dataclass(frozen=True)
 class MediaContext:
     """Un medio visto desde la barra lateral: adónde lleva, qué cuenta y qué proveedores ofrece."""
@@ -40,6 +64,10 @@ class MediaContext:
     #: Contador de cada vista. La que no esté aquí se pinta sin número.
     counters: Dict[DestinationKey, Callable[[], int]]
     provider_mgr: ProviderRegistry
+    #: Los proveedores que ofrece el desplegable, que pueden no ser todos los del gestor.
+    list_providers: Callable[[], List[ProviderInfo]]
+    #: Rótulo del desplegable, en mayúsculas.
+    provider_label: str
     #: Se llama con el nombre del proveedor elegido en el desplegable.
     on_provider_change: Callable[[str], None]
     on_toggle_pin: Callable[[], None]

@@ -13,11 +13,11 @@ Particularidades del sitio:
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.manga.manhwaweb"
 __module__ = "manhwaweb.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import time
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Dict, Iterable, List, Optional
 
 from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaFormat, MangaGenre, MangaInfo,
@@ -117,7 +117,7 @@ class ManhwaWeb(MangaProvider):
                 work.latest_chapters.append(ChapterInfo(
                     key=chapter_key(entry["chapter"]), number=str(entry["chapter"]), chapter_id=chapter_id,
                     web_url=f"{BASE_URL}/leer/{chapter_id}", group=clean_text(entry.get("gru_name")) or None,
-                    published_at=self.__date(entry.get("create"))))
+                    published_at=self.__date(entry.get("create")), released_at=self.__moment(entry.get("create"))))
                 work.last_chapter = work.latest_chapters[0].key
         return SearchPage(list(works.values()))
 
@@ -224,6 +224,10 @@ class ManhwaWeb(MangaProvider):
     @staticmethod
     def __date(milliseconds: Optional[int]) -> Optional[str]:
         return date.fromtimestamp(milliseconds / 1000).isoformat() if milliseconds else None
+
+    @staticmethod
+    def __moment(milliseconds: Optional[int]) -> Optional[str]:
+        return datetime.fromtimestamp(milliseconds / 1000).isoformat(timespec="minutes") if milliseconds else None
 
     @staticmethod
     def __web_url(real_id: str) -> str:
