@@ -11,6 +11,7 @@ from enum import Enum
 from typing import ClassVar, Dict, List, Optional, Set, Any
 
 from APIs.common.models import AnimeInfo, AnimeGenreFilter, AnimeOrderFilter, AnimeProviderId, EpisodeInfo
+from dataPersistence.library_status import LibraryStatus as AnimeStatus
 from utils.db.sqlite import ServiceDB, TableSchema
 from utils.utils import get_resource_path
 
@@ -18,13 +19,6 @@ from utils.utils import get_resource_path
 # ---------------------------------------------------------------------------
 # Enums de dominio
 # ---------------------------------------------------------------------------
-class AnimeStatus(Enum):
-    FAVOURITE = "is_favourite"
-    WATCHING  = "is_watching"
-    FINISHED  = "is_finished"
-    PENDING   = "is_pending"
-
-
 class AnimeField(Enum):
     """Define las columnas de la tabla ANIMES junto con su tipo SQLite.
 
