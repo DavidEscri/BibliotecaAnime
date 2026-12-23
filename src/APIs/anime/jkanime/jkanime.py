@@ -8,7 +8,7 @@ comparte sesión con la petición de la ficha. El slug del anime (AnimeInfo.id)
 y el id numérico interno que exige ese endpoint no son intercambiables.
 """
 __author__ = "Jose David Escribano Orts"
-__subsystem__ = "APIs.jkanime"
+__subsystem__ = "APIs.anime.jkanime"
 __module__ = "jkanime.py"
 __version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}

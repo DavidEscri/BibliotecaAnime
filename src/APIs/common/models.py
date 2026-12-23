@@ -5,7 +5,7 @@ Ningún proveedor debe redefinir estas clases: se importan siempre desde aquí.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.models"
 __module__ = "models.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 from dataclasses import dataclass
@@ -24,19 +24,21 @@ class AnimeProviderId(Enum):
     ANIMEFLV = "animeflv"
 
 
-class ProviderType(Enum):
-    """Tipo de medio que sirve un proveedor."""
+class MediaType(Enum):
+    """Medio al que pertenece un proveedor, una vista o una fila de la biblioteca."""
     ANIME = "anime"
     MANGA = "manga"
+
 
 @dataclass(frozen=True)
 class ProviderInfo:
     """Ficha de identidad de un proveedor: lo que la interfaz necesita saber de él.
 
     Se construye a partir de los atributos de clase del proveedor
-    (AnimeProvider.provider_info()); es frozen porque describe una constante.
+    (ProviderBase.provider_info()); es frozen porque describe una constante. id es un
+    miembro de AnimeProviderId o de MangaProviderId, según el medio.
     """
-    id: AnimeProviderId
+    id: Enum
     name: str
     base_url: str
     short_name: str

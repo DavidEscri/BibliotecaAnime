@@ -1,0 +1,356 @@
+"""
+leercapitulo.co, todo HTML con clases propias (lc-*). La ficha trae la lista
+completa de capítulos y la dirección de un capítulo se construye con su número.
+
+Particularidades del sitio:
+- Los ids de obra han cambiado ya una vez: no se puede dar por hecho que duren.
+- Su buscador devuelve algo aunque la obra no esté; hay que comparar títulos.
+- Un capítulo que no tiene redirige a la ficha, con un 200.
+- Filtra por un género, un tema y una demografía a la vez, pero no por dos géneros.
+- Las tarjetas de sus listados no dicen si la obra es para adultos. Para quitarlas
+  se recorren sus catálogos de adultos una vez y se reutiliza la lista unos días.
+- Alguna obra está repetida en otro idioma y solo lo dice su título.
+"""
+__author__ = "Jose David Escribano Orts"
+__subsystem__ = "APIs.manga.leercapitulo"
+__module__ = "leercapitulo.py"
+__version__ = "0.1"
+__info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
+
+import re
+import threading
+from datetime import date, datetime, timedelta
+from typing import Dict, List, Optional, Set, Tuple
+from urllib.parse import parse_qsl, urljoin, urlsplit
+
+from bs4 import BeautifulSoup, Tag
+
+from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaFormat, MangaGenre, MangaInfo,
+                                      MangaOrder, MangaProviderId, PublicationStatus, SearchPage)
+from APIs.common.manga_provider_mgr import ADULT_GENRES, AdultContentError, MangaProvider, UnsupportedError
+from APIs.common.manga_rules import chapter_key, clean_text
+from utils.site_client import BROWSER_USER_AGENT, SiteClient, SiteError
+
+BASE_URL = "https://www.leercapitulo.co"
+
+# Parámetro y valor con los que filtra cada género. Varios están repetidos en inglés
+# y en español como géneros distintos: se usa el que tiene más obras.
+_GENRE_FILTERS: Dict[MangaGenre, Tuple[str, str]] = {
+    MangaGenre.ACCIÓN: ("genre", "action"),
+    MangaGenre.APOCALÍPTICO: ("theme", "post-apocalyptic"),
+    MangaGenre.ARTES_MARCIALES: ("theme", "martial-arts"),
+    MangaGenre.AVENTURA: ("genre", "adventure"),
+    MangaGenre.CIENCIA_FICCIÓN: ("genre", "sci-fi"),
+    MangaGenre.COCINA: ("theme", "cooking"),
+    MangaGenre.COMEDIA: ("genre", "comedy"),
+    MangaGenre.CRIMEN: ("genre", "crime"),
+    MangaGenre.CULTIVO: ("genre", "wuxia"),
+    MangaGenre.DEMONIOS: ("theme", "demons"),
+    MangaGenre.DEPORTES: ("genre", "sports"),
+    MangaGenre.DRAMA: ("genre", "drama"),
+    MangaGenre.ECCHI: ("genre", "ecchi"),
+    MangaGenre.ESCOLARES: ("theme", "school-life"),
+    MangaGenre.FANTASÍA: ("genre", "fantasy"),
+    MangaGenre.GORE: ("genre", "gore"),
+    MangaGenre.HAREM: ("theme", "harem"),
+    MangaGenre.HISTÓRICO: ("genre", "historical"),
+    MangaGenre.ISEKAI: ("genre", "isekai"),
+    MangaGenre.JOSEI: ("demographic", "josei"),
+    MangaGenre.JUEGOS: ("theme", "video-games"),
+    MangaGenre.MAGIA: ("theme", "magic"),
+    MangaGenre.MECHA: ("genre", "mecha"),
+    MangaGenre.MEDICINA: ("genre", "medical"),
+    MangaGenre.MILITAR: ("theme", "military"),
+    MangaGenre.MISTERIO: ("genre", "mystery"),
+    MangaGenre.MÚSICA: ("theme", "music"),
+    MangaGenre.PARODIA: ("genre", "parodia"),
+    MangaGenre.POLICÍA: ("theme", "police"),
+    MangaGenre.PSICOLÓGICO: ("genre", "psychological"),
+    MangaGenre.RECUENTOS_DE_LA_VIDA: ("genre", "slice-of-life"),
+    MangaGenre.REENCARNACIÓN: ("theme", "reincarnation"),
+    MangaGenre.ROMANCE: ("genre", "romance"),
+    MangaGenre.SAMURAI: ("theme", "samurai"),
+    MangaGenre.SEINEN: ("demographic", "seinen"),
+    MangaGenre.SHOUJO: ("demographic", "shojo"),
+    MangaGenre.SHOUNEN: ("demographic", "shonen"),
+    MangaGenre.SOBRENATURAL: ("theme", "supernatural"),
+    MangaGenre.SUPERPODERES: ("genre", "superpoderes"),
+    MangaGenre.SUPERVIVENCIA: ("theme", "survival"),
+    MangaGenre.TERROR: ("genre", "horror"),
+    MangaGenre.THRILLER: ("genre", "thriller"),
+    MangaGenre.TRAGEDIA: ("genre", "tragedy"),
+    MangaGenre.VAMPIROS: ("theme", "vampires"),
+    MangaGenre.VIAJES_EN_EL_TIEMPO: ("theme", "time-travel"),
+    MangaGenre.YAOI: ("genre", "boys-love"),
+    MangaGenre.YURI: ("genre", "girls-love"),
+    MangaGenre.ZOMBIS: ("theme", "zombies"),
+}
+
+# De vuelta, para leer una ficha: lo de arriba más las formas repetidas que no se usan para filtrar.
+_GENRES_FROM_SLUG: Dict[str, MangaGenre] = {
+    **{slug: genre for genre, (_, slug) in _GENRE_FILTERS.items()},
+    "accion": MangaGenre.ACCIÓN, "apocaliptico": MangaGenre.APOCALÍPTICO, "artes-marciales": MangaGenre.ARTES_MARCIALES,
+    "aventura": MangaGenre.AVENTURA, "ciencia-ficcion": MangaGenre.CIENCIA_FICCIÓN, "comedia": MangaGenre.COMEDIA,
+    "crimen": MangaGenre.CRIMEN, "demonios": MangaGenre.DEMONIOS, "deporte": MangaGenre.DEPORTES,
+    "fantasia": MangaGenre.FANTASÍA, "historia": MangaGenre.HISTÓRICO, "magia": MangaGenre.MAGIA,
+    "militar": MangaGenre.MILITAR, "misterio": MangaGenre.MISTERIO, "musica": MangaGenre.MÚSICA,
+    "policiaco": MangaGenre.POLICÍA, "psicologico": MangaGenre.PSICOLÓGICO,
+    "recuentos-de-la-vida": MangaGenre.RECUENTOS_DE_LA_VIDA, "reencarnacion": MangaGenre.REENCARNACIÓN,
+    "shoujo": MangaGenre.SHOUJO, "shounen": MangaGenre.SHOUNEN, "shoujo-ai": MangaGenre.YURI,
+    "shounen-ai": MangaGenre.YAOI, "sobrenatural": MangaGenre.SOBRENATURAL, "superhero": MangaGenre.SUPERPODERES,
+    "supervivencia": MangaGenre.SUPERVIVENCIA, "tragedia": MangaGenre.TRAGEDIA, "vampiros": MangaGenre.VAMPIROS,
+    "vida-escolar": MangaGenre.ESCOLARES, "yaoi": MangaGenre.YAOI, "yuri": MangaGenre.YURI,
+}
+
+_ADULT_CATALOGUES = ("adult", "smut", "hentai", "lolicon", "shotacon")
+_ADULT_INDEX_DAYS = 7
+# Muy por encima de las 12 que tiene el mayor: solo evita un recorrido sin fin si la paginación cambia.
+_ADULT_MAX_PAGES = 60
+
+_STATUSES = {"ongoing": PublicationStatus.ONGOING, "completed": PublicationStatus.FINISHED,
+             "paused": PublicationStatus.PAUSED, "cancelled": PublicationStatus.CANCELLED}
+_FORMATS = {"manga": MangaFormat.MANGA, "manhwa": MangaFormat.MANHWA, "manhua": MangaFormat.MANHUA}
+
+_OTHER_LANGUAGE = re.compile(r"(?i)\((?:català|catalán|english|inglés|português|français|italiano)\)|\benglish digital colou?r")
+
+_LATEST_CHAPTERS = 3
+_AGE = re.compile(r"(\d+)\s*(min|hour|day|week|month|year)")
+_AGE_UNITS = {"min": timedelta(minutes=1), "hour": timedelta(hours=1), "day": timedelta(days=1),
+              "week": timedelta(weeks=1), "month": timedelta(days=30), "year": timedelta(days=365)}
+
+
+class LeerCapitulo(MangaProvider):
+    """Proveedor de leercapitulo.co. El id de una obra es «código/slug», como en su dirección."""
+
+    PROVIDER_ID = MangaProviderId.LEERCAPITULO
+    PROVIDER_NAME = "LeerCapitulo"
+    PROVIDER_SHORT_NAME = "LC"
+    BASE_URL = BASE_URL
+    CAPABILITIES = frozenset({Capability.LATEST, Capability.GENRES, Capability.ORDER_TITLE})
+
+    def __init__(self):
+        self.__client = SiteClient(BASE_URL, BROWSER_USER_AGENT, self.REQUEST_SPACING_S,
+                                   headers={"Accept-Language": "es-ES,es;q=0.9"})
+        self.__adult_lock = threading.Lock()
+        self.__adult_ids: Set[str] = set()
+        self.__adult_ids_date: Optional[date] = None
+
+    # ------------------------------------------------------------------
+    # Contrato
+    # ------------------------------------------------------------------
+
+    def get_latest_updates(self, page: int = 1) -> SearchPage:
+        """Novedades de la portada, con los tres últimos capítulos de cada obra. No hay página 2.
+
+        El sitio dice la antigüedad («2 weeks») y no la fecha: la de cada capítulo es aproximada.
+        """
+        if page > 1:
+            return SearchPage([])
+        self.__ensure_adult_ids()
+        soup = self.__soup("/")
+        releases = soup.select("article.lc-release")
+        if not releases:
+            raise SiteError("parse", "la portada no tiene la forma esperada")
+        now = datetime.now()
+        items = []
+        for release in releases:
+            link = release.select_one("a.lc-release-title")
+            chapters = []
+            for row in release.select(".lc-chapter-list li")[:_LATEST_CHAPTERS]:
+                chapter_link, age = row.select_one("a.lc-chapter-link"), row.select_one(".lc-chapter-time")
+                chapters.append(self.__chapter(chapter_link, self.__date_from_age(age.get_text() if age else "", now)))
+            items.append(MangaInfo(id=self.__manga_id(link["href"]), title=clean_text(link.get_text()),
+                                   web_url=urljoin(BASE_URL, link["href"]), cover_url=self.__cover_url(release),
+                                   last_chapter=chapters[0].key if chapters else None, latest_chapters=chapters))
+        return SearchPage(self.__shown(items))
+
+    def search_by_query(self, query: str, page: int = 1) -> SearchPage:
+        return self.__catalogue({"q": query}, page)
+
+    def search_by_genres_and_order(self, genres: List[MangaGenre], order: MangaOrder = MangaOrder.RELEVANCE,
+                                   page: int = 1) -> SearchPage:
+        if order not in (MangaOrder.RELEVANCE, MangaOrder.TITLE):
+            raise UnsupportedError("LeerCapitulo solo ordena por título")
+        params: Dict[str, str] = {}
+        for genre in genres:
+            if genre not in _GENRE_FILTERS:
+                raise UnsupportedError(f"LeerCapitulo no filtra por el género «{genre.value}»")
+            name, slug = _GENRE_FILTERS[genre]
+            if name in params:
+                raise UnsupportedError("LeerCapitulo no combina esos géneros")
+            params[name] = slug
+        return self.__catalogue({**params, "sort": "az"}, page)
+
+    def get_manga_info(self, manga_id: str) -> MangaInfo:
+        """Ficha con todos sus capítulos, en una sola petición. Lanza AdultContentError si es para adultos."""
+        soup = self.__soup(f"/manga/{manga_id}/")
+        title, facts = soup.select_one("h1"), self.__facts(soup)
+        if title is None or not facts:
+            raise SiteError("parse", "la ficha no tiene la forma esperada")
+        slugs = [value for link in soup.select("a.badge[href]")
+                 for name, value in parse_qsl(urlsplit(link["href"]).query) if name in ("genre", "theme")]
+        if not ADULT_GENRES.isdisjoint(slugs):
+            raise AdultContentError("es para adultos y no se enseña")
+        demographic = facts.get("demografia", ("", ""))[1]
+
+        rows = soup.select("a.lc-chapter-row")
+        if not rows and facts.get("capitulos", ("0", ""))[0] != "0":
+            raise SiteError("parse", "la lista de capítulos no tiene la forma esperada")
+        chapters = []
+        for row in rows:
+            published_at = row.select_one(".d")
+            chapters.append(self.__chapter(row, clean_text(published_at.get_text()) if published_at else None))
+
+        alternatives, synopsis = soup.select_one("h1 + p.lc-muted"), soup.select("#sinopsis p")
+        return MangaInfo(
+            id=manga_id, title=clean_text(title.get_text()), web_url=f"{BASE_URL}/manga/{manga_id}/",
+            cover_url=self.__cover_url(soup.select_one("main") or soup),
+            alt_titles=[text for text in map(clean_text, alternatives.get_text().split("·")) if text] if alternatives else [],
+            synopsis="\n\n".join(text for text in (p.get_text().strip() for p in synopsis) if text) or None,
+            genres=list(dict.fromkeys(_GENRES_FROM_SLUG[slug].value for slug in [*slugs, demographic]
+                                      if slug in _GENRES_FROM_SLUG)),
+            authors=self.__names(facts.get("autor")), artists=self.__names(facts.get("dibujo")),
+            format=_FORMATS.get(facts.get("tipo", ("", ""))[1]),
+            declared_status=_STATUSES.get(facts.get("estado", ("", ""))[1]),
+            last_chapter=chapters[0].key if chapters else None, chapters=chapters)
+
+    def get_chapter_pages(self, manga_id: str, chapter: ChapterInfo) -> ChapterPages:
+        path = f"/leer/{manga_id}/{chapter.chapter_id}/"
+        response = self.__client.get(path)
+        images = BeautifulSoup(response.text, "html.parser").select("#lcPages img")
+        # Si no tiene el capítulo, contesta con la ficha de la obra.
+        if not images and not urlsplit(response.url).path.startswith("/manga/"):
+            raise SiteError("parse", "el capítulo no tiene la forma esperada")
+        return ChapterPages(urls=[urljoin(BASE_URL, image.get("data-src") or image["src"]) for image in images],
+                            headers={"User-Agent": BROWSER_USER_AGENT, "Referer": f"{BASE_URL}/"},
+                            provider_id=self.PROVIDER_ID, chapter_key=chapter.key, web_url=urljoin(BASE_URL, path))
+
+    # ------------------------------------------------------------------
+    # Obras para adultos
+    # ------------------------------------------------------------------
+
+    def prepare(self) -> bool:
+        """Recorre los catálogos de adultos si no se ha hecho o han pasado unos días. Son unas 20 peticiones.
+
+        :return: True si la lista es nueva y conviene guardarla.
+        """
+        with self.__adult_lock:
+            if self.__adult_ids_date is not None and (date.today() - self.__adult_ids_date).days < _ADULT_INDEX_DAYS:
+                return False
+            ids: Set[str] = set()
+            for genre in _ADULT_CATALOGUES:
+                for page in range(1, _ADULT_MAX_PAGES + 1):
+                    cards, has_more = self.__cards({"genre": genre}, page)
+                    ids.update(self.__manga_id(card.select_one("a.lc-card-name")["href"]) for card in cards)
+                    if not has_more:
+                        break
+            if not ids:
+                raise SiteError("parse", "sus catálogos de adultos no tienen la forma esperada")
+            self.__adult_ids, self.__adult_ids_date = ids, date.today()
+            return True
+
+    def export_state(self) -> Optional[dict]:
+        if self.__adult_ids_date is None:
+            return None
+        return {"adult_ids": sorted(self.__adult_ids), "date": self.__adult_ids_date.isoformat()}
+
+    def restore_state(self, state: Optional[dict]) -> None:
+        try:
+            ids, saved_on = {str(manga_id) for manga_id in state["adult_ids"]}, date.fromisoformat(state["date"])
+        except (KeyError, TypeError, ValueError):
+            return
+        self.__adult_ids, self.__adult_ids_date = ids, saved_on
+
+    def __ensure_adult_ids(self) -> None:
+        """Hace la lista si no hay ninguna. Una vieja vale: renovarla es cosa de prepare()."""
+        if self.__adult_ids_date is None:
+            self.prepare()
+
+    def __shown(self, items: List[MangaInfo]) -> List[MangaInfo]:
+        """:return: Las obras de un listado que se pueden enseñar: ni para adultos ni en otro idioma."""
+        return [item for item in items if item.id not in self.__adult_ids and not _OTHER_LANGUAGE.search(item.title)]
+
+    # ------------------------------------------------------------------
+    # Lectura del HTML
+    # ------------------------------------------------------------------
+
+    def __soup(self, path: str, params: Optional[Dict[str, str]] = None) -> BeautifulSoup:
+        return BeautifulSoup(self.__client.get(path, params=params).text, "html.parser")
+
+    def __cards(self, params: Dict[str, str], page: int) -> Tuple[List[Tag], bool]:
+        """:return: Tarjetas de una página del catálogo y si hay más."""
+        soup = self.__soup("/manga/", {**params, **({"page": str(page)} if page > 1 else {})})
+        cards = soup.select("article.lc-card")
+        # Sin resultados sigue estando el formulario de filtros; si falta, la página es otra cosa.
+        if not cards and soup.select_one("select[name=genre]") is None:
+            raise SiteError("parse", "el catálogo no tiene la forma esperada")
+        return cards, soup.select_one("a.page-link[rel=next]") is not None
+
+    def __catalogue(self, params: Dict[str, str], page: int) -> SearchPage:
+        """Una página del catálogo con los filtros dados, ya sin lo que no se enseña."""
+        self.__ensure_adult_ids()
+        cards, has_more = self.__cards(params, page)
+        items = []
+        for card in cards:
+            link, chapter, status = (card.select_one(css) for css in ("a.lc-card-name", "a.lc-chapter-link", "span.lc-muted"))
+            badge = card.select_one(".lc-card-badge")
+            items.append(MangaInfo(
+                id=self.__manga_id(link["href"]), title=clean_text(link.get_text()),
+                web_url=urljoin(BASE_URL, link["href"]), cover_url=self.__cover_url(card),
+                format=_FORMATS.get(clean_text(badge.get_text()).lower()) if badge else None,
+                declared_status=_STATUSES.get(clean_text(status.get_text()).lower()) if status else None,
+                last_chapter=chapter_key(self.__chapter_number(chapter["href"])) if chapter else None))
+        return SearchPage(self.__shown(items), has_more)
+
+    def __chapter(self, link: Tag, published_at: Optional[str]) -> ChapterInfo:
+        """Capítulo a partir de su enlace; el número solo está entero en la dirección."""
+        number = self.__chapter_number(link["href"])
+        return ChapterInfo(key=chapter_key(number), number=number, chapter_id=number,
+                           web_url=urljoin(BASE_URL, link["href"]), published_at=published_at or None)
+
+    @staticmethod
+    def __chapter_number(href: str) -> str:
+        """:return: Último tramo de /leer/<código>/<slug>/<número>/."""
+        return href.rstrip("/").rsplit("/", 1)[-1]
+
+    @staticmethod
+    def __manga_id(href: str) -> str:
+        """:return: «código/slug» de /manga/<código>/<slug>/."""
+        return "/".join(urlsplit(href).path.strip("/").split("/")[1:3])
+
+    @staticmethod
+    def __cover_url(node: Tag) -> Optional[str]:
+        image = node.select_one("img[src*='/covers/']")
+        return urljoin(BASE_URL, image["src"]) if image else None
+
+    @staticmethod
+    def __facts(soup: BeautifulSoup) -> Dict[str, Tuple[str, str]]:
+        """Los datos de la ficha: nombre en minúsculas → (texto, slug del enlace si lo lleva)."""
+        facts = {}
+        for item in soup.select(".lc-facts li"):
+            name = item.select_one(".k")
+            value = name.find_next_sibling() if name else None
+            if value is not None:
+                query = parse_qsl(urlsplit(value.get("href", "")).query)
+                facts[clean_text(name.get_text()).lower()] = (clean_text(value.get_text()), query[0][1] if query else "")
+        return facts
+
+    @staticmethod
+    def __names(fact: Optional[Tuple[str, str]]) -> Optional[List[str]]:
+        """:return: Nombres separados por comas; None si la ficha no trae ese dato."""
+        return [name for name in map(clean_text, fact[0].split(",")) if name] if fact else None
+
+    @staticmethod
+    def __date_from_age(age: str, now: datetime) -> Optional[str]:
+        """:return: Fecha aproximada de «2 weeks», o None si no se entiende."""
+        match = _AGE.search(age)
+        return (now - int(match[1]) * _AGE_UNITS[match[2]]).date().isoformat() if match else None
+
+
+class LeerCapituloSingleton:
+    __instance = None
+
+    def __new__(cls):
+        if LeerCapituloSingleton.__instance is None:
+            LeerCapituloSingleton.__instance = LeerCapitulo()
+        return LeerCapituloSingleton.__instance

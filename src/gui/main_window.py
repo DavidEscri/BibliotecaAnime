@@ -16,9 +16,9 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from PIL import Image, ImageSequence
 
-from APIs.animeav1.animeav1 import AnimeAV1Singleton
-from APIs.animeflv.animeflv import AnimeFLVSingleton
-from APIs.jkanime.jkanime import JKAnimeSingleton
+from APIs.anime.animeav1.animeav1 import AnimeAV1Singleton
+from APIs.anime.animeflv.animeflv import AnimeFLVSingleton
+from APIs.anime.jkanime.jkanime import JKAnimeSingleton
 from APIs.common.animeProviderMgr import AnimeProviderManagerSingleton, AnimeProviderManager
 from APIs.common.models import AnimeInfo, AnimeProviderId
 from dataPersistence.animesPersistence import AnimesPersistenceSingleton, AnimesPersistence, AnimeRecord

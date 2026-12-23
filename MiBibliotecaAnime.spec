@@ -44,11 +44,17 @@ a = Analysis(
         ('resources/images/utils', 'resources/images/utils')
     ],
     hiddenimports=[
-        'APIs.animeflv.animeflv',
-        'APIs.animeav1.animeav1',
-        'APIs.jkanime.jkanime',
+        'APIs.anime.animeflv.animeflv',
+        'APIs.anime.animeav1.animeav1',
+        'APIs.anime.jkanime.jkanime',
         'APIs.common.animeProviderMgr',
+        'APIs.common.manga_models',
+        'APIs.common.manga_provider_mgr',
+        'APIs.common.manga_rules',
         'APIs.common.models',
+        'APIs.common.provider_base',
+        'APIs.manga.leercapitulo.leercapitulo',
+        'APIs.manga.manhwaweb.manhwaweb',
         'APIs.resolvers.base',
         'APIs.resolvers.jkplayer',
         'APIs.resolvers.mp4upload',
@@ -85,6 +91,7 @@ a = Analysis(
         'utils.buttons.utilsButtons',
         'utils.db.sqlite',
         'utils.http_session',
+        'utils.site_client',
         'utils.utils',
         # El binding de libmpv: video_player lo importa dentro de load_mpv(), después de poner la DLL en la ruta, y el análisis estático no lo ve.
         'mpv'
