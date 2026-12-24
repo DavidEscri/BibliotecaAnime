@@ -28,6 +28,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from APIs.common.animeProviderMgr import AnimeProviderManager
 from APIs.common.models import AnimeFormat, AnimeInfo, AnimeProviderId, AnimeRelationType, RelatedAnime
+from utils.threads import start_thread
 
 PageKey = Tuple[AnimeProviderId, str]
 
@@ -167,8 +168,7 @@ class FranchiseService:
         :param callback: Recibe la línea en el hilo de Tk. Debe comprobar
             ``winfo_exists()`` de sus widgets: la ficha puede haberse ido.
         """
-        threading.Thread(target=self.__walk_and_deliver, args=(anime_info, provider_id, callback),
-                         daemon=True).start()
+        start_thread(self.__walk_and_deliver, anime_info, provider_id, callback)
 
     def request_formats(self, anime_info: AnimeInfo, provider_id: AnimeProviderId,
                         callback: Callable[[Dict[str, FormatHint]], None]) -> None:
@@ -183,8 +183,7 @@ class FranchiseService:
         :param callback: Recibe {id del relacionado: FormatHint} en el hilo de Tk,
             con una entrada por relacionado.
         """
-        threading.Thread(target=self.__formats_and_deliver, args=(anime_info, provider_id, callback),
-                         daemon=True).start()
+        start_thread(self.__formats_and_deliver, anime_info, provider_id, callback)
 
     # ------------------------------------------------------------------
     # Hilos

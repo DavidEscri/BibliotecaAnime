@@ -5,7 +5,6 @@ __version__ = "0.8"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import os
-import threading
 import customtkinter as ctk
 
 from typing import List, Union
@@ -21,6 +20,7 @@ from gui.components.resume_card import ResumeBand
 from gui.components.view_header import ViewHeader
 from gui.theme import Metrics
 from utils.buttons import utilsButtons
+from utils.threads import start_thread
 
 
 class RecentAnimeButton(utilsButtons.SidebarButton):
@@ -206,10 +206,7 @@ class RecentAnimeButton(utilsButtons.SidebarButton):
                 anime_info, provider_id = self.anime_provider_mgr.get_anime_info_with_provider(anime_id, provider_id=anime_clicked.provider_id)
                 self.main_window.after(0, _show, anime_info, provider_id)
 
-            threading.Thread(
-                target=_load_and_show,
-                daemon=True
-            ).start()
+            start_thread(_load_and_show)
             return
 
         anime_viewer = AnimeWindowViewer(self.main_window, anime_clicked)

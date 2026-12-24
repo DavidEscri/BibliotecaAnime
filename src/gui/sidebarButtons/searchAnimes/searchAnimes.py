@@ -20,7 +20,6 @@ es la última, no cuántos resultados hay en total.
 """
 
 import os
-import threading
 import customtkinter as ctk
 
 from dataclasses import dataclass
@@ -39,6 +38,7 @@ from gui.components.poster_grid import PosterGrid, PosterItem
 from gui.components.status_pill import StatusPill
 from gui.theme import Metrics, Theme
 from utils.buttons import utilsButtons
+from utils.threads import start_thread
 from utils.utils import (download_animes_poster, find_cached_poster_path, get_resource_path,
                          load_dual_image, refactor_genre_text)
 
@@ -348,7 +348,7 @@ class SearchButton(utilsButtons.SidebarButton):
             download_animes_poster(get_resource_path("resources/images/search"), animes)
             self.main_window.after(0, self.__display_results, animes, last_page, page, generation)
 
-        threading.Thread(target=_search, daemon=True).start()
+        start_thread(_search)
 
     def __display_results(self, animes: List[AnimeInfo], last_page: int,
                           page: int, generation: int) -> None:
@@ -576,7 +576,4 @@ class SearchButton(utilsButtons.SidebarButton):
                 anime_id, provider_id=provider_id)
             self.main_window.after(0, _show, anime_clicked, served_by)
 
-        threading.Thread(
-            target=_load_and_show,
-            daemon=True
-        ).start()
+        start_thread(_load_and_show)
