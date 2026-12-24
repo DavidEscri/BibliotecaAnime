@@ -345,10 +345,15 @@ class Metrics:
     #: Ancho por debajo del cual ese panel no cabe al lado y pasa debajo, tumbado: con
     #: menos, la columna de información no podría ni con la barra de vistos.
     SHEET_SIDE_MIN_W: int = 990
-    STATUS_BUTTON_H: int = 40
+    #: Lo que lleva la carátula de la ficha: el corazón, en su esquina de arriba a la
+    #: derecha, y el estado, que la cubre por abajo a medias. Al abrirse, el alto de cada opción.
+    STATUS_HEART: int = 40
+    STATUS_FOOT_H: int = 40
+    STATUS_OPTION_H: int = 38
+    #: Alto de la carátula contando lo que el estado sobresale por debajo.
+    SHEET_ART_H: int = SHEET_POSTER[1] + STATUS_FOOT_H // 2
+    #: Radio de los botones grandes de la ficha.
     STATUS_BUTTON_RADIUS: int = 9
-    #: Hueco entre los cuatro botones de estado.
-    STATUS_BUTTON_GAP: int = 10
     EPISODE_ROW_H: int = 52
 
     #: Reproductor acoplado encima de la ficha: columna de información, hueco

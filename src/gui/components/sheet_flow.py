@@ -6,8 +6,7 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 
 """Reparte la información de una ficha alrededor de su carátula, como el texto de una revista alrededor de una foto.
 
-Lo que cabe va a su derecha y, desde donde la carátula acaba, lo demás ocupa todo el ancho. Si
-cabe todo, la última fila queda alineada con su borde inferior.
+Lo que cabe va a su derecha y, desde donde la carátula acaba, lo demás ocupa todo el ancho.
 """
 
 import tkinter
@@ -41,17 +40,15 @@ class SheetFlow:
     esconden y vuelven: solo cuentan las que se ven.
     """
 
-    def __init__(self, column: ctk.CTkFrame, art_size: Tuple[int, int], gap: int, spacer_row: int):
+    def __init__(self, column: ctk.CTkFrame, art_size: Tuple[int, int], gap: int):
         """
         :param column: Marco con las piezas, que empieza donde la carátula.
-        :param art_size: Tamaño de la carátula, a escala 1.
+        :param art_size: Tamaño de la carátula con lo que sobresalga de ella, a escala 1.
         :param gap: Separación entre ella y lo que va a su lado.
-        :param spacer_row: Fila vacía que empuja lo que va detrás hasta el pie de la carátula, si cabe todo.
         """
         self.__column = column
         self.__art_size = art_size
         self.__gap = gap
-        self.__spacer_row = spacer_row
         self.__shapes: Dict[tkinter.Misc, _Shape] = {}
         #: Separación con la que cada pieza se colocó, para devolvérsela cuando deja de ser la primera de debajo.
         self.__pads: Dict[tkinter.Misc, Tuple[int, int]] = {}
@@ -114,7 +111,6 @@ class SheetFlow:
                 self.__place(shape.rest, None, width, 0, art_height - used - above - first_part + foot_gap, under)
             else:
                 self.__place(piece, shape, width, 0, max(above, art_height - used + foot_gap), under)
-        self.__column.grid_rowconfigure(self.__spacer_row, weight=0 if is_below else 1)
 
     def __pad_of(self, piece: ctk.CTkBaseClass) -> Tuple[int, int]:
         """:return: La separación por arriba y por abajo con la que se colocó una pieza, en píxeles."""

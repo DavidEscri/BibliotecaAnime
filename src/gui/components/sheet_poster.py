@@ -6,7 +6,7 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 
 """Carátula grande de una ficha, que puede llegar después de pintarla."""
 
-from typing import Callable, Optional
+from typing import Callable, Optional, Tuple
 
 import customtkinter as ctk
 from PIL import Image
@@ -17,7 +17,10 @@ from utils.utils import round_image
 
 
 class SheetPoster(ctk.CTkLabel):
-    """La carátula a 248 × 372, con las esquinas redondeadas."""
+    """La carátula a 248 × 372, con las esquinas redondeadas.
+
+    :ivar on_image: Se llama cuando llega la carátula, para lo que se dibuje sobre ella.
+    """
 
     def __init__(self, parent, image: ctk.CTkImage, load: Optional[Callable[[], Optional[Image.Image]]] = None):
         """
@@ -26,6 +29,7 @@ class SheetPoster(ctk.CTkLabel):
             llama una vez, en un hilo: puede salir a la red y no puede tocar Tk.
         """
         super().__init__(parent, text="", font=Theme.font(*Theme.T_UI), image=image)
+        self.on_image: Callable[[], None] = lambda: None
         if load is None:
             return
         window = self.winfo_toplevel()
@@ -41,3 +45,15 @@ class SheetPoster(ctk.CTkLabel):
         # La ficha puede haberse cerrado mientras llegaba.
         if self.winfo_exists():
             self.configure(image=round_image(poster, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER))
+            self.on_image()
+
+    def corner(self, side: int) -> Tuple[Image.Image, Image.Image]:
+        """:return: El cuadrado de su esquina superior derecha tal como se ve en el tema claro y en el oscuro.
+
+        :param side: Lado del cuadrado, en píxeles.
+        """
+        scale = ctk.ScalingTracker.get_widget_scaling(self)
+        width, height = (round(length * scale) for length in Metrics.SHEET_POSTER)
+        image = self.cget("image")
+        return tuple(image.cget(name).convert("RGBA").resize((width, height)).crop((width - side, 0, width, side))
+                     for name in ("light_image", "dark_image"))
