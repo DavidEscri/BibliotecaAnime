@@ -13,6 +13,8 @@ from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
 #: Alto del bloque. Un CTkFrame necesita alto explícito o conserva los 200 por
 #: defecto como tamaño pedido y estira la fila que lo contenga.
 SEEN_H = 22
+#: Alto de la leyenda, salvo que se pida otro.
+CAPTION_H = 28
 #: Separación entre la barra y su leyenda.
 SEEN_GAP = 12
 #: Lo mínimo que mide la barra, por larga que sea la leyenda.
@@ -22,14 +24,16 @@ SEEN_BAR_MIN_W = 120
 class SeenBar(ctk.CTkFrame):
     """La barra y la leyenda, repartidas en un ancho fijo. Vacía hasta el primer ``show()``."""
 
-    def __init__(self, parent, block_width: int, accent: Accent = ANIME_ACCENT):
+    def __init__(self, parent, block_width: int, accent: Accent = ANIME_ACCENT, caption_height: int = CAPTION_H):
         """
         :param block_width: Ancho del bloque entero, barra y leyenda.
         :param accent: Acento del medio al que pertenece.
+        :param caption_height: Alto de la leyenda; menos, para que no lleve aire por arriba y por abajo.
         """
         super().__init__(parent, height=1, fg_color=Theme.TRANSPARENT)
         self.__block_width = block_width
         self.__accent = accent
+        self.__caption_height = caption_height
 
     def show(self, done: int, total: int, caption: str) -> None:
         """Repinta la barra. Sin nada que contar, se queda vacía.
@@ -63,7 +67,8 @@ class SeenBar(ctk.CTkFrame):
             text=caption,
             font=caption_font,
             text_color=Theme.TXT_3,
-            anchor="w"
+            anchor="w",
+            height=self.__caption_height
         )
         caption_label.grid(row=0, column=1, sticky="w", padx=(SEEN_GAP, 0))
         self.configure(height=SEEN_H)

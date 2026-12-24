@@ -6,7 +6,8 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 
 """Reparte la información de una ficha alrededor de su carátula, como el texto de una revista alrededor de una foto.
 
-Lo que cabe va a su derecha y, desde donde la carátula acaba, lo demás ocupa todo el ancho.
+Lo que cabe va a su derecha y, desde donde la carátula acaba, lo demás ocupa todo el ancho. Si a su
+lado sobra sitio, queda en medio: lo de arriba empieza con ella y lo de abajo acaba con ella.
 """
 
 import tkinter
@@ -50,6 +51,8 @@ class SheetFlow:
         self.__art_size = art_size
         self.__gap = gap
         self.__shapes: Dict[tkinter.Misc, _Shape] = {}
+        #: La pieza que baja, con las que la siguen, si sobra sitio.
+        self.__sinking: Optional[tkinter.Misc] = None
         #: Separación con la que cada pieza se colocó, para devolvérsela cuando deja de ser la primera de debajo.
         self.__pads: Dict[tkinter.Misc, Tuple[int, int]] = {}
         #: Con qué se repartió la última vez: el ancho, la escala y qué piezas se veían.
@@ -71,27 +74,48 @@ class SheetFlow:
             self.__pad_of(rest)
             rest.grid_remove()
 
+    def sink(self, widget: ctk.CTkBaseClass) -> None:
+        """Declara desde qué pieza se baja hasta el pie de la carátula cuando a su lado sobra sitio."""
+        self.__sinking = widget
+
     def layout(self, width: Optional[int] = None, measure: bool = False) -> None:
         """Reparte las piezas. No hace nada si ni el ancho ni lo que se ve han cambiado.
 
         :param width: Ancho de la columna en píxeles; por defecto, el que tenga.
         :param measure: Si hay piezas recién creadas que Tk aún no ha medido.
         """
-        width = width or self.__column.winfo_width()
+        asked_width, laid_out = width, self.__laid_out
+        width = asked_width or self.__column.winfo_width()
         scale = ctk.ScalingTracker.get_widget_scaling(self.__column)
         rests = {shape.rest for shape in self.__shapes.values() if shape.rest is not None}
         pieces = sorted((widget for widget in self.__column.grid_slaves() if widget not in rests),
                         key=lambda widget: int(widget.grid_info()["row"]))
-        state = (width, scale, tuple(map(str, pieces)))
-        if width <= 1 or state == self.__laid_out:
+        names = tuple(map(str, pieces))
+        if width <= 1 or (width, scale, names) == laid_out:
             return
-        self.__laid_out = state
         if measure:
             self.__column.update_idletasks()
+            # Al medir, Tk también coloca: una columna recién creada pasa ahí de su ancho provisional
+            # al suyo, y se reparte sola. Seguir con el de antes desharía ese reparto.
+            width = asked_width or self.__column.winfo_width()
+            if (width, scale, names) == laid_out:
+                return
+        self.__laid_out = width, scale, names
         art_height, indent = round(self.__art_size[1] * scale), round((self.__art_size[0] + self.__gap) * scale)
         foot_gap, beside = round(_FOOT_GAP * scale), max(1, width - indent)
 
         used, is_below = 0, False
+        #: Con qué separación se ha puesto junto a la carátula la pieza que baja.
+        sinking_pad: Optional[Tuple[int, int]] = None
+
+        def _sink() -> int:
+            """:return: Lo que han bajado las piezas de abajo, ya puestas todas las que caben al lado."""
+            spare = art_height - used
+            if sinking_pad is None or spare <= 0:
+                return 0
+            tkinter.Grid.grid_configure(self.__sinking, pady=(sinking_pad[0] + spare, sinking_pad[1]))
+            return spare
+
         for piece in pieces:
             shape, (above, under) = self.__shapes.get(piece), self.__pad_of(piece)
             if shape is not None and shape.rest is not None:
@@ -103,14 +127,19 @@ class SheetFlow:
             if height <= room + _SLACK:
                 self.__place(piece, shape, beside, indent, above, under)
                 used += above + height + under
+                if piece is self.__sinking:
+                    sinking_pad = above, under
                 continue
             is_below = True
+            used += _sink()
             first_part = shape.split(room, beside, width) if shape is not None and shape.split is not None else 0
             if first_part:
                 self.__place(piece, None, beside, indent, above, 0)
                 self.__place(shape.rest, None, width, 0, art_height - used - above - first_part + foot_gap, under)
             else:
                 self.__place(piece, shape, width, 0, max(above, art_height - used + foot_gap), under)
+        if not is_below:
+            _sink()
 
     def __pad_of(self, piece: ctk.CTkBaseClass) -> Tuple[int, int]:
         """:return: La separación por arriba y por abajo con la que se colocó una pieza, en píxeles."""

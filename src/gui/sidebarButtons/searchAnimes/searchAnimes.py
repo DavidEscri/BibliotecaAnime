@@ -287,6 +287,8 @@ class SearchButton(utilsButtons.SidebarButton):
         self.__generation += 1
         generation = self.__generation
 
+        # El paginador está al final: sin esto, la página nueva empezaría a verse por donde acababa la otra.
+        self.main_window.content_frame._parent_canvas.yview_moveto(0)
         self.__set_status(self.catalog.texts.searching)
         self.__poster_grid.clear()
         self.__displayed.clear()

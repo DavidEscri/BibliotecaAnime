@@ -29,8 +29,8 @@ DETAILS_ROWS = 2
 TEXT_ROWS = 4
 #: Líneas mínimas para partir la sinopsis: por menos, queda mejor entera debajo.
 SPLIT_MIN_LINES = 2
-#: Píxeles que Tk añade por arriba y por abajo a una etiqueta.
-_LABEL_PAD = 2
+#: Lo que mide como poco una etiqueta de CustomTkinter, a escala 1.
+_LABEL_MIN_H = 28
 #: Fichas de género.
 GENRE_CHIP_H = 26
 GENRE_CHIP_GAP = 7
@@ -143,16 +143,18 @@ class SheetText:
         self.__tags_frame = ctk.CTkFrame(column, height=1, fg_color=Theme.TRANSPARENT)
         self.__tags_frame.grid(row=row + 3, column=0, sticky="ew", pady=(GENRES_GAP, 0))
         flow.shape(self.__tags_frame, self.__genres_height, lambda width: self.__place_genre_tags(self.__logical(width)))
+        flow.sink(self.__tags_frame)
 
     def __logical(self, width: int) -> int:
         """:return: Un ancho en píxeles, a escala 1."""
         return Metrics.to_logical(self.__column, width)
 
-    @staticmethod
-    def __text_height(text: str, role: Tuple[int, bool, bool], width: int) -> int:
+    def __text_height(self, text: str, role: Tuple[int, bool, bool], width: int) -> int:
         """:return: Alto en píxeles de una etiqueta con ese texto y ese ancho, sin pintarla."""
         font = Theme.font(*role)
-        return len(Theme.wrap_lines(text, font, width)) * Theme.painted_font(font).metrics("linespace") + _LABEL_PAD
+        height = len(Theme.wrap_lines(text, font, width)) * Theme.painted_font(font).metrics("linespace")
+        # Una etiqueta de una sola línea no baja de su alto por defecto.
+        return max(height, round(_LABEL_MIN_H * ctk.ScalingTracker.get_widget_scaling(self.__column)))
 
     def __fit_subtitle(self, width: int) -> None:
         self.__subtitle_label.configure(text=Theme.ellipsize(self.__subtitle, self.__subtitle_label.cget("font"), self.__logical(width), 1))
@@ -177,7 +179,7 @@ class SheetText:
         font = Theme.font(*Theme.T_BODY)
         line_height = Theme.painted_font(font).metrics("linespace")
         lines = Theme.wrap_lines(self.__synopsis, font, beside)
-        fitting = min(len(lines) - 1, (room - _LABEL_PAD) // line_height)
+        fitting = min(len(lines) - 1, room // line_height)
         if fitting < SPLIT_MIN_LINES:
             return 0
         first = "\n".join(lines[:fitting]).rstrip("\n")
@@ -189,7 +191,7 @@ class SheetText:
             rest = rest[1] if len(rest) > 1 else ""
         self.__synopsis_label.configure(text=first, wraplength=0)
         self.__synopsis_rest.configure(text=rest.lstrip("\n"), wraplength=self.__logical(width))
-        return (first.count("\n") + 1) * line_height + _LABEL_PAD
+        return (first.count("\n") + 1) * line_height
 
     def set_details(self, details: Details) -> None:
         """Cambia la línea de datos: el estado y los capítulos se saben mejor cuando contestan más sitios."""
