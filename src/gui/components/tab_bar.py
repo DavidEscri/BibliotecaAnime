@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "tab_bar.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Barra de pestañas con cuerpo perezoso.
@@ -20,7 +20,7 @@ from typing import Callable, Dict, List, Optional
 import customtkinter as ctk
 import tkinter
 
-from gui.theme import Theme
+from gui.theme import ANIME_ACCENT, Accent, Theme
 
 #: Relleno del texto de cada pestaña y separación entre pestañas.
 TAB_PAD_X = 14
@@ -66,12 +66,15 @@ class TabBar(ctk.CTkFrame):
     pinta nada. Para enseñar solo 1 px se coloca medio fuera de su marco, que lo recorta.
     """
 
-    def __init__(self, parent, on_change: Optional[Callable[[str], None]] = None, **kwargs):
+    def __init__(self, parent, on_change: Optional[Callable[[str], None]] = None,
+                 accent: Accent = ANIME_ACCENT, **kwargs):
         """
         :param on_change: Se llama con la clave de la pestaña cada vez que cambia la activa.
+        :param accent: Acento del medio al que pertenece.
         """
         super().__init__(parent, height=1, fg_color=Theme.TRANSPARENT, **kwargs)
         self.__on_change = on_change
+        self.__accent = accent
         self.__tabs: Dict[str, _Tab] = {}
         self.__order: List[str] = []
         self.__selected: Optional[str] = None
@@ -92,15 +95,19 @@ class TabBar(ctk.CTkFrame):
     # ------------------------------------------------------------------
     # API
     # ------------------------------------------------------------------
-    def add_tab(self, key: str, text: str, builder: TabBuilder, count: Optional[int] = None) -> None:
-        """Añade una pestaña al final de la barra, sin construir su contenido.
+    def add_tab(self, key: str, text: str, builder: TabBuilder, count: Optional[int] = None,
+                before: Optional[str] = None) -> None:
+        """Añade una pestaña a la barra, sin construir su contenido.
 
         :param key: Identificador de la pestaña.
         :param text: Lo que se lee en la barra.
         :param builder: Construye el contenido la primera vez que se abre.
         :param count: Número que acompaña al texto, o None para no ponerlo.
+        :param before: Pestaña delante de la que va, si ya está; por defecto, al final.
         """
-        column = len(self.__order)
+        column = self.__order.index(before) if before in self.__order else len(self.__order)
+        for index, other in enumerate(self.__order[column:], start=column + 1):
+            self.__tabs[other].button.grid(row=0, column=index, sticky="s", padx=(TAB_GAP, 0))
         button = ctk.CTkFrame(self.__bar, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT,
                               cursor="hand2")
         button.grid(row=0, column=column, sticky="s", padx=(0 if column == 0 else TAB_GAP, 0))
@@ -124,7 +131,7 @@ class TabBar(ctk.CTkFrame):
         tab = _Tab(key=key, builder=builder, button=button, label=label, count_label=count_label,
                    underline=underline)
         self.__tabs[key] = tab
-        self.__order.append(key)
+        self.__order.insert(column, key)
         self.__bind_tab(tab)
 
         if self.__selected is None:
@@ -170,6 +177,13 @@ class TabBar(ctk.CTkFrame):
     def has_tab(self, key: str) -> bool:
         return key in self.__tabs
 
+    def set_count(self, key: str, count: int) -> None:
+        """Cambia el número de una pestaña que se añadió con él."""
+        count_label = self.__tabs[key].count_label
+        if count_label is not None and count_label.cget("text") != str(count):
+            count_label.configure(text=str(count))
+            self.__fit_count(count_label)
+
     # ------------------------------------------------------------------
     # Pintado e interacción
     # ------------------------------------------------------------------
@@ -184,11 +198,11 @@ class TabBar(ctk.CTkFrame):
         active = tab.key == self.__selected
         hovered = tab.key == self.__hovered
         tab.label.configure(text_color=Theme.TXT if active or hovered else Theme.TXT_3)
-        tab.underline.configure(fg_color=Theme.ACCENT if active else Theme.LINE)
+        tab.underline.configure(fg_color=self.__accent.base if active else Theme.LINE)
         tab.underline.place(relx=0, rely=1.0, y=0 if active else 1, anchor="sw", relwidth=1.0)
         if tab.count_label is not None:
-            tab.count_label.configure(fg_color=Theme.ACCENT_SOFT if active else Theme.LINE_SOFT,
-                                      text_color=Theme.ACCENT if active else Theme.TXT_2)
+            tab.count_label.configure(fg_color=self.__accent.soft if active else Theme.LINE_SOFT,
+                                      text_color=self.__accent.base if active else Theme.TXT_2)
 
     def __bind_tab(self, tab: _Tab) -> None:
         """Ata clic y hover a cada widget de Tk de la pestaña, ya que los eventos no burbujean.

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "episode_refresher.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Refresco en segundo plano de los episodios guardados en la biblioteca.
@@ -17,32 +17,25 @@ Escribe en la biblioteca sin que el usuario lo pida, y por eso es conservador:
   slug en otro sitio puede tener otra cuenta de episodios;
 - una respuesta sin episodios no escribe nada;
 - solo se toca la columna ``episodes``, y solo si cambia el recuento.
+
+Los turnos, las repeticiones y los proveedores caídos son cosa de ``ProviderQueue``.
 """
 import copy
-import threading
-import time
 
-from collections import deque
-from typing import Callable, Deque, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Callable, Iterable, List, Optional
 
 from APIs.common.animeProviderMgr import AnimeProviderManager
-from APIs.common.models import AnimeInfo, AnimeProviderId, EpisodeInfo
+from APIs.common.models import AnimeInfo, AnimeProviderId
 from dataPersistence.animesPersistence import AnimeRecord, AnimesPersistence
-from utils.threads import start_thread
+from gui.provider_queue import ProviderQueue, ProviderTask
 
 
 class EpisodeRefresher:
-    """Cola de refresco por proveedor, con memoria de lo ya comprobado en la sesión.
+    """Refresca filas de la biblioteca de anime y avisa de las que cambian.
 
-    Hay como mucho un hilo por proveedor: dentro de un sitio las peticiones van
-    de una en una y un sitio lento no retrasa a los demás. El estado compartido
-    va bajo ``__lock``; escribir en la BD y avisar a las vistas, en el hilo de Tk.
+    La red va en los hilos de la cola; escribir en la BD y avisar a las vistas, en
+    el hilo de Tk.
     """
-
-    #: Segundos durante los que una fila ya comprobada no se vuelve a pedir.
-    FRESH_FOR_S: float = 30 * 60
-    #: Fallos seguidos con los que un proveedor se da por caído hasta ``FRESH_FOR_S``.
-    PROVIDER_FAILURES_LIMIT: int = 2
 
     def __init__(self, main_window, anime_provider_mgr: AnimeProviderManager,
                  animes_persistence: AnimesPersistence):
@@ -56,15 +49,7 @@ class EpisodeRefresher:
         self.__anime_provider_mgr = anime_provider_mgr
         self.__animes_persistence = animes_persistence
 
-        self.__lock = threading.Lock()
-        self.__queues: Dict[AnimeProviderId, Deque[str]] = {}
-        self.__workers: Set[AnimeProviderId] = set()
-        self.__in_flight: Set[str] = set()
-        self.__checked_at: Dict[str, float] = {}
-        self.__failures: Dict[AnimeProviderId, int] = {}
-        self.__down_until: Dict[AnimeProviderId, float] = {}
-        #: Última ficha completa servida para cada fila: (proveedor, ficha, cuándo).
-        self.__infos: Dict[str, Tuple[AnimeProviderId, AnimeInfo, float]] = {}
+        self.__queue: ProviderQueue[AnimeInfo] = ProviderQueue(main_window, self.__fetch, self.__apply)
         self.__listeners: List[Callable[[AnimeRecord], None]] = []
 
     # ------------------------------------------------------------------
@@ -88,34 +73,8 @@ class EpisodeRefresher:
         :param urgent: Las pone delante de la cola, en el orden dado: es lo que
             la vista tiene en pantalla.
         """
-        records = list(anime_records)
-        if urgent:
-            records.reverse()
-        now = time.monotonic()
-        providers_to_start: List[AnimeProviderId] = []
-        with self.__lock:
-            for anime_record in records:
-                provider_id = anime_record.provider_id
-                if provider_id is None or self.__down_until.get(provider_id, 0.0) > now:
-                    continue
-                anime_id = str(anime_record.anime_id)
-                if anime_id in self.__in_flight or self.__is_fresh(anime_id, now):
-                    continue
-                queue = self.__queues.setdefault(provider_id, deque())
-                if anime_id in queue:
-                    if not urgent:
-                        continue
-                    queue.remove(anime_id)
-                if urgent:
-                    queue.appendleft(anime_id)
-                else:
-                    queue.append(anime_id)
-                if provider_id not in self.__workers:
-                    self.__workers.add(provider_id)
-                    providers_to_start.append(provider_id)
-
-        for provider_id in providers_to_start:
-            start_thread(self.__work, provider_id)
+        self.__queue.add((ProviderTask(record.provider_id, str(record.anime_id))
+                          for record in anime_records if record.provider_id is not None), urgent=urgent)
 
     def cached_info(self, anime_id: str, provider_id: Optional[AnimeProviderId]) -> Optional[AnimeInfo]:
         """La ficha que trajo el último refresco, si es de ese proveedor y sigue fresca.
@@ -125,69 +84,23 @@ class EpisodeRefresher:
         :return: Una copia, porque la ficha reordena sus episodios en el sitio; o
             ``None`` si no hay nada aprovechable.
         """
-        with self.__lock:
-            entry = self.__infos.get(str(anime_id))
-        if entry is None or provider_id is None:
+        if provider_id is None:
             return None
-        cached_provider_id, anime_info, fetched_at = entry
-        if cached_provider_id != provider_id or time.monotonic() - fetched_at > self.FRESH_FOR_S:
-            return None
-        return copy.deepcopy(anime_info)
+        return copy.deepcopy(self.__queue.result(ProviderTask(provider_id, str(anime_id))))
 
     # ------------------------------------------------------------------
     # Hilo de cada proveedor
     # ------------------------------------------------------------------
-    def __is_fresh(self, anime_id: str, now: float) -> bool:
-        """:return: ``True`` si la fila se comprobó hace menos de ``FRESH_FOR_S``. Requiere el lock."""
-        checked_at = self.__checked_at.get(anime_id)
-        return checked_at is not None and now - checked_at < self.FRESH_FOR_S
-
-    def __work(self, provider_id: AnimeProviderId) -> None:
-        """Vacía la cola de un proveedor, una petición detrás de otra, y termina.
-
-        :param provider_id: Proveedor del que se encarga este hilo.
-        """
-        while True:
-            with self.__lock:
-                queue = self.__queues.get(provider_id)
-                if not queue or self.__down_until.get(provider_id, 0.0) > time.monotonic():
-                    if queue:
-                        queue.clear()
-                    self.__workers.discard(provider_id)
-                    return
-                anime_id = queue.popleft()
-                self.__in_flight.add(anime_id)
-
-            anime_info, _ = self.__anime_provider_mgr.get_anime_info_with_provider(
-                anime_id, provider_id=provider_id, strict=True)
-            succeeded = anime_info is not None and bool(anime_info.episodes)
-
-            with self.__lock:
-                now = time.monotonic()
-                self.__in_flight.discard(anime_id)
-                self.__checked_at[anime_id] = now
-                if succeeded:
-                    self.__failures[provider_id] = 0
-                    self.__infos[anime_id] = (provider_id, anime_info, now)
-                else:
-                    self.__failures[provider_id] = self.__failures.get(provider_id, 0) + 1
-                    if self.__failures[provider_id] >= self.PROVIDER_FAILURES_LIMIT:
-                        self.__down_until[provider_id] = now + self.FRESH_FOR_S
-                        print(f"[{provider_id.value}] no responde: se deja de refrescar "
-                              f"su biblioteca durante {int(self.FRESH_FOR_S // 60)} min")
-
-            if not succeeded:
-                continue
-            try:
-                self.__main_window.after(0, self.__apply, anime_id, provider_id, anime_info.episodes)
-            except RuntimeError:
-                # La ventana ya se cerró y Tk no admite más trabajo.
-                return
+    def __fetch(self, task: ProviderTask) -> Optional[AnimeInfo]:
+        """Pide la ficha a su proveedor y a ninguno más. Sin episodios no vale."""
+        anime_info, _ = self.__anime_provider_mgr.get_anime_info_with_provider(
+            task.key, provider_id=task.provider_id, strict=True)
+        return anime_info if anime_info is not None and anime_info.episodes else None
 
     # ------------------------------------------------------------------
     # Hilo de Tk
     # ------------------------------------------------------------------
-    def __apply(self, anime_id: str, provider_id: AnimeProviderId, episodes: List[EpisodeInfo]) -> None:
+    def __apply(self, task: ProviderTask, anime_info: AnimeInfo) -> None:
         """Persiste el recuento nuevo, si cambió, y avisa a las vistas.
 
         Se relee la fila antes de escribir: mientras llegaba la respuesta pudo
@@ -195,8 +108,9 @@ class EpisodeRefresher:
         """
         if not self.__main_window.winfo_exists():
             return
+        anime_id, episodes = task.key, anime_info.episodes
         anime_record = self.__animes_persistence.get_anime_by_anime_id(anime_id)
-        if anime_record is None or anime_record.provider_id != provider_id:
+        if anime_record is None or anime_record.provider_id != task.provider_id:
             return
         if len(anime_record.episodes) == len(episodes):
             return

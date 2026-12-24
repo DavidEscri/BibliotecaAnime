@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "pager.py"
-__version__ = "0.3"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Paginador: «Mostrando A-B de N» a la izquierda y los botones de página a la derecha.
@@ -16,14 +16,15 @@ Hay dos formas de decirle cuántas páginas hay, y no son intercambiables:
   las rejillas lo derivan del número de columnas que quepan (``set_page_size()``).
 - ``set_pages(u, p)`` — quien trocea es el proveedor: la búsqueda pide una
   página y el sitio devuelve esos resultados y cuál es la última página. El
-  total no se conoce, así que el texto pasa a ser «Página P de U».
+  total no se conoce, así que el texto pasa a ser «Página P de U». Si tampoco se
+  sabe cuántas páginas hay, solo «Página P».
 """
 
 from typing import Callable, List, Optional, Tuple
 
 import customtkinter as ctk
 
-from gui.theme import Metrics, Theme
+from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
 
 
 class Pager(ctk.CTkFrame):
@@ -33,22 +34,27 @@ class Pager(ctk.CTkFrame):
     #: suspensivos. Impar a propósito: así la página actual queda centrada.
     __MAX_PAGE_BUTTONS = 7
 
-    def __init__(self, parent, page_size: int, on_page: Callable[[int], None], **kwargs):
+    def __init__(self, parent, page_size: int, on_page: Callable[[int], None],
+                 accent: Accent = ANIME_ACCENT, **kwargs):
         """Construye el paginador.
 
         :param page_size: Elementos por página.
         :param on_page: Recibe el número de página pedido, empezando en 1; la
             vista es quien repinta, el paginador no sabe qué hay debajo.
+        :param accent: Acento del medio al que pertenece.
         """
         super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
 
         self.page_size = page_size
         self.__on_page = on_page
+        self.__accent = accent
         self.__total = 0
         self.__page = 1
         #: Número de páginas cuando las cuenta el proveedor. ``None`` es el modo
         #: normal, en el que se deducen de ``__total`` y ``page_size``.
         self.__provider_pages: Optional[int] = None
+        #: Si ``__provider_pages`` es solo hasta donde se sabe que se puede ir.
+        self.__open_ended = False
 
         self.grid_columnconfigure(0, weight=1)
 
@@ -106,7 +112,7 @@ class Pager(ctk.CTkFrame):
         self.__page = min(max(1, page), self.total_pages())
         self.__repaint()
 
-    def set_pages(self, total_pages: int, page: int = 1) -> None:
+    def set_pages(self, total_pages: int, page: int = 1, open_ended: bool = False) -> None:
         """Fija las páginas cuando las cuenta el proveedor; no llama a on_page.
 
         Lo usa «Buscar»: cada página es una petición al sitio, así que aquí no
@@ -114,8 +120,10 @@ class Pager(ctk.CTkFrame):
 
         :param total_pages: Última página que dice el proveedor.
         :param page: Página que se está viendo.
+        :param open_ended: Puede haber más páginas que las que dice: no se promete un total.
         """
         self.__provider_pages = max(1, total_pages)
+        self.__open_ended = open_ended
         self.__total = 0
         self.__page = min(max(1, page), self.__provider_pages)
         self.__repaint()
@@ -153,7 +161,8 @@ class Pager(ctk.CTkFrame):
         self.grid()
 
         if self.__provider_pages is not None:
-            self.__range_label.configure(text=f"Página {self.__page} de {self.__provider_pages}")
+            total = "" if self.__open_ended else f" de {self.__provider_pages}"
+            self.__range_label.configure(text=f"Página {self.__page}{total}")
         else:
             start, end = self.slice_bounds()
             self.__range_label.configure(text=f"Mostrando {start + 1}-{end} de {self.__total}")
@@ -201,9 +210,9 @@ class Pager(ctk.CTkFrame):
             height=28,
             corner_radius=Metrics.RADIUS_CONTROL,
             font=Theme.font(*Theme.T_NUM),
-            fg_color=Theme.ACCENT if is_current else Theme.CARD,
-            hover_color=Theme.ACCENT if is_current else Theme.CARD_HOVER,
-            text_color=Theme.ACCENT_INK if is_current else Theme.TXT_2,
+            fg_color=self.__accent.base if is_current else Theme.CARD,
+            hover_color=self.__accent.base if is_current else Theme.CARD_HOVER,
+            text_color=self.__accent.ink if is_current else Theme.TXT_2,
             border_width=0 if is_current else 1,
             border_color=Theme.LINE,
             command=(lambda: None) if is_current else (lambda p=page_number: self.__go(p))

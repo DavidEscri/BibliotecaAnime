@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "theme.py"
-__version__ = "0.3"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Tokens visuales del rediseño: **la única fuente de verdad** de colores, tipografía y medidas.
@@ -20,6 +20,7 @@ reventaría.
 
 import tkinter
 
+from dataclasses import dataclass
 from typing import Dict, List, Tuple
 
 import customtkinter as ctk
@@ -61,6 +62,11 @@ class Theme:
     #: Texto **sobre** ACCENT.
     ACCENT_INK: ColorToken = ("#FFFFFF", "#0C1020")
 
+    #: Lo mismo que los tres anteriores, en el modo manga: tinta en vez de azul.
+    MANGA_ACCENT: ColorToken = ("#171A1F", "#ECEEF2")
+    MANGA_ACCENT_SOFT: ColorToken = ("#DFE2E8", "#2B2F38")
+    MANGA_ACCENT_INK: ColorToken = ("#FFFFFF", "#14161A")
+
     #: Identidad partida (el aviso de la ficha).
     WARN: ColorToken = ("#B45309", "#FBBF24")
 
@@ -98,14 +104,22 @@ class Theme:
     #: con la apariencia.
     VIDEO_BG: ColorToken = ("#000000", "#000000")
 
+    #: Iconos dibujados de la barra lateral. Van sobre el panel, claro u oscuro, y
+    #: tienen el mismo tono en los dos, como los que son ficheros.
+    NAV_RED: ColorToken = ("#E5534B", "#E5534B")
+    NAV_TEAL: ColorToken = ("#3FA7BF", "#3FA7BF")
+    NAV_AMBER: ColorToken = ("#C9963E", "#C9963E")
+    NAV_GREEN: ColorToken = ("#3FA56B", "#3FA56B")
+
     # ------------------------------------------------------------------
     # Tipografía
     # ------------------------------------------------------------------
-    #: Segoe UI y Cascadia Mono vienen con Windows: no se empaqueta ninguna fuente.
+    #: Las tres vienen con Windows: no se empaqueta ninguna fuente.
     FAMILY: str = "Segoe UI"
     FAMILY_MONO: str = "Cascadia Mono"
+    FAMILY_HEAVY: str = "Segoe UI Black"
 
-    # Roles tipográficos como (tamaño, negrita, monoespaciada). Se usan
+    # Roles tipográficos como (tamaño, negrita, monoespaciada, extranegra). Se usan
     # desempaquetados: Theme.font(*Theme.T_VIEW). CustomTkinter no admite
     # tamaños fraccionarios, así que todos son enteros.
     #: Título de vista ("Viendo").
@@ -130,13 +144,19 @@ class Theme:
     T_META: Tuple[int, bool, bool] = (11, False, False)
     #: Números en columna ("12 / 24", paginación).
     T_NUM: Tuple[int, bool, bool] = (12, False, True)
+    #: El medio en uso, en el título de la barra, y la obra grande de la portada de manga.
+    T_MEDIA: Tuple[int, bool, bool, bool] = (34, False, False, True)
+    #: El otro medio, debajo.
+    T_MEDIA_OTHER: Tuple[int, bool, bool] = (17, True, False)
+    #: «Hoy» y «Ayer» en la portada de manga.
+    T_DAY: Tuple[int, bool, bool, bool] = (20, False, False, True)
 
-    #: Fuentes ya construidas, indexadas por (tamaño, negrita, mono). Un CTkFont
-    #: se puede compartir entre widgets y así no se crea uno por etiqueta.
-    _font_cache: Dict[Tuple[int, bool, bool], ctk.CTkFont] = {}
+    #: Fuentes ya construidas, indexadas por (tamaño, negrita, mono, extranegra). Un
+    #: CTkFont se puede compartir entre widgets y así no se crea uno por etiqueta.
+    _font_cache: Dict[Tuple[int, bool, bool, bool], ctk.CTkFont] = {}
 
     @staticmethod
-    def font(size: int, bold: bool = False, mono: bool = False) -> ctk.CTkFont:
+    def font(size: int, bold: bool = False, mono: bool = False, heavy: bool = False, underline: bool = False) -> ctk.CTkFont:
         """Devuelve la fuente de un rol tipográfico.
 
         Solo se puede llamar **después** de crear la ventana raíz: ``CTkFont``
@@ -145,15 +165,18 @@ class Theme:
         :param size: tamaño en puntos.
         :param bold: negrita.
         :param mono: usar la monoespaciada (números en columna).
+        :param heavy: usar la extranegra, que ya trae su grosor.
+        :param underline: subrayada, para los enlaces que acompañan a un botón.
         """
-        key = (size, bold, mono)
+        key = (size, bold, mono, heavy, underline)
         cached = Theme._font_cache.get(key)
         if cached is not None:
             return cached
         new_font = ctk.CTkFont(
-            family=Theme.FAMILY_MONO if mono else Theme.FAMILY,
+            family=Theme.FAMILY_MONO if mono else Theme.FAMILY_HEAVY if heavy else Theme.FAMILY,
             size=size,
-            weight="bold" if bold else "normal"
+            weight="bold" if bold else "normal",
+            underline=underline
         )
         Theme._font_cache[key] = new_font
         return new_font
@@ -162,6 +185,43 @@ class Theme:
     def clear_font_cache() -> None:
         """Vacía la caché de fuentes. Solo hace falta si se destruye la raíz de Tk."""
         Theme._font_cache.clear()
+
+    @staticmethod
+    def painted_font(font: ctk.CTkFont) -> ctk.CTkFont:
+        """La fuente con la que se pinta de verdad una etiqueta, para medir en píxeles.
+
+        La fuente escalada se redondea a píxeles enteros y puede salir más ancha que en
+        proporción: medir con la de escala 1 se queda corto.
+
+        :param font: Fuente de la etiqueta, a escala 1.
+        """
+        scaling = ctk.ScalingTracker.get_widget_scaling(tkinter._get_default_root())
+        if scaling == 1:
+            return font
+        return Theme.font(round(font.cget("size") * scaling), font.cget("weight") == "bold",
+                          font.cget("family") == Theme.FAMILY_MONO, font.cget("family") == Theme.FAMILY_HEAVY)
+
+    @staticmethod
+    def wrap_lines(text: str, font: ctk.CTkFont, width: int) -> List[str]:
+        """Reparte un texto en líneas como lo hace Tk con ``wraplength``, sin pintarlo.
+
+        :param text: Texto, con sus saltos de línea.
+        :param font: Fuente de la etiqueta, a escala 1.
+        :param width: Ancho de cada línea, en píxeles.
+        :return: Las líneas; una vacía por cada renglón en blanco.
+        """
+        font, lines = Theme.painted_font(font), []
+        for paragraph in text.split("\n"):
+            current = ""
+            for word in paragraph.split():
+                candidate = f"{current} {word}" if current else word
+                if current and font.measure(candidate) > width:
+                    lines.append(current)
+                    current = word
+                else:
+                    current = candidate
+            lines.append(current)
+        return lines
 
     @staticmethod
     def ellipsize(text: str, font: ctk.CTkFont, max_width: int, max_lines: int = 2) -> str:
@@ -187,12 +247,8 @@ class Theme:
             return text
 
         scaling = ctk.ScalingTracker.get_widget_scaling(tkinter._get_default_root())
-        if scaling != 1:
-            # La fuente escalada se redondea a píxeles enteros y puede salir más ancha
-            # que en proporción: se mide con la que se va a pintar, no con la de escala 1.
-            font = Theme.font(round(font.cget("size") * scaling), font.cget("weight") == "bold",
-                              font.cget("family") == Theme.FAMILY_MONO)
-            max_width = int(max_width * scaling)
+        font = Theme.painted_font(font)
+        max_width = int(max_width * scaling)
 
         lines: List[str] = []
         current = ""
@@ -217,6 +273,21 @@ class Theme:
             overflow = overflow[:-1]
         lines.append(overflow.rstrip() + "…")
         return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class Accent:
+    """Los tres tonos del acento de un medio, que siempre van juntos."""
+
+    base: ColorToken
+    #: Fondo suave de lo que está activo.
+    soft: ColorToken
+    #: Texto sobre ``base``.
+    ink: ColorToken
+
+
+ANIME_ACCENT = Accent(Theme.ACCENT, Theme.ACCENT_SOFT, Theme.ACCENT_INK)
+MANGA_ACCENT = Accent(Theme.MANGA_ACCENT, Theme.MANGA_ACCENT_SOFT, Theme.MANGA_ACCENT_INK)
 
 
 class Metrics:
@@ -269,10 +340,22 @@ class Metrics:
 
     #: Ficha del anime.
     SHEET_POSTER: Tuple[int, int] = (248, 372)
-    STATUS_BUTTON_H: int = 40
+    #: Panel del otro medio, a la derecha de la ficha.
+    SHEET_SIDE_W: int = 250
+    #: Ancho por debajo del cual ese panel no cabe al lado y pasa debajo, tumbado: con
+    #: menos, la columna de información no podría ni con la barra de vistos.
+    SHEET_SIDE_MIN_W: int = 990
+    #: Lo que lleva la carátula de la ficha: el corazón, en su esquina de arriba a la
+    #: derecha, y el estado, que la cubre por abajo a medias. Al abrirse, el alto de cada opción.
+    STATUS_HEART: int = 40
+    STATUS_FOOT_H: int = 40
+    STATUS_OPTION_H: int = 38
+    #: Alto de la carátula contando lo que el estado sobresale por debajo.
+    SHEET_ART_H: int = SHEET_POSTER[1] + STATUS_FOOT_H // 2
+    #: Radio de los botones grandes de la ficha.
     STATUS_BUTTON_RADIUS: int = 9
-    #: Hueco entre los cuatro botones de estado.
-    STATUS_BUTTON_GAP: int = 10
+    #: Alto de «12 de 24 vistos» en la ficha: justo el del texto, para que acabe donde la carátula.
+    SHEET_CAPTION_H: int = 18
     EPISODE_ROW_H: int = 52
 
     #: Reproductor acoplado encima de la ficha: columna de información, hueco
@@ -289,6 +372,39 @@ class Metrics:
     PLAYER_BUTTON: int = 38
     #: Ancho de las tarjetas de estado del recuadro del vídeo.
     PLAYER_CARD_W: int = 450
+
+    #: Selector de medio de la barra: raya bajo el medio en uso y botones de la barra plegada.
+    MEDIA_RULE: Tuple[int, int] = (44, 4)
+    MEDIA_BUTTON_W: int = 52
+    MEDIA_BUTTON_H: Tuple[int, int] = (52, 46)
+
+    #: Portada de manga: la obra grande, las tres de al lado y las tarjetas de novedades.
+    HERO_POSTER: Tuple[int, int] = (204, 306)
+    HERO_SIDE_POSTER: Tuple[int, int] = (54, 80)
+    HERO_BUTTON_H: int = 46
+    RELEASE_POSTER: Tuple[int, int] = (92, 138)
+    RELEASE_CARD_H: int = 164
+    RELEASE_CARD_MIN_W: int = 320
+    RELEASE_GAP: int = 14
+    #: Columna del día, a la izquierda de sus tarjetas.
+    RELEASE_DAY_W: int = 104
+
+    #: Lector de manga: ancho de la tira, sus topes y lo que cambia cada paso.
+    READER_STRIP_W: int = 660
+    READER_STRIP_MIN_W: int = 420
+    READER_STRIP_MAX_W: int = 1080
+    READER_STRIP_STEP: int = 60
+    #: Márgenes del lector a pantalla completa: los lados, el pie y los botones de avanzar.
+    READER_MARGIN_W: int = 178
+    READER_FOOTER_H: int = 52
+    READER_BIG_BUTTON: int = 64
+    #: Tarjeta del final de un capítulo: topes de su ancho, que por lo demás es el de la tira.
+    READER_END_W: Tuple[int, int] = (480, 660)
+    #: Ancho de la ayuda de las teclas.
+    READER_HELP_W: int = 760
+    #: Alto del aviso de una página que no ha llegado, y su botón.
+    READER_NOTICE_H: int = 330
+    READER_NOTICE_BUTTON: Tuple[int, int] = (150, 38)
 
     #: Barra de progreso.
     PROGRESS_H: int = 4
@@ -318,6 +434,17 @@ class Metrics:
         :return: La misma medida a escala 1, redondeada hacia abajo para no pedir de más.
         """
         return int(pixels / ctk.ScalingTracker.get_widget_scaling(widget))
+
+    @staticmethod
+    def strut(parent, width: int) -> ctk.CTkFrame:
+        """Un marco invisible que da a la columna donde se coloque un ancho mínimo.
+
+        Es lo que hay que usar en vez de ``minsize``: ese va en píxeles físicos, no lo escala
+        CustomTkinter y al 125 % se queda corto.
+
+        :param width: Ancho, a escala 1.
+        """
+        return ctk.CTkFrame(parent, width=width, height=0, corner_radius=0, fg_color=Theme.TRANSPARENT)
 
     @staticmethod
     def pill_radius(height: int) -> int:

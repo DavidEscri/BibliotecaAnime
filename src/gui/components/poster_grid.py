@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "poster_grid.py"
-__version__ = "0.6"
+__version__ = "0.9"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Rejilla de pósters: el componente que comparten nuevos, favoritos, finalizados, buscar y «Te puede interesar».
@@ -32,7 +32,9 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import customtkinter as ctk
 from PIL import Image
 
-from dataPersistence.animesPersistence import AnimeStatus
+from APIs.common.models import MediaType
+from dataPersistence.library_status import LibraryStatus
+from gui.components.media_icons import cover_placeholder
 from gui.components.status_pill import StatusPill
 from gui.theme import Metrics, Theme
 from utils.utils import load_rounded_image, round_image
@@ -42,8 +44,8 @@ from utils.utils import load_rounded_image, round_image
 class PosterItem:
     """Una celda de la rejilla.
 
-    :param key: lo que recibe ``on_click``. Normalmente el ``anime_id``.
-    :param title: título del anime, a dos líneas.
+    :param key: lo que recibe ``on_click``: el identificador de la obra.
+    :param title: título de la obra, a dos líneas.
     :param poster_path: ruta del JPG cacheado. Si no existe, se pinta el
         placeholder gris de ``load_rounded_image()``.
     :param badge: texto del sello superpuesto (el «12 / 12» de finalizados).
@@ -54,7 +56,7 @@ class PosterItem:
     :param footer: línea de apoyo bajo el título (el proveedor). ``None`` la omite
         y la celda queda más baja.
     :param data: lo que la vista necesite recuperar en ``extra_builder`` sin
-        volver a buscarlo por ``key`` (en «Favoritos», el ``AnimeRecord``). La
+        volver a buscarlo por ``key`` (en «Favoritos», el ``LibraryItem``). La
         rejilla no lo mira: solo lo transporta.
 
     El sello siempre usa la superficie oscura opaca de ``BADGE_BG`` y texto
@@ -65,7 +67,7 @@ class PosterItem:
     title: str
     poster_path: Optional[str] = None
     badge: Optional[str] = None
-    badge_status: Optional[AnimeStatus] = None
+    badge_status: Optional[LibraryStatus] = None
     footer: Optional[str] = None
     data: Any = None
 
@@ -112,6 +114,7 @@ class PosterGrid(ctk.CTkFrame):
                                                   Optional[ctk.CTkBaseClass]]] = None,
                  on_columns_changed: Optional[Callable[[int], None]] = None,
                  max_columns: Optional[int] = None,
+                 media: MediaType = MediaType.ANIME,
                  **kwargs):
         """Construye la rejilla.
 
@@ -141,9 +144,12 @@ class PosterGrid(ctk.CTkFrame):
         :param max_columns: tope de columnas aunque quepan más, para una rejilla
             de número fijo de pósters («Te puede interesar»); el ancho sobrante se
             reparte entre ellas. None no pone tope.
+        :param media: medio de las obras. Decide el glifo de los sellos y el relleno de
+            una carátula que aún no ha llegado.
         """
         super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
 
+        self.__media = media
         self.__max_columns = max_columns
         #: Columnas del diseño. Solo se usan cuando no hay ancho que medir.
         self.reference_columns = max(1, columns if max_columns is None else min(columns, max_columns))
@@ -166,6 +172,8 @@ class PosterGrid(ctk.CTkFrame):
         self.__images: List[ctk.CTkImage] = []
         #: Póster de cada celda pintada, por ``key``, para cambiarlo con ``set_poster()``.
         self.__poster_labels: Dict[Any, ctk.CTkLabel] = {}
+        #: Celda de cada ítem pintado, por ``key``.
+        self.__cells: Dict[Any, ctk.CTkFrame] = {}
         #: Pósters llegados después de pintar, por ``key``. Se guarda el dibujo PIL, no
         #: el CTkImage, y sobreviven al repintado por cambio de columnas.
         self.__late_posters: Dict[Any, Image.Image] = {}
@@ -265,6 +273,27 @@ class PosterGrid(ctk.CTkFrame):
         self.columns = self.columns_that_fit()
         self.__render(items)
 
+    def extend(self, items: List[PosterItem]) -> None:
+        """Como ``show()``, pero deja en su sitio las celdas que ya están y siguen igual.
+
+        :param items: Los ítems pintados, en el mismo orden, y los nuevos detrás. Si no
+            empieza por los que hay, se repinta entera.
+        """
+        shown = self.__items
+        if (not shown or self.columns != self.columns_that_fit()
+                or [item.key for item in items[:len(shown)]] != [item.key for item in shown]):
+            self.show(items)
+            return
+        self.__items = items
+        for index, item in enumerate(items):
+            if index < len(shown):
+                previous = shown[index]
+                if ((item.title, item.badge, item.footer, item.data)
+                        == (previous.title, previous.badge, previous.footer, previous.data)):
+                    continue
+                self.__cells[item.key].destroy()
+            self.__build_cell(item, index // self.columns, index % self.columns)
+
     def clear(self) -> None:
         """Destruye las celdas y suelta las imágenes."""
         self.__clear_cells()
@@ -290,6 +319,7 @@ class PosterGrid(ctk.CTkFrame):
         self.__images.clear()
         self.__items = []
         self.__poster_labels.clear()
+        self.__cells.clear()
         self.__late_posters.clear()
         super().destroy()
 
@@ -308,6 +338,7 @@ class PosterGrid(ctk.CTkFrame):
             widget.destroy()
         self.__images.clear()
         self.__poster_labels.clear()
+        self.__cells.clear()
 
     def __build_cell(self, item: PosterItem, row: int, column: int) -> None:
         """Construye y coloca una celda completa: póster, sello, título, fila libre y pie."""
@@ -318,10 +349,13 @@ class PosterGrid(ctk.CTkFrame):
         # huecos iguales en vez de acumularlo entero al final de la fila.
         cell.grid(row=row, column=column, padx=gap_x, pady=(0, Metrics.GRID_GAP_Y), sticky="n")
         cell.grid_columnconfigure(0, minsize=self.poster_size[0])
+        self.__cells[item.key] = cell
 
         late_poster = self.__late_posters.get(item.key)
         if late_poster is not None:
             image = round_image(late_poster, self.poster_size, Metrics.RADIUS_POSTER)
+        elif item.poster_path is None and self.__media is MediaType.MANGA:
+            image = cover_placeholder(self.poster_size, Metrics.RADIUS_POSTER)
         else:
             image = load_rounded_image(item.poster_path or "", self.poster_size, Metrics.RADIUS_POSTER)
         self.__images.append(image)
@@ -335,7 +369,8 @@ class PosterGrid(ctk.CTkFrame):
         if item.badge:
             # El glifo se crea aquí y no en la vista: un CTkImage que sobrevive a su
             # widget lo retiene, con la celda entera, mientras la vista guarde el ítem.
-            badge_icon = StatusPill.icon(item.badge_status) if item.badge_status is not None else None
+            badge_icon = (StatusPill.icon(item.badge_status, media=self.__media)
+                          if item.badge_status is not None else None)
             badge_label = ctk.CTkLabel(
                 poster_label,
                 text=item.badge,

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "utils.db"
 __module__ = "sqlite.py"
-__version__ = "1.2"
+__version__ = "1.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import os
@@ -216,6 +216,32 @@ class SqlUtils:
                     connection.rollback()
                 except Exception as rollback_ex:
                     print(f"Error al deshacer la transacción: {rollback_ex}")
+        finally:
+            if connection:
+                connection.close()
+        return check
+
+    def run_transaction(self, statements: List[Tuple[str, tuple]], durable: bool = True) -> bool:
+        """Ejecuta varias escrituras parametrizadas en una única transacción, todo o nada.
+
+        :param statements: Pares (sentencia, valores de sus placeholders), en orden.
+        :param durable: False para no esperar al disco. En modo WAL aguanta que se mate la aplicación, y un corte de
+            luz pierde lo último sin estropear nada; en cualquier otro modo, no usar.
+        :return: True si se confirmaron todas; False si se deshizo.
+        """
+        connection: Connection = None
+        check: bool = False
+        try:
+            connection = sqlite3.connect(self._path)
+            if not durable:
+                connection.execute("PRAGMA synchronous = NORMAL")
+            # Como gestor de contexto, la conexión confirma al salir o deshace si algo lanza.
+            with connection:
+                for sql, params in statements:
+                    connection.execute(sql, params)
+            check = True
+        except Exception as ex:
+            print(f"Error al ejecutar la transacción, se deshacen los cambios: {ex}")
         finally:
             if connection:
                 connection.close()
