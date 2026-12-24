@@ -756,11 +756,19 @@ La carátula y el título abren la ficha; el botón sigue donde ibas, en el lect
 
 Con menos de 990 px de ficha (`Metrics.SHEET_SIDE_MIN_W`), el panel pasa **debajo, tumbado**.
 
-**La información rodea la carátula**, en las dos fichas (`gui/components/sheet_flow.py`). Lo que cabe va a su derecha; desde donde ella acaba, lo demás ocupa todo el ancho, y la sinopsis se parte en dos si hace falta. Si cabe todo, nada cambia: los botones quedan al pie de la carátula. Las dos temporadas van una debajo de otra solo si no caben en una línea.
+**La información rodea la carátula**, en las dos fichas (`gui/components/sheet_flow.py`). Lo que cabe va a su derecha; desde donde ella acaba, lo demás ocupa todo el ancho, y la sinopsis se parte en dos si hace falta. Las dos temporadas van una debajo de otra solo si no caben en una línea.
 
 - `info` ocupa también el sitio de la carátula, y `SheetFlow` le da a cada pieza la sangría que la saca de debajo, o se la quita. Las piezas se ponen en su fila con `grid()`, como siempre.
 - 🔴 **Quien esconda o enseñe una pieza llama a `flow.layout()`, y no la vuelve a colocar si ya está puesta**: un `grid(pady=…)` de más le quita su sitio, y queda tapada por la carátula.
 - Una pieza que cambie de alto con el ancho lo declara con `flow.shape()`: los altos se **calculan**, para no pintar dos veces al cambiar el tamaño de la ventana.
+
+**Los estados van sobre la carátula**, en las dos fichas (`gui/components/status_buttons.py`): un corazón de 40 × 40 en la esquina y, al pie, la sección en la que está, mitad sobre la carátula y mitad por debajo. Al pulsar el pie se abre hacia arriba la lista de secciones, con «Quitar de …» si está en alguna.
+
+- El alto que cuenta para el reparto es `Metrics.SHEET_ART_H` (392), no el de la carátula: si no, la sinopsis se mete debajo del pie.
+- **El corazón se dibuja con PIL sobre el trozo de carátula que tapa** (`SheetPoster.corner()`), porque un widget de Tk no deja ver la foto por sus esquinas. Si la carátula llega después, `SheetPoster.on_image` lo repinta.
+- **La lista es un solo lienzo con `grab_set()`**: mientras está abierta, el ratón de la ventana es suyo, y pulsar fuera solo la cierra. Se suelta solo al destruirla, sin ningún `bind_all()`.
+- Teclado: Tab llega, las flechas pasan del pie al corazón o recorren la lista, Espacio o Entrar pulsan y Esc cierra. Al cerrarla, el teclado vuelve a quien lo tenía: en el manga, la lista de capítulos.
+- 🔴 `CTkLabel.configure(image=None)` no suelta la imagen anterior: al borrarse, Tk falla con «image "pyimageN" doesn't exist» en el siguiente repintado. Se le pone un punto transparente.
 
 ### 6.4 · Qué se guarda y cómo se corrige
 

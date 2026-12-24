@@ -108,8 +108,8 @@ EPISODES_SHOWN = 25
 #: Aire por debajo de la lista de episodios.
 SHEET_PAD_BOTTOM = 24
 #: Separación por encima de lo que va debajo de los géneros en la columna de
-#: información: temporada anterior y siguiente, barra de vistos y botones de estado.
-INFO_GAPS = (16, 18, 18)
+#: información: temporada anterior y siguiente, y barra de vistos.
+INFO_GAPS = (16, 18)
 #: Separación mínima entre la temporada anterior y la siguiente, una al lado de otra o debajo.
 SEASON_LINKS_GAP = 8
 #: Ancho máximo del bloque de la barra de vistos.
@@ -697,6 +697,8 @@ class AnimeWindowViewer:
         # --- Widgets de la ficha ------------------------------------------
         self.__seen_bar: Optional[SeenBar] = None
         self.__status_buttons: Optional[StatusButtons] = None
+        #: «· En tu biblioteca», que cambia al guardarlo; None si la fila es de otro sitio.
+        self.__library_label: Optional[ctk.CTkLabel] = None
         self.__episodes_body: Optional[ctk.CTkFrame] = None
         self.__sort_button: Optional[ctk.CTkButton] = None
         self.__episode_rows: Dict[Any, EpisodeRow] = {}
@@ -843,8 +845,8 @@ class AnimeWindowViewer:
     def __build_sheet(self, content: ctk.CTkFrame) -> None:
         """«← Volver a …» si se viene de otra ficha, y debajo el póster y la columna de información."""
         has_manga_panel = MANGA_ENABLED and self.provider_id is not None
-        header = SheetHeader(content, 7, self.__history, with_side=has_manga_panel)
-        self.__build_poster(header.frame)
+        header = SheetHeader(content, self.__history, with_side=has_manga_panel)
+        poster = self.__build_poster(header.frame)
         info = header.info
         self.__build_provider_block(info)
         SheetText(header.flow, info, 1, self.anime_info.title, self.anime_info.synopsis,
@@ -852,15 +854,14 @@ class AnimeWindowViewer:
                   [refactor_genre_text(genre) for genre in self.anime_info.genres or []])
         self.__build_season_links(info, header.flow)
         self.__build_seen_bar(info)
-        self.__status_buttons = StatusButtons(info, self.__toggle_status, self.__active_statuses())
-        self.__status_buttons.grid(row=8, column=0, sticky="ew", pady=(INFO_GAPS[2], 0))
+        self.__status_buttons = StatusButtons(poster, self.__toggle_status, STATUS_SECTION_NAMES, self.__active_statuses())
         header.finish()
         if has_manga_panel:
             # Abrir la ficha no pregunta nada: el manga se busca al pulsar, una vez, y se recuerda.
             self.main_window.fill_manga_panel(CounterpartPanel(header, MediaType.MANGA), self.anime_info, self.provider_id,
                                               lambda: [*self.__history, self.__visit(keep_tab=True)])
 
-    def __build_poster(self, sheet: ctk.CTkFrame) -> None:
+    def __build_poster(self, sheet: ctk.CTkFrame) -> SheetPoster:
         """El póster, del disco o descargado en un hilo.
 
         La identidad usada es la de persistencia: el fichero se llama como la fila
@@ -871,7 +872,9 @@ class AnimeWindowViewer:
         cached_path = find_cached_poster_path(self.persistence_anime_id)
         image = load_rounded_image(cached_path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER)
         load = None if cached_path is not None else lambda: download_poster(self.persistence_poster_url)
-        SheetPoster(sheet, image, load).grid(row=0, column=0, sticky="nw")
+        poster = SheetPoster(sheet, image, load)
+        poster.grid(row=0, column=0, sticky="nw")
+        return poster
 
     # ------------------------------------------------------------------
     # Barra de vistos
@@ -925,27 +928,31 @@ class AnimeWindowViewer:
         )
         provider_value.grid(row=0, column=1, sticky="w", padx=(5, 0))
 
-        # Aviso de identidad partida: estos datos vienen de un sitio y la fila de
-        # la biblioteca es de otro.
-        if self.__is_saved:
-            # De quién es la FILA, que es un dato distinto del de arriba y se
-            # muestra siempre que el anime esté guardado.
-            is_split = self.__has_split_identity()
+        if self.__has_split_identity():
+            # Identidad partida: estos datos vienen de un sitio y la fila de la
+            # biblioteca es de otro, así que los botones de estado y el póster
+            # escriben en algo distinto de lo que se tiene delante.
             saved_name = (self.anime_provider_mgr.get_provider_name(self.__saved_provider_id)
                           if self.__saved_provider_id is not None
                           else "sin proveedor anotado")
-            # La advertencia se reserva para la discrepancia de verdad: lo que
-            # estás viendo no lo sirve el proveedor de tu fila, así que los
-            # botones de estado y el póster escriben en algo distinto de lo que
-            # tienes delante.
-            library_label = ctk.CTkLabel(
+            split_label = ctk.CTkLabel(
                 who_frame,
-                text=f"{'⚠ ' if is_split else ''}En tu biblioteca: {saved_name}",
+                text=f"⚠ En tu biblioteca: {saved_name}",
                 font=Theme.font(*Theme.T_META),
-                text_color=Theme.WARN if is_split else Theme.TXT_3,
+                text_color=Theme.WARN,
                 anchor="w"
             )
-            library_label.grid(row=1, column=0, columnspan=2, sticky="w", pady=(5, 0))
+            split_label.grid(row=1, column=0, columnspan=2, sticky="w", pady=(5, 0))
+        else:
+            self.__library_label = ctk.CTkLabel(
+                who_frame,
+                text="",
+                font=Theme.font(*Theme.T_SUB),
+                text_color=Theme.TXT_3,
+                anchor="w"
+            )
+            self.__library_label.grid(row=0, column=2, sticky="w", padx=(4, 0))
+            self.__refresh_library_label()
 
         target_provider_id = self.__repair_target_provider_id()
         if target_provider_id is None:
@@ -966,6 +973,11 @@ class AnimeWindowViewer:
             command=self.__repair_to_target_provider
         )
         migrate_button.grid(row=0, column=1, sticky="e", padx=(16, 0))
+
+    def __refresh_library_label(self) -> None:
+        """Dice junto al proveedor si el anime está en alguna sección. Con la fila en otro sitio, ya lo dice el aviso."""
+        if self.__library_label is not None and self.__library_label.winfo_exists():
+            self.__library_label.configure(text="· En tu biblioteca" if self.__active_statuses() else "")
 
     def __has_split_identity(self) -> bool:
         """Si la fila guardada y la ficha que se está viendo no son la misma cosa.
@@ -1176,6 +1188,7 @@ class AnimeWindowViewer:
         """Repinta los botones, pone al día los pósters en disco y refresca los contadores de la sidebar."""
         sync_saved_posters_async(self.main_window.animes_persistence, self.__persistence_anime_info())
         self.__status_buttons.show(self.__active_statuses())
+        self.__refresh_library_label()
         self.__refresh_hub_lists()
 
     def __refresh_hub_lists(self) -> None:

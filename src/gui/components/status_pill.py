@@ -200,6 +200,15 @@ class StatusPill(ctk.CTkLabel):
         return ctk.CTkImage(light_image=glyphs[0], dark_image=glyphs[1], size=(size + gap, size))
 
     @staticmethod
+    def draw_icon(status: LibraryStatus, size: int, color: str, media: MediaType = MediaType.ANIME) -> Image.Image:
+        """El glifo de un estado como dibujo suelto y de un solo color, para componerlo con otra imagen.
+
+        :param size: Lado, en píxeles.
+        """
+        glyph = _MANGA_GLYPHS.get(status) if media is MediaType.MANGA else None
+        return StatusPill.__draw(glyph or _GLYPHS[status], size, color, 0)
+
+    @staticmethod
     def __draw(draw_glyph: Callable[[ImageDraw.ImageDraw, float, str], None],
                size: int, color: str, gap: int = _ICON_GAP) -> Image.Image:
         """Dibuja un glifo supermuestreado y lo reduce al tamaño pedido."""

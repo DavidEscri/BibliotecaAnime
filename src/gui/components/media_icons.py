@@ -118,6 +118,14 @@ def _chevron_left(pen: _Pen) -> None:
     pen.line((15, 5), (8, 12), (15, 19))
 
 
+def _chevron_up(pen: _Pen) -> None:
+    pen.line((5, 15), (12, 8), (19, 15))
+
+
+def _chevron_down(pen: _Pen) -> None:
+    pen.line((5, 9), (12, 16), (19, 9))
+
+
 def _arrow_left(pen: _Pen) -> None:
     pen.line((20, 12), (4, 12))
     pen.line((10, 6), (4, 12), (10, 18))
@@ -168,7 +176,8 @@ def _shrink(pen: _Pen) -> None:
 
 
 _GLYPHS: Dict[str, Callable[[_Pen], None]] = {
-    "chevron_left": _chevron_left, "arrow_left": _arrow_left, "close": _close, "strip": _strip, "page": _page,
+    "chevron_left": _chevron_left, "chevron_up": _chevron_up, "chevron_down": _chevron_down,
+    "arrow_left": _arrow_left, "close": _close, "strip": _strip, "page": _page,
     "spread": _spread, "keyboard": _keyboard, "expand": _expand, "shrink": _shrink,
     "clock": _clock, "heart": _heart, "book": _book, "list": _list, "check": _check,
     "magnifier": _magnifier, "play": _play, "swap": _swap, "chevron": _chevron,

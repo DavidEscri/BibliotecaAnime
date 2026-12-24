@@ -42,11 +42,10 @@ class SheetHeader:
         tamaño de la ventana: ``on_side_moved`` avisa a quien lo haya llenado.
     """
 
-    def __init__(self, content: ctk.CTkFrame, spacer_row: int, history: Sequence[SheetVisit] = (), with_side: bool = False,
+    def __init__(self, content: ctk.CTkFrame, history: Sequence[SheetVisit] = (), with_side: bool = False,
                  accent: Accent = ANIME_ACCENT):
         """
         :param content: ``main_window.content_frame``, ya vacío.
-        :param spacer_row: Fila vacía de ``info`` que lleva lo de detrás al pie de la carátula, si cabe todo a su lado.
         :param history: Fichas de las que se viene, para «← Volver a …».
         :param with_side: Si la ficha lleva el panel del otro medio.
         :param accent: Acento del medio de la ficha.
@@ -72,15 +71,14 @@ class SheetHeader:
             self.frame = ctk.CTkFrame(content, fg_color=Theme.TRANSPARENT)
             self.frame.grid(row=0, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(SHEET_PAD_TOP, 0))
         self.frame.grid_columnconfigure(1, weight=1)
-        # La carátula fija el alto del bloque, para que los botones de estado queden
-        # alineados con su borde inferior.
-        self.frame.grid_rowconfigure(0, minsize=Metrics.SHEET_POSTER[1])
+        # El alto del bloque, también mientras la carátula y su pie no están.
+        self.frame.grid_rowconfigure(0, minsize=Metrics.SHEET_ART_H)
 
         self.info = ctk.CTkFrame(self.frame, fg_color=Theme.TRANSPARENT)
         # Debajo de la carátula, que se crea después y queda por encima.
         self.info.grid(row=0, column=0, columnspan=2, sticky="nsew")
         self.info.grid_columnconfigure(0, weight=1)
-        self.flow = SheetFlow(self.info, Metrics.SHEET_POSTER, SHEET_GAP, spacer_row)
+        self.flow = SheetFlow(self.info, (Metrics.SHEET_POSTER[0], Metrics.SHEET_ART_H), SHEET_GAP)
 
         self.__content = content
         self.side: Optional[ctk.CTkFrame] = None

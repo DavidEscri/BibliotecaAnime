@@ -235,9 +235,9 @@ class MangaSheet:
     def __build_header(self, content: ctk.CTkFrame) -> None:
         work, info = self.__work, self.__work.info
         self.__painted_state = self.__header_state()
-        header = SheetHeader(content, 10, self.__history, with_side=True, accent=MANGA_ACCENT)
+        header = SheetHeader(content, self.__history, with_side=True, accent=MANGA_ACCENT)
         self.__flow = header.flow
-        self.__build_cover(header.frame)
+        poster = self.__build_cover(header.frame)
         column = header.info
 
         who = ctk.CTkFrame(column, height=1, fg_color=Theme.TRANSPARENT)
@@ -271,8 +271,9 @@ class MangaSheet:
             font=Theme.font(14, True), image=media_icon("book", 17, MANGA_ACCENT.ink), compound="left",
             fg_color=MANGA_ACCENT.base, hover_color=MANGA_ACCENT.base, text_color=MANGA_ACCENT.ink, command=self.__read_next)
         self.__note, self.__note_state = None, None
-        self.__status_buttons = StatusButtons(column, self.__toggle_status, work.statuses, self.__texts.statuses, MediaType.MANGA)
-        self.__status_buttons.grid(row=11, column=0, sticky="ew", pady=(18, 0))
+        sections = {status: self.__texts.titles[section] for status, section in _SECTIONS.items()}
+        self.__status_buttons = StatusButtons(poster, self.__toggle_status, sections, work.statuses, self.__texts.statuses,
+                                              MediaType.MANGA, MANGA_ACCENT)
         self.__refresh_header()
         header.finish()
 
@@ -285,16 +286,16 @@ class MangaSheet:
         return MangaRef(work.info.title, tuple(infos), work.record.id if work.record is not None else None,
                         work.info.external_ids.anilist or next((info.external_ids.anilist for info in infos if info.external_ids.anilist), None))
 
-    def __build_cover(self, parent: ctk.CTkFrame) -> None:
+    def __build_cover(self, parent: ctk.CTkFrame) -> SheetPoster:
         """La carátula: la de la biblioteca, la del catálogo o, si no se ha bajado nunca, la que llegue."""
         work, covers, catalog = self.__work, self.__hub.covers, self.__hub.catalog
         infos = work.full_infos()
         path = self.__hub.catalog_source.cover_of(infos, work.record)
         if path is not None:
             covers.touch([path])
-            SheetPoster(parent, load_rounded_image(path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER)
-                        ).grid(row=0, column=0, sticky="nw")
-            return
+            poster = SheetPoster(parent, load_rounded_image(path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER))
+            poster.grid(row=0, column=0, sticky="nw")
+            return poster
         source = next((info for info in [work.info, *infos] if info.cover_url and info.provider_id is not None), None)
         target = covers.library_path(work.record.id) if work.record is not None else None
 
@@ -306,8 +307,10 @@ class MangaSheet:
                 cover.load()
             return cover
 
-        SheetPoster(parent, cover_placeholder(Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER),
-                    _load if source is not None and self.__is_painted_ready else None).grid(row=0, column=0, sticky="nw")
+        poster = SheetPoster(parent, cover_placeholder(Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER),
+                             _load if source is not None and self.__is_painted_ready else None)
+        poster.grid(row=0, column=0, sticky="nw")
+        return poster
 
     def __site_name(self) -> str:
         provider_id = self.__work.main_provider_id
@@ -400,7 +403,7 @@ class MangaSheet:
             self.__note = None
         if state is None:
             return
-        self.__note = ctk.CTkFrame(self.__status_buttons.master, height=1, fg_color=Theme.TRANSPARENT)
+        self.__note = ctk.CTkFrame(self.__read_button.master, height=1, fg_color=Theme.TRANSPARENT)
         self.__note.grid(row=9, column=0, sticky="w", pady=(12, 0))
         if state[0] == "doubt":
             self.__note_text(f"¿Es la misma que «{Theme.ellipsize(work.doubt.title, Theme.font(*Theme.T_UI), 300, 1)}»"
