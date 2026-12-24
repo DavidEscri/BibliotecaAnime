@@ -35,6 +35,7 @@ from gui.components.franchise_cards import RelatedCard, RelatedGrid
 from gui.components.media_icons import cover_placeholder, media_icon
 from gui.components.recommendations_tab import Exclusion, RecommendationsTab
 from gui.components.seen_bar import SeenBar
+from gui.components.sheet_flow import SheetFlow
 from gui.components.sheet_header import SheetHeader
 from gui.components.sheet_poster import SheetPoster
 from gui.components.sheet_text import Details, SheetText
@@ -123,6 +124,7 @@ class MangaSheet:
         #: Tarjeta de cada obra relacionada, por la clave con la que se pide su carátula.
         self.__related_cards: Dict[str, RelatedCard] = {}
         self.__text: Optional[SheetText] = None
+        self.__flow: Optional[SheetFlow] = None
         self.__seen_bar: Optional[SeenBar] = None
         self.__read_button: Optional[ctk.CTkButton] = None
         self.__note: Optional[ctk.CTkFrame] = None
@@ -233,11 +235,10 @@ class MangaSheet:
     def __build_header(self, content: ctk.CTkFrame) -> None:
         work, info = self.__work, self.__work.info
         self.__painted_state = self.__header_state()
-        header = SheetHeader(content, self.__history, with_side=True, accent=MANGA_ACCENT)
+        header = SheetHeader(content, 10, self.__history, with_side=True, accent=MANGA_ACCENT)
+        self.__flow = header.flow
         self.__build_cover(header.frame)
         column = header.info
-        # La fila vacía con peso empuja los botones de estado abajo, a la altura del pie de la carátula.
-        column.grid_rowconfigure(9, weight=1)
 
         who = ctk.CTkFrame(column, height=1, fg_color=Theme.TRANSPARENT)
         who.grid(row=0, column=0, sticky="w")
@@ -254,24 +255,26 @@ class MangaSheet:
 
         in_spanish = [link.info.title for link in work.links.values()]
         self.__text = SheetText(
-            column, 1, info.title, info.synopsis, self.__no_synopsis_text(), [genre_name(genre) for genre in info.genres or []],
-            header.expected_info_width, subtitle=other_titles(info, in_spanish), details=self.__details())
+            header.flow, column, 1, info.title, info.synopsis, self.__no_synopsis_text(), [genre_name(genre) for genre in info.genres or []],
+            subtitle=other_titles(info, in_spanish), details=self.__details())
         if not self.__is_painted_ready:
+            header.finish()
             return
         self.__anime_side = AnimeSide(self.__hub, CounterpartPanel(header, MediaType.ANIME), self.__manga_ref,
                                       lambda: [*self.__history, self.__visit(keep_tab=True)])
         self.__anime_side.start()
 
         self.__seen_bar = SeenBar(column, SEEN_W, MANGA_ACCENT)
-        self.__seen_bar.grid(row=6, column=0, sticky="w", pady=(16, 0))
+        self.__seen_bar.grid(row=7, column=0, sticky="w", pady=(16, 0))
         self.__read_button = ctk.CTkButton(
             column, text="", width=1, height=READ_BUTTON_H, corner_radius=Metrics.STATUS_BUTTON_RADIUS,
             font=Theme.font(14, True), image=media_icon("book", 17, MANGA_ACCENT.ink), compound="left",
             fg_color=MANGA_ACCENT.base, hover_color=MANGA_ACCENT.base, text_color=MANGA_ACCENT.ink, command=self.__read_next)
         self.__note, self.__note_state = None, None
         self.__status_buttons = StatusButtons(column, self.__toggle_status, work.statuses, self.__texts.statuses, MediaType.MANGA)
-        self.__status_buttons.grid(row=10, column=0, sticky="ew", pady=(18, 0))
+        self.__status_buttons.grid(row=11, column=0, sticky="ew", pady=(18, 0))
         self.__refresh_header()
+        header.finish()
 
     def __manga_ref(self) -> MangaRef:
         """:return: Quién es esta obra, para buscar su anime."""
@@ -363,9 +366,13 @@ class MangaSheet:
             self.__read_button.grid_remove()
         else:
             self.__read_button.configure(text=f"  {self.__read_text(upcoming)}  ")
-            self.__read_button.grid(row=7, column=0, sticky="w", pady=(16, 0))
+            if not self.__read_button.winfo_manager():
+                # Solo al aparecer: volver a colocarlo le quitaría el sitio que le ha dado el reparto.
+                self.__read_button.grid(row=8, column=0, sticky="w", pady=(16, 0))
         self.__status_buttons.show(work.statuses)
         self.__refresh_note()
+        # El botón y la nota aparecen y desaparecen: lo de detrás puede cambiar de sitio.
+        self.__flow.layout(measure=True)
 
     def __read_text(self, key: str) -> str:
         """:return: Lo que hace el botón grande: «Continuar por el 49 · 42 %»."""
@@ -394,7 +401,7 @@ class MangaSheet:
         if state is None:
             return
         self.__note = ctk.CTkFrame(self.__status_buttons.master, height=1, fg_color=Theme.TRANSPARENT)
-        self.__note.grid(row=8, column=0, sticky="w", pady=(12, 0))
+        self.__note.grid(row=9, column=0, sticky="w", pady=(12, 0))
         if state[0] == "doubt":
             self.__note_text(f"¿Es la misma que «{Theme.ellipsize(work.doubt.title, Theme.font(*Theme.T_UI), 300, 1)}»"
                              f"{self.__section_text(work.doubt)}?", Theme.WARN)

@@ -754,7 +754,13 @@ Un panel a la derecha de las dos fichas, «El manga» y «El anime». Abrir una 
 
 La carátula y el título abren la ficha; el botón sigue donde ibas, en el lector o en el episodio. «← Volver a …» vuelve a la misma pestaña y sin red.
 
-Con menos de 990 px de ficha (`Metrics.SHEET_SIDE_MIN_W`), el panel pasa **debajo, tumbado**. Si las dos temporadas de la ficha del anime no caben en una línea, van una debajo de otra.
+Con menos de 990 px de ficha (`Metrics.SHEET_SIDE_MIN_W`), el panel pasa **debajo, tumbado**.
+
+**La información rodea la carátula**, en las dos fichas (`gui/components/sheet_flow.py`). Lo que cabe va a su derecha; desde donde ella acaba, lo demás ocupa todo el ancho, y la sinopsis se parte en dos si hace falta. Si cabe todo, nada cambia: los botones quedan al pie de la carátula. Las dos temporadas van una debajo de otra solo si no caben en una línea.
+
+- `info` ocupa también el sitio de la carátula, y `SheetFlow` le da a cada pieza la sangría que la saca de debajo, o se la quita. Las piezas se ponen en su fila con `grid()`, como siempre.
+- 🔴 **Quien esconda o enseñe una pieza llama a `flow.layout()`, y no la vuelve a colocar si ya está puesta**: un `grid(pady=…)` de más le quita su sitio, y queda tapada por la carátula.
+- Una pieza que cambie de alto con el ancho lo declara con `flow.shape()`: los altos se **calculan**, para no pintar dos veces al cambiar el tamaño de la ventana.
 
 ### 6.4 · Qué se guarda y cómo se corrige
 
@@ -803,4 +809,4 @@ No está hecho. **Falta un dato**: en qué capítulo acaba cada temporada. Lo pu
 
 ### 6.10 · Probarlo
 
-`.claude/plan-manga/arnes/`: `puente13.py informe`, las reglas contra las respuestas guardadas. `gui_puente.py`, la app: `cruces`, `ida`, `vuelta`, `corregir` (y otra vez con `--sigue`, tras reiniciar), `caida`, `identidad`, `pereza` y `fugas`, sin red y a la vez; `real`, con ella.
+`.claude/plan-manga/arnes/`: `puente13.py informe`, las reglas contra las respuestas guardadas. `gui_puente.py`, la app: `cruces`, `ida`, `vuelta`, `corregir` (y otra vez con `--sigue`, tras reiniciar), `caida`, `identidad`, `pereza`, `reparto` y `fugas`, sin red y a la vez; `real`, con ella.

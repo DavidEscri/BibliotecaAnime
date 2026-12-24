@@ -187,6 +187,43 @@ class Theme:
         Theme._font_cache.clear()
 
     @staticmethod
+    def painted_font(font: ctk.CTkFont) -> ctk.CTkFont:
+        """La fuente con la que se pinta de verdad una etiqueta, para medir en píxeles.
+
+        La fuente escalada se redondea a píxeles enteros y puede salir más ancha que en
+        proporción: medir con la de escala 1 se queda corto.
+
+        :param font: Fuente de la etiqueta, a escala 1.
+        """
+        scaling = ctk.ScalingTracker.get_widget_scaling(tkinter._get_default_root())
+        if scaling == 1:
+            return font
+        return Theme.font(round(font.cget("size") * scaling), font.cget("weight") == "bold",
+                          font.cget("family") == Theme.FAMILY_MONO, font.cget("family") == Theme.FAMILY_HEAVY)
+
+    @staticmethod
+    def wrap_lines(text: str, font: ctk.CTkFont, width: int) -> List[str]:
+        """Reparte un texto en líneas como lo hace Tk con ``wraplength``, sin pintarlo.
+
+        :param text: Texto, con sus saltos de línea.
+        :param font: Fuente de la etiqueta, a escala 1.
+        :param width: Ancho de cada línea, en píxeles.
+        :return: Las líneas; una vacía por cada renglón en blanco.
+        """
+        font, lines = Theme.painted_font(font), []
+        for paragraph in text.split("\n"):
+            current = ""
+            for word in paragraph.split():
+                candidate = f"{current} {word}" if current else word
+                if current and font.measure(candidate) > width:
+                    lines.append(current)
+                    current = word
+                else:
+                    current = candidate
+            lines.append(current)
+        return lines
+
+    @staticmethod
     def ellipsize(text: str, font: ctk.CTkFont, max_width: int, max_lines: int = 2) -> str:
         """Recorta un texto para que quepa en ``max_lines`` líneas de ``max_width`` píxeles.
 
@@ -210,12 +247,8 @@ class Theme:
             return text
 
         scaling = ctk.ScalingTracker.get_widget_scaling(tkinter._get_default_root())
-        if scaling != 1:
-            # La fuente escalada se redondea a píxeles enteros y puede salir más ancha
-            # que en proporción: se mide con la que se va a pintar, no con la de escala 1.
-            font = Theme.font(round(font.cget("size") * scaling), font.cget("weight") == "bold",
-                              font.cget("family") == Theme.FAMILY_MONO, font.cget("family") == Theme.FAMILY_HEAVY)
-            max_width = int(max_width * scaling)
+        font = Theme.painted_font(font)
+        max_width = int(max_width * scaling)
 
         lines: List[str] = []
         current = ""

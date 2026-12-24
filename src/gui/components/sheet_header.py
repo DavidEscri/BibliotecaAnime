@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "sheet_header.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Reparto de la cabecera de una ficha: carátula, columna de información y panel del otro medio.
@@ -14,6 +14,7 @@ from typing import Callable, Optional, Sequence
 
 import customtkinter as ctk
 
+from gui.components.sheet_flow import SheetFlow
 from gui.sheet_history import BackLink, SheetVisit
 from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
 
@@ -32,19 +33,20 @@ class SheetHeader:
     No es un widget: coloca los marcos justos, porque cada uno se paga al abrir la ficha.
 
     :ivar frame: Donde va la carátula, en la celda 0, 0 y con ``sticky="nw"``.
-    :ivar info: Columna de información. Sus filas las reparte la ficha.
+    :ivar info: Columna de información. Sus filas las reparte la ficha, y ocupa también el sitio de
+        la carátula: ``flow`` decide qué va a su lado y qué debajo.
+    :ivar flow: Hay que llamar a ``finish()`` con todo puesto, y a ``flow.layout()`` si algo se esconde o aparece.
     :ivar side: Panel de la derecha, o None si no se ha pedido. Su contenido va de la fila 1 en
         adelante y no puede ser más ancho que ``Metrics.SHEET_SIDE_W``: la fila 0 es la que le da el ancho.
     :ivar is_side_below: Si no cabe al lado y está debajo, a lo ancho de la ficha. Cambia con el
         tamaño de la ventana: ``on_side_moved`` avisa a quien lo haya llenado.
-    :ivar expected_info_width: Lo que medirá ``info``, a escala 1, en el peor caso: la
-        ventana de partida con la barra lateral desplegada.
     """
 
-    def __init__(self, content: ctk.CTkFrame, history: Sequence[SheetVisit] = (), with_side: bool = False,
+    def __init__(self, content: ctk.CTkFrame, spacer_row: int, history: Sequence[SheetVisit] = (), with_side: bool = False,
                  accent: Accent = ANIME_ACCENT):
         """
         :param content: ``main_window.content_frame``, ya vacío.
+        :param spacer_row: Fila vacía de ``info`` que lleva lo de detrás al pie de la carátula, si cabe todo a su lado.
         :param history: Fichas de las que se viene, para «← Volver a …».
         :param with_side: Si la ficha lleva el panel del otro medio.
         :param accent: Acento del medio de la ficha.
@@ -75,11 +77,12 @@ class SheetHeader:
         self.frame.grid_rowconfigure(0, minsize=Metrics.SHEET_POSTER[1])
 
         self.info = ctk.CTkFrame(self.frame, fg_color=Theme.TRANSPARENT)
-        self.info.grid(row=0, column=1, sticky="nsew", padx=(SHEET_GAP, 0))
+        # Debajo de la carátula, que se crea después y queda por encima.
+        self.info.grid(row=0, column=0, columnspan=2, sticky="nsew")
         self.info.grid_columnconfigure(0, weight=1)
+        self.flow = SheetFlow(self.info, Metrics.SHEET_POSTER, SHEET_GAP, spacer_row)
 
-        self.expected_info_width: int = (Metrics.WINDOW_W - Metrics.SIDEBAR_W - 2 * Metrics.CONTENT_PAD_X
-                                         - Metrics.SHEET_POSTER[0] - SHEET_GAP)
+        self.__content = content
         self.side: Optional[ctk.CTkFrame] = None
         self.is_side_below: bool = False
         self.on_side_moved: Callable[[], None] = lambda: None
@@ -89,11 +92,25 @@ class SheetHeader:
             # que lleve, y el escalado de Windows lo resuelve CustomTkinter.
             ctk.CTkFrame(self.side, width=Metrics.SHEET_SIDE_W, height=1,
                          fg_color=Theme.TRANSPARENT).grid(row=0, column=0)
-            self.expected_info_width -= Metrics.SHEET_SIDE_W + SHEET_GAP
-            width = content.winfo_width()
-            self.is_side_below = width > 1 and self.__is_narrow(Metrics.to_logical(content, width) - 2 * Metrics.CONTENT_PAD_X)
+            self.is_side_below = self.__is_narrow(self.__available_width())
             self.__place_side()
             self.frame.bind("<Configure>", self.__on_configure, add="+")
+
+    def __available_width(self) -> int:
+        """:return: Ancho de la ficha a escala 1, que se sabe antes de colocarla. Con la ventana recién abierta, el de partida."""
+        width = self.__content.winfo_width()
+        logical = Metrics.to_logical(self.__content, width) if width > 1 else Metrics.WINDOW_W - Metrics.SIDEBAR_W
+        return logical - 2 * Metrics.CONTENT_PAD_X
+
+    def finish(self) -> None:
+        """Reparte la información alrededor de la carátula, ya con todo puesto y antes de que se vea."""
+        width = self.__available_width()
+        if self.side is not None and not self.is_side_below:
+            width -= Metrics.SHEET_SIDE_W + SHEET_GAP
+        # Fuera de la ventana mientras Tk mide las piezas: si no, se verían colocarse.
+        self.frame.grid_remove()
+        self.flow.layout(round(width * ctk.ScalingTracker.get_widget_scaling(self.info)), measure=True)
+        self.frame.grid()
 
     @staticmethod
     def __is_narrow(width: int) -> bool:

@@ -799,7 +799,7 @@ class MainWindow(ctk.CTk):
         self.sidebar_frame.set_active(None)
         if waiting_for is not None:
             self.content_frame._parent_canvas.yview_moveto(0)
-            header = SheetHeader(self.content_frame, history)
+            header = SheetHeader(self.content_frame, 1, history)
             EmptyState(header.frame, f"Abriendo «{waiting_for}»…").grid(row=0, column=0, columnspan=2, pady=(60, 0))
 
     def fill_manga_panel(self, panel: CounterpartPanel, anime_info: AnimeInfo, provider_id: AnimeProviderId,

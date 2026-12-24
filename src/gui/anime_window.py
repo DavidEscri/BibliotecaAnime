@@ -41,6 +41,7 @@ from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, Relate
     SeasonCarousel, SeasonLink, format_chip
 from gui.components.recommendations_tab import RECOMMENDATION_POSTER, Exclusion, RecommendationsTab
 from gui.components.seen_bar import SeenBar
+from gui.components.sheet_flow import SheetFlow
 from gui.components.sheet_header import SheetHeader
 from gui.components.sheet_poster import SheetPoster
 from gui.components.sheet_text import SheetText
@@ -841,22 +842,18 @@ class AnimeWindowViewer:
     def __build_sheet(self, content: ctk.CTkFrame) -> None:
         """«← Volver a …» si se viene de otra ficha, y debajo el póster y la columna de información."""
         has_manga_panel = MANGA_ENABLED and self.provider_id is not None
-        header = SheetHeader(content, self.__history, with_side=has_manga_panel)
+        header = SheetHeader(content, 7, self.__history, with_side=has_manga_panel)
         self.__build_poster(header.frame)
         info = header.info
-        # La fila vacía con peso es la que empuja los botones de estado abajo. Una
-        # fila con peso recibe el espacio sobrante aunque no tenga ningún hijo.
-        info.grid_rowconfigure(6, weight=1)
-
         self.__build_provider_block(info)
-        SheetText(info, 1, self.anime_info.title, self.anime_info.synopsis,
+        SheetText(header.flow, info, 1, self.anime_info.title, self.anime_info.synopsis,
                   "Este proveedor no ha dado sinopsis de este anime.",
-                  [refactor_genre_text(genre) for genre in self.anime_info.genres or []],
-                  header.expected_info_width)
-        self.__build_season_links(info)
+                  [refactor_genre_text(genre) for genre in self.anime_info.genres or []])
+        self.__build_season_links(info, header.flow)
         self.__build_seen_bar(info)
         self.__status_buttons = StatusButtons(info, self.__toggle_status, self.__active_statuses())
-        self.__status_buttons.grid(row=7, column=0, sticky="ew", pady=(INFO_GAPS[2], 0))
+        self.__status_buttons.grid(row=8, column=0, sticky="ew", pady=(INFO_GAPS[2], 0))
+        header.finish()
         if has_manga_panel:
             # Abrir la ficha no pregunta nada: el manga se busca al pulsar, una vez, y se recuerda.
             self.main_window.fill_manga_panel(CounterpartPanel(header, MediaType.MANGA), self.anime_info, self.provider_id,
@@ -881,7 +878,7 @@ class AnimeWindowViewer:
     def __build_seen_bar(self, info: ctk.CTkFrame) -> None:
         """«N de M vistos», calculado sin tocar la persistencia."""
         self.__seen_bar = SeenBar(info, SEEN_W)
-        self.__seen_bar.grid(row=5, column=0, sticky="w", pady=(INFO_GAPS[1], 0))
+        self.__seen_bar.grid(row=6, column=0, sticky="w", pady=(INFO_GAPS[1], 0))
         self.__refresh_seen_bar()
 
     def __refresh_seen_bar(self) -> None:
@@ -1412,7 +1409,7 @@ class AnimeWindowViewer:
                 return status
         return AnimeStatus.FAVOURITE if self.__status_state[AnimeStatus.FAVOURITE] else None
 
-    def __build_season_links(self, info: ctk.CTkFrame) -> None:
+    def __build_season_links(self, info: ctk.CTkFrame, flow: SheetFlow) -> None:
         """«◀ Temporada anterior» y «Temporada siguiente ▶», con lo que ya trae la ficha. Sin ninguna, nada."""
         related = self.anime_info.related or []
         prequel = closest_related(related, AnimeRelationType.PREQUEL)
@@ -1420,7 +1417,7 @@ class AnimeWindowViewer:
         if prequel is None and sequel is None:
             return
         frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        frame.grid(row=4, column=0, sticky="ew", pady=(INFO_GAPS[0], 0))
+        frame.grid(row=5, column=0, sticky="ew", pady=(INFO_GAPS[0], 0))
         frame.grid_columnconfigure(1, weight=1)
         records = self.__library_records()
         links: List[SeasonLink] = []
@@ -1433,24 +1430,28 @@ class AnimeWindowViewer:
             link.grid(row=0, column=column, sticky="e" if forward else "w")
             links.append(link)
         if len(links) == 2:
-            self.__stack_links_if_narrow(frame, links)
+            self.__stack_links_if_narrow(flow, frame, links)
 
     @staticmethod
-    def __stack_links_if_narrow(frame: ctk.CTkFrame, links: List[SeasonLink]) -> None:
+    def __stack_links_if_narrow(flow: SheetFlow, frame: ctk.CTkFrame, links: List[SeasonLink]) -> None:
         """Pone una temporada debajo de la otra mientras no quepan las dos en una línea."""
-        is_stacked = False
+        def _gap() -> int:
+            return round(SEASON_LINKS_GAP * ctk.ScalingTracker.get_widget_scaling(frame))
 
-        def _fit(event) -> None:
-            nonlocal is_stacked
-            # Lo que piden solo se sabe con la fila ya colocada: antes, Tk no lo ha calculado.
-            needed = sum(link.winfo_reqwidth() for link in links) + SEASON_LINKS_GAP
-            if (event.width < needed) is not is_stacked:
-                is_stacked = not is_stacked
-                links[1].grid(row=1 if is_stacked else 0, column=0 if is_stacked else 2, columnspan=3 if is_stacked else 1,
-                              sticky="w" if is_stacked else "e", pady=(SEASON_LINKS_GAP if is_stacked else 0, 0))
-                links[0].grid(columnspan=3 if is_stacked else 1)
+        def _fits(width: int) -> bool:
+            return sum(link.winfo_reqwidth() for link in links) + _gap() <= width
 
-        frame.bind("<Configure>", _fit, add="+")
+        def _height(width: int) -> int:
+            heights = [link.winfo_reqheight() for link in links]
+            return max(heights) if _fits(width) else sum(heights) + _gap()
+
+        def _fit(width: int) -> None:
+            is_stacked = not _fits(width)
+            links[1].grid(row=1 if is_stacked else 0, column=0 if is_stacked else 2, columnspan=3 if is_stacked else 1,
+                          sticky="w" if is_stacked else "e", pady=(SEASON_LINKS_GAP if is_stacked else 0, 0))
+            links[0].grid(columnspan=3 if is_stacked else 1)
+
+        flow.shape(frame, _height, _fit)
 
     def __build_relations_tab(self, body: ctk.CTkFrame, _tools: ctk.CTkFrame) -> None:
         """Línea principal en carrusel y el resto de relacionados agrupados por formato.
