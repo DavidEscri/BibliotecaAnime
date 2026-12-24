@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "empty_state.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Estado vacío de una vista: icono, una frase y una acción.
@@ -23,7 +23,7 @@ from typing import Callable, Dict, Optional, Tuple
 import customtkinter as ctk
 from PIL import Image, ImageDraw
 
-from gui.theme import ColorToken, Metrics, Theme
+from gui.theme import ANIME_ACCENT, Accent, ColorToken, Metrics, Theme
 
 #: Lado del icono del estado vacío.
 ICON_SIZE = 44
@@ -140,6 +140,7 @@ class EmptyState(ctk.CTkFrame):
                  hint: Optional[str] = None,
                  action_text: Optional[str] = None,
                  on_action: Optional[Callable[[], None]] = None,
+                 accent: Accent = ANIME_ACCENT,
                  **kwargs):
         """Construye el estado vacío.
 
@@ -148,6 +149,7 @@ class EmptyState(ctk.CTkFrame):
         :param hint: Línea de apoyo opcional; dice por qué pasa o cómo se llena el hueco.
         :param action_text: Texto del botón. Sin él, o sin on_action, no hay botón.
         :param on_action: Qué hace el botón.
+        :param accent: Acento del medio al que pertenece.
         """
         super().__init__(parent, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
         self.grid_columnconfigure(0, weight=1)
@@ -188,11 +190,11 @@ class EmptyState(ctk.CTkFrame):
                 height=self.ACTION_H,
                 corner_radius=Metrics.RADIUS_CONTROL,
                 font=Theme.font(*Theme.T_UI),
-                fg_color=Theme.ACCENT,
-                hover_color=Theme.ACCENT,
+                fg_color=accent.base,
+                hover_color=accent.base,
                 # Blanco en claro y casi negro en oscuro: es el token que existe
-                # justo para el texto que va encima de ACCENT.
-                text_color=Theme.ACCENT_INK,
+                # justo para el texto que va encima del acento.
+                text_color=accent.ink,
                 command=on_action
             )
             self.action_button.grid(row=row, column=0, pady=(22, 0))

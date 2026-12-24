@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "franchise_cards.py"
-__version__ = "0.4"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Piezas con las que la ficha enseña la franquicia de un anime.
@@ -28,9 +28,9 @@ from typing import Callable, Dict, List, Optional, Tuple
 import customtkinter as ctk
 from PIL import Image, ImageDraw
 
-from dataPersistence.animesPersistence import AnimeStatus
+from dataPersistence.library_status import LibraryStatus
 from gui.components.status_pill import StatusPill
-from gui.theme import ColorToken, Metrics, Theme
+from gui.theme import ANIME_ACCENT, Accent, ColorToken, Metrics, Theme
 from utils.utils import round_image
 
 #: Alto de la ficha de formato y relleno lateral de su texto.
@@ -245,8 +245,8 @@ def _show_poster(slot: ctk.CTkLabel, image: Image.Image, size: Tuple[int, int], 
         slot.configure(image=round_image(image, size, radius), fg_color=Theme.TRANSPARENT)
 
 
-def _status_pill(parent, status: Optional[AnimeStatus]) -> Optional[StatusPill]:
-    return StatusPill(parent, status) if status is not None else None
+def _status_pill(parent, status: Optional[LibraryStatus], text: Optional[str] = None) -> Optional[StatusPill]:
+    return StatusPill(parent, status, text) if status is not None else None
 
 
 # ----------------------------------------------------------------------
@@ -255,7 +255,7 @@ def _status_pill(parent, status: Optional[AnimeStatus]) -> Optional[StatusPill]:
 class SeasonLink(ClickableCard):
     """«◀ Temporada anterior» o «Temporada siguiente ▶», con el título y el estado de la fila."""
 
-    def __init__(self, parent, title: str, forward: bool, status: Optional[AnimeStatus],
+    def __init__(self, parent, title: str, forward: bool, status: Optional[LibraryStatus],
                  on_click: Callable[[], None]):
         """
         :param title: Título de la temporada a la que lleva.
@@ -308,7 +308,7 @@ class CarouselItem:
     year: Optional[int] = None
     format_text: Optional[str] = None
     format_style: str = "solid"
-    status: Optional[AnimeStatus] = None
+    status: Optional[LibraryStatus] = None
 
 
 class SeasonCarousel(ctk.CTkFrame):
@@ -500,7 +500,8 @@ class RelatedCard(ClickableCard):
     def __init__(self, parent, title: str, kind: str, on_click: Callable[[], None],
                  year: Optional[int] = None, format_text: Optional[str] = None, format_style: str = "solid",
                  source: Optional[str] = None,
-                 status: Optional[AnimeStatus] = None, with_poster: bool = True):
+                 status: Optional[LibraryStatus] = None, with_poster: bool = True,
+                 accent: Accent = ANIME_ACCENT, status_text: Optional[str] = None):
         """
         :param kind: Tipo de relación tal como se lee («Otro», «Versión alternativa»).
         :param format_text: Formato, o None para no poner ficha.
@@ -508,9 +509,11 @@ class RelatedCard(ClickableCard):
         :param source: Siglas del proveedor que dio el formato, si no es el de la ficha.
         :param status: Estado en la biblioteca, o None si no está.
         :param with_poster: False para la tarjeta de solo texto (el proveedor no da póster).
+        :param accent: Acento del medio al que pertenece.
+        :param status_text: Cómo se llama ese estado en su medio, si no es como en el anime.
         """
         super().__init__(parent, on_click, fg_color=Theme.CARD, hover_color=Theme.CARD,
-                         border_color=Theme.LINE_SOFT, hover_border_color=Theme.ACCENT, corner_radius=9, height=1)
+                         border_color=Theme.LINE_SOFT, hover_border_color=accent.base, corner_radius=9, height=1)
         self.__title = title
         self.__slot: Optional[ctk.CTkLabel] = None
         self.grid_columnconfigure(1, weight=1)
@@ -533,9 +536,9 @@ class RelatedCard(ClickableCard):
         if format_text:
             parts.append(format_chip(meta, format_text, format_style))
         if source:
-            parts.append(ctk.CTkLabel(meta, text=source, font=Theme.font(10, True), text_color=Theme.ACCENT,
+            parts.append(ctk.CTkLabel(meta, text=source, font=Theme.font(10, True), text_color=accent.base,
                                       height=CHIP_H))
-        pill = _status_pill(meta, status)
+        pill = _status_pill(meta, status, status_text)
         if pill is not None:
             parts.append(pill)
         for column, part in enumerate(parts):

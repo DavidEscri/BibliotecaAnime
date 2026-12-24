@@ -1,5 +1,5 @@
 __author__ = "Jose David Escribano Orts"
-__subsystem__ = "APIs.animeflv"
+__subsystem__ = "APIs.anime.animeflv"
 __module__ = "animeflv.py"
 __version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}

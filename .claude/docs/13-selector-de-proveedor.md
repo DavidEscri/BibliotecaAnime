@@ -6,7 +6,7 @@
 | **Estado** | ✅ **Cerrado del todo.** La fase 8 implementa la columna que quedaba diferida ([§14](#14-fase-8--la-columna-provider_id-2026-08-16)) |
 | **Cierra** | TODO #4 (borrado de `main_window.py`), el punto «Selector de proveedor con preferencia persistida» y el punto 2 del roadmap ([12 §6](12-deuda-tecnica-y-roadmap.md)) |
 | **Mitiga** | **R2** — dependencia de un único proveedor sano ([12 §5](12-deuda-tecnica-y-roadmap.md)) |
-| **Última revisión** | 2026-11-08 (**citas a trampas**): las citas a [10](10-invariantes-y-trampas.md) siguen su renumeración (37 trampas), y las de las trampas que pasaron a [05](05-proveedores-y-scraping.md) o a [09 §6m](09-verificacion-y-pruebas.md) apuntan allí. Antes, 2026-08-16 (**fase 8**): §8 pasa de «diferida» a **implementada**, §9 cierra los puntos 1 y 5 de lo no verificado, y §14 documenta lo entregado. ✅ Los 16 ficheros de `src/` que entonces estaban sin commitear entraron en **`a3d4331`** |
+| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): §4 con las ocho preferencias nuevas y §10 con lo que se decidió: un gestor aparte sobre una base común. Lo del manga, en [14](14-manga.md) |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -56,10 +56,10 @@ integren, el desplegable ofrezca proveedores de manga si lo que se está viendo 
 
 | Hecho | Dónde |
 |---|---|
-| `AnimeInfo.id` es el **slug del sitio**, no un identificador universal | `models.py:120`, `animeav1.py:177`, `animeflv.py:179` |
-| La tabla `ANIMES` está **cauterizada a ese slug**: `anime_id` es la clave con la que se busca todo | `animesPersistence.py:308-317` |
-| `EpisodeInfo.anime` también es el slug, y es lo que se pasa a `get_anime_episode_servers` | `models.py:115`, `anime_window.py:1743-1745` (✅ reanclado el 2026-09-01) |
-| Los pósters en disco se llaman `{anime_id}.jpg` | `utils.py:57,83,153,192` |
+| `AnimeInfo.id` es el **slug del sitio**, no un identificador universal | `models.py:152`, `animeav1.py:177`, `animeflv.py:178` |
+| La tabla `ANIMES` está **cauterizada a ese slug**: `anime_id` es la clave con la que se busca todo | `animesPersistence.py:318-327` |
+| `EpisodeInfo.anime` también es el slug, y es lo que se pasa a `get_anime_episode_servers` | `models.py:148`, `anime_window.py` (✅ reanclado el 2026-09-01) |
+| Los pósters en disco se llaman `{anime_id}.jpg` | `utils.py:48` |
 
 Consecuencia: **el mismo anime tiene un `id` distinto en cada proveedor.** AnimeAV1 sirve
 `one-piece-gyojin-touhen`; AnimeFLV serviría `one-piece`. Por tanto:
@@ -98,7 +98,7 @@ el TODO #4 original, «una tabla nueva»). Se descarta porque:
 - El motor de migración de `utils/db/sqlite.py` es **genérico**: `ServiceDB.validate_schema()` no sabe
   nada de animes. Una segunda BD no cuesta infraestructura nueva ([04 §3](04-modelo-de-datos.md)).
 - `resources/DB/backups/` es compartido, pero el nombre del fichero de copia lleva el *stem* de la BD
-  (`sqlite.py:401-403`), así que `DB_user_<ts>.db` y `DB_Animes_<ts>.db` no colisionan. 📖
+  (`sqlite.py`), así que `DB_user_<ts>.db` y `DB_Animes_<ts>.db` no colisionan. 📖
 
 ✅ ~~**Efecto colateral en el empaquetado**~~ **Resuelto el 2026-08-17**. `MiBibliotecaAnime.spec`
 metía `resources/DB` en `datas`, así que el `.exe` distribuía **también** el `DB_user.db` del
@@ -141,7 +141,7 @@ Lo compensa [D4](#d4--el-selector-de-la-ficha-es-stricttrue-y-de-ámbito-local):
 ### D4 — El selector de la ficha es `strict=True` y de ámbito local
 
 > 🗑️ **Retirada el 2026-08-06: el desplegable de la ficha ya no existe.** En su sitio queda una
-> **etiqueta no interactiva** «Proveedor: X» (`anime_window.py`, `__show_provider_label()`).
+> **etiqueta no interactiva** con el proveedor (`anime_window.py`, `__build_provider_block()`).
 > El motivo lo da [§12](#12-fase-7--el-pin-de-proveedor-predeterminado): con la selección de la sidebar
 > valiendo solo para la sesión, el control de la ficha hacía lo mismo con más código.
 >
@@ -180,13 +180,13 @@ Al cambiar de proveedor se sustituye la primera y **se congela la segunda**. As�
 
 - No se duplican filas en `ANIMES` ni pósters en disco.
 - Los episodios vistos y los 4 estados siguen apuntando a la misma fila.
-- El póster cacheado se sigue encontrando (`get_anime_image` busca `{id}.jpg`, `utils.py:192`).
+- El póster cacheado se sigue encontrando (`get_anime_image` busca `{id}.jpg`, `utils.py`).
 
 *Implicación práctica*: la fila de BD queda con el slug del proveedor que **descubrió** el anime.
 Es una elección arbitraria pero estable y sin pérdida de datos.
 
 > 🆕 **Ampliación del 2026-08-16.** La identidad de persistencia ya no se deduce solo del `AnimeInfo`
-> de apertura: el constructor recibe **`anime_record`** (`anime_window.py:277-278`) y, si el slug
+> de apertura: el constructor recibe **`anime_record`** (`anime_window.py`) y, si el slug
 > guardado no coincide con el que se está viendo, manda el de la fila. Y ahora incluye el
 > **proveedor**, porque `persistence_anime_id` es un slug *suyo*: separarlos haría que la fila
 > guardase el proveedor equivocado.
@@ -247,8 +247,8 @@ que se suponía.
 
 | Llamante | Para qué |
 |---|---|
-| `open_saved_anime()` (`anime_window.py:256-334`) | Abrir un anime guardado cuando el desplegable está desviado: el slug guardado no vale en el proveedor elegido |
-| `__repair_to_target_provider()` (`anime_window.py:1088-1134`) | Localizar el anime en el proveedor destino antes de migrar la fila |
+| `open_saved_anime()` (`anime_window.py:316-394`) | Abrir un anime guardado cuando el desplegable está desviado: el slug guardado no vale en el proveedor elegido |
+| `__repair_to_target_provider()` (`anime_window.py:1016-1062`) | Localizar el anime en el proveedor destino antes de migrar la fila |
 
 Los dos construyen la referencia **a mano** (`AnimeInfo(id=…, title=…, poster=…)`), sin
 `provider_id`: es el único `AnimeInfo` del sistema que no pasa por el manager, y por eso su
@@ -264,7 +264,7 @@ estaba.
 `load_sidebar_buttons()`.
 
 *Por qué*: el desplegable tiene que nacer ya mostrando el valor guardado, y el predeterminado tiene
-que estar aplicado antes del `get_recent_animes()` del hilo de carga (`main_window.py:209`). Meterlo en
+que estar aplicado antes del `get_recent_animes()` del hilo de carga (`main_window.py`). Meterlo en
 `load_animes()` (que corre en el hilo daemon) llegaría tarde para el widget.
 
 *Coste*: abre y cierra una conexión SQLite local en el arranque del hilo de UI. Son milisegundos y
@@ -276,7 +276,7 @@ que estar aplicado antes del `get_recent_animes()` del hilo de carga (`main_wind
 `download_animes_poster()` en un hilo daemon y repinta la vista de recientes si está activa.
 
 *Por qué*: sin esto el selector **parece no hacer nada** — la portada seguiría mostrando el catálogo
-del proveedor anterior hasta reiniciar. Se usa `download_animes_poster` (`utils.py:71`), la variante
+del proveedor anterior hasta reiniciar. Se usa `download_animes_poster` (`utils.py:107`), la variante
 sin barra de progreso, que ya existe y además limpia del disco los pósters que dejan de estar en la
 lista.
 
@@ -315,7 +315,7 @@ falta es tocar el esquema ni migrar: la tabla es clave/valor.
 | `LAST_WATCHED_ANIME_IDS` 🆕 | `last_watched_anime_ids` | hasta **3** `anime_id` separados por comas, el más reciente primero | rediseño, fase 2 |
 | `FAVOURITES_ORDER` 🆕 | `favourites_order` | `"rating"` o `"title"` | rediseño, fase 5 |
 | `PENDING_ORDER` 🆕 | `pending_order` | `"shortest"`, `"longest"` o `"title"` | 2026-10-26 |
-| *(reservada)* | `default_manga_provider` | `PROVIDER_ID` del proveedor de manga | 🔮 ver [§10](#10-preparación-para-la-convivencia-animemanga) |
+| ocho más, de la 0.6.0 | `default_manga_provider`, `last_media_mode`, `last_opened_media`, `manga_favourites_order`, `manga_pending_order`, `reader_mode`, `reader_width`, `returned_manga` | qué guarda cada una, en [04 §0](04-modelo-de-datos.md) | 2026-12-23 |
 
 Cada una tiene su **par tipado** en `UserPersistence`, para que la GUI no maneje cadenas sueltas:
 `get_sidebar_collapsed()` / `set_sidebar_collapsed(bool)`,
@@ -349,7 +349,7 @@ set_default_provider_id(provider_id)      # atajo tipado sobre set_setting
 get_sidebar_collapsed() -> bool           # 🆕 rediseño, fase 1
 set_sidebar_collapsed(collapsed) -> bool
 get_last_watched_ids() -> List[str]       # 🆕 rediseño, fase 2 (como mucho 3)
-push_last_watched_id(anime_id) -> bool    #    lo pone el primero y recorta a 3
+push_last_watched_id(anime_id) -> bool    #    lo pone el primero y recorta a 3; escribe también last_opened_media
 get_favourites_order() -> str             # 🆕 rediseño, fase 5 ("rating" | "title")
 set_favourites_order(order) -> bool
 get_pending_order() -> str                # 🆕 2026-10-26 ("shortest" | "longest" | "title")
@@ -374,17 +374,17 @@ el predeterminado de código (AnimeAV1). Una preferencia perdida no puede impedi
 |---|---|---|
 | **`dataPersistence/userPersistence.py`** | 🆕 Módulo completo: `UserSettingField`, `UserSettingKey`, `UserSetting`, `UserPersistence`, `UserPersistenceSingleton` | 1 |
 | **`APIs/common/animeProviderMgr.py`** | `get_provider_name()`, `get_provider_names()` (`{id: PROVIDER_NAME}` para poblar los desplegables), `get_anime_info_with_provider()` (expone el `provider_id` que `call_with_fallback` ya devuelve y los wrappers tiraban), `resolve_anime_in_provider()` ([D6](#d6--resolución-cross-provider-por-búsqueda-de-título--similitud)). Corregir de paso el docstring **D2** de [12 §3](12-deuda-tecnica-y-roadmap.md) (el ejemplo pone AnimeFLV por defecto; el código real usa AnimeAV1) | 1-2 |
-| **`gui/main_window.py`** | `UserPersistence` en `__init__` + aplicar preferencia ([D7](#d7--la-preferencia-se-lee-de-forma-síncrona-en-mainwindow__init__)); desplegable en `load_sidebar_buttons()`; `change_anime_provider_event()`; recarga de recientes ([D8](#d8--al-cambiar-el-predeterminado-se-recarga-la-lista-de-recientes)); **borrar los TODO de `:31-34`** | 3 |
-| **`gui/anime_window.py`** | `__init__(…, provider_id=None)`; identidad doble ([D5](#d5--identidad-de-visualización-vs-identidad-de-persistencia)); desplegable en la ficha; `provider_id=…, strict=True` en `get_anime_episode_servers` (`:490`) — **hoy usa el predeterminado global, que es un bug latente en cuanto exista el selector**; todas las llamadas a BD y a los helpers de póster pasan a la identidad de persistencia | 4 |
-| **`gui/sidebarButtons/recentAnimes/recentAnimes.py`** | `:91` → `get_anime_info_with_provider`, propagar `provider_id` al viewer | 5 |
-| **`gui/sidebarButtons/favouriteAnimes/favouriteAnimes.py`** | `:131` ídem | 5 |
-| **`gui/sidebarButtons/finishedAnimes/finishedAnimes.py`** | `:131` ídem | 5 |
-| **`gui/sidebarButtons/watchingAnimes/watchingAnimes.py`** | `:133` ídem | 5 |
-| **`gui/sidebarButtons/pendingAnimes/pendingAnimes.py`** | `:133` ídem | 5 |
-| **`gui/sidebarButtons/searchAnimes/searchAnimes.py`** | `:341` ídem | 5 |
+| **`gui/main_window.py`** | `UserPersistence` en `__init__` + aplicar preferencia ([D7](#d7--la-preferencia-se-lee-de-forma-síncrona-en-mainwindow__init__)); desplegable en `load_sidebar_buttons()`; `change_anime_provider_event()`; recarga de recientes ([D8](#d8--al-cambiar-el-predeterminado-se-recarga-la-lista-de-recientes)); **borrar los TODO** | 3 |
+| **`gui/anime_window.py`** | `__init__(…, provider_id=None)`; identidad doble ([D5](#d5--identidad-de-visualización-vs-identidad-de-persistencia)); desplegable en la ficha; `provider_id=…, strict=True` en `get_anime_episode_servers` — **hoy usa el predeterminado global, que es un bug latente en cuanto exista el selector**; todas las llamadas a BD y a los helpers de póster pasan a la identidad de persistencia | 4 |
+| **`gui/sidebarButtons/recentAnimes/recentAnimes.py`** | `get_anime_info_with_provider`, propagar `provider_id` al viewer | 5 |
+| **`gui/sidebarButtons/favouriteAnimes/favouriteAnimes.py`** | ídem | 5 |
+| **`gui/sidebarButtons/finishedAnimes/finishedAnimes.py`** | ídem | 5 |
+| **`gui/sidebarButtons/watchingAnimes/watchingAnimes.py`** | ídem | 5 |
+| **`gui/sidebarButtons/pendingAnimes/pendingAnimes.py`** | ídem | 5 |
+| **`gui/sidebarButtons/searchAnimes/searchAnimes.py`** | ídem | 5 |
 
 **Las 4 vistas de estado son idénticas línea por línea en este punto** (`favourite`, `finished`,
-`watching`, `pending`): el cambio de `:131`/`:133` es el mismo texto en las cuatro. No arregles una
+`watching`, `pending`): el cambio es el mismo texto en las cuatro. No arregles una
 sola.
 
 **Qué NO se toca**: `models.py`, `animesPersistence.py`, `utils/db/sqlite.py`, `animeav1.py`,
@@ -480,7 +480,7 @@ este plan, está en [§14](#14-fase-8--la-columna-provider_id-2026-08-16).
 ### 🔴 Orden de prioridad — decidido por el usuario el 2026-08-06, implementado el 2026-08-16
 
 Al abrir un anime el proveedor se elige **en este orden**. 📖 `MainWindow.provider_for_saved_anime()`
-(`main_window.py:345-372`):
+(`main_window.py`):
 
 | # | Fuente | Cuándo manda |
 |---|---|---|
@@ -490,10 +490,10 @@ Al abrir un anime el proveedor se elige **en este orden**. 📖 `MainWindow.prov
 | 4 | Predeterminado del registro (AnimeAV1) | Sin pin |
 
 > 📌 **Los casos 3 y 4 se funden en el código**: son `reference_provider_id()`
-> (`main_window.py:335-343`), «el pin, o el predeterminado del registro si no hay pin». Esa misma
+> (`main_window.py`), «el pin, o el predeterminado del registro si no hay pin». Esa misma
 > referencia es contra la que se mide la desviación del caso 1 — y **no** contra el predeterminado
 > vivo del manager, que el desplegable va cambiando. Por eso `MainWindow.__init__` captura
-> `__registry_default_provider_id` (`:65-66`) **antes** de aplicar la preferencia guardada: después ya
+> `__registry_default_provider_id` **antes** de aplicar la preferencia guardada: después ya
 > es tarde, `set_default()` lo ha pisado.
 
 *Por qué la desviación gana a la BD*: desviarse en el desplegable es una acción deliberada del
@@ -509,8 +509,8 @@ ficha.
 
 *Consecuencia*: el caso 1 sobre un anime guardado necesita **re-resolver** por título, o sea
 `resolve_anime_in_provider()` ([D6](#d6--resolución-cross-provider-por-búsqueda-de-título--similitud)) — el método que la fase 7 dejó sin ningún llamante en la
-GUI. ✅ **Aquí volvió**, y en dos sitios: `open_saved_anime()` (`anime_window.py:256-334`) y el botón
-«Actualizar a …» (`:593-598`).
+GUI. ✅ **Aquí volvió**, y en dos sitios: `open_saved_anime()` (`anime_window.py:316-394`) y el botón
+«Actualizar a …».
 
 ### Lo que costó de verdad, frente a lo estimado
 
@@ -600,19 +600,16 @@ ejecutó de verdad el 2026-07-30 y qué no**.
 
 ## 10. Preparación para la convivencia anime/manga
 
-Lo que esta tarea deja listo (y lo que no) para el punto grande del roadmap:
+✅ **Hecha en la 0.6.0** (2026-12-24). Lo que esta tarea dejó listo, sirvió: la clave por medio, el clave/valor genérico
+y `list_providers_info()` como única fuente del desplegable. Lo que dejaba abierto se resolvió así:
 
-| Preparado | Cómo |
-|---|---|
-| Preferencia por tipo de medio | La clave es `default_anime_provider`, no `default_provider`. `default_manga_provider` es una fila más, **sin migración** |
-| Cualquier preferencia futura | Clave/valor genérico ([D2](#d2--tabla-clavevalor-genérica-no-una-columna-por-preferencia)): el desplegable global anime/manga/ambos de la esquina inferior izquierda ya tiene dónde guardarse |
-| Poblar el desplegable | **`list_providers_info()`** es la única fuente del contenido del widget; cuando existan proveedores de manga se filtra por tipo de medio ahí, no en la GUI |
-| Identificar un proveedor | 🆕 `AnimeProviderId` + `ProviderInfo` ([04 §1b](04-modelo-de-datos.md)). `ProviderInfo` es donde irá el **tipo de medio** como un campo más; hoy tiene `id`, `name` y `base_url` |
-
-**Lo que NO resuelve**: `AnimeProviderManager` registra proveedores en un único diccionario plano, sin
-noción de tipo de medio. Cuando entren los de manga habrá que decidir si se generaliza a
-`MediaProvider` o se registran en manager aparte — decisión abierta en
-[12 §6](12-deuda-tecnica-y-roadmap.md), y esta tarea **no la prejuzga**.
+- **Dos gestores sobre una base común**, no un gestor con tipo de medio: `ProviderBase` y `ProviderRegistry`
+  (`APIs/common/provider_base.py`) llevan identidad, registro, predeterminado y títulos. El de anime añade el
+  *fallback*; el de manga pregunta a uno concreto y distingue «no hay» de «ha fallado» ([14 §1.1](14-manga.md)).
+- **El pin y el desplegable son los mismos**: `Sidebar` pinta los del `MediaContext` en uso. En el manga, el elegido
+  manda en la portada y en «Te puede interesar», **no** en de dónde se lee.
+- El desplegable «animes / mangas / ambos» que preveía el roadmap se cambió por un selector en el título de la barra, y
+  no hay modo «Ambos» (decisión del usuario).
 
 ---
 
@@ -731,7 +728,7 @@ comprobaciones ([09](09-verificacion-y-pruebas.md)).
 
 ### Las tres funcionalidades que trajo la columna
 
-**1. Abrir cada anime por su proveedor.** `open_saved_anime()` (`anime_window.py:256-334`) es hoy el
+**1. Abrir cada anime por su proveedor.** `open_saved_anime()` (`anime_window.py:316-394`) es hoy el
 punto de entrada único de las 4 vistas de estado, que antes repetían las mismas líneas. Además de
 elegir el proveedor, saca la petición HTTP del hilo de Tkinter — la ventana se quedaba congelada
 segundos enteros con los animes cuyo slug el predeterminado ya no reconoce, porque AnimeAV1 reintenta
@@ -761,7 +758,7 @@ Ninguno de los dos se detectó probando; los dos los reportó el usuario al usar
 
 | Síntoma reportado | Causa | Arreglo |
 |---|---|---|
-| «El botón de actualizar solo me aparece con *One Piece: Heroines*» | El botón se ofrecía solo si había **identidad partida**. Pero al abrir un anime guardado **sin desviar el desplegable** lo sirve el proveedor de su propia fila: nunca hay nada partido. Heroines funcionaba **por accidente** (AnimeFLV no lo tiene → fallback) | `__repair_target_provider_id()` (`:528-554`): si no hay nada partido pero el proveedor **seleccionado** difiere del de la fila, se ofrece migrar a él. Cuesta dos peticiones para localizar el anime allí, así que va en un hilo |
+| «El botón de actualizar solo me aparece con *One Piece: Heroines*» | El botón se ofrecía solo si había **identidad partida**. Pero al abrir un anime guardado **sin desviar el desplegable** lo sirve el proveedor de su propia fila: nunca hay nada partido. Heroines funcionaba **por accidente** (AnimeFLV no lo tiene → fallback) | `__repair_target_provider_id()`: si no hay nada partido pero el proveedor **seleccionado** difiere del de la fila, se ofrece migrar a él. Cuesta dos peticiones para localizar el anime allí, así que va en un hilo |
 | «El aviso solo sale con JKAnime o AnimeFLV seleccionados, nunca con AnimeAV1, pero el botón sale siempre» | La línea «En tu biblioteca: X» solo se pintaba al detectar discrepancia. Con AnimeAV1 —la referencia— no hay desviación, así que no había discrepancia, no salía la línea, y el botón aparecía **sin nada que lo explicara** | La línea se muestra **siempre** que el anime esté guardado. El ⚠ ámbar se reserva para la discrepancia real; en gris es solo informativa |
 
 **La regla que quedó**, y que conviene no volver a tocar: el ⚠ compara las **dos líneas del bloque**.

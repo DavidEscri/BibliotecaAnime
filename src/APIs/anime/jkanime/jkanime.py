@@ -14,7 +14,7 @@ y no trae ni los relacionados ni el id numérico, que se saca de la página del
 primer episodio.
 """
 __author__ = "Jose David Escribano Orts"
-__subsystem__ = "APIs.jkanime"
+__subsystem__ = "APIs.anime.jkanime"
 __module__ = "jkanime.py"
 __version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
@@ -365,6 +365,8 @@ class JKAnime(AnimeProvider):
             genres=cls.__extract_genres(soup),
             format=cls.__extract_format(soup),
             related=cls.__extract_relations(soup),
+            year=cls.__extract_year(soup),
+            alt_titles=cls.__extract_alt_titles(soup),
         )
 
     @staticmethod
@@ -512,6 +514,29 @@ class JKAnime(AnimeProvider):
         if anime_format is None:
             print(f"Aviso: formato de JKAnime desconocido {label!r}; se deja sin formato")
         return anime_format
+
+    @staticmethod
+    def __extract_year(soup: BeautifulSoup) -> Optional[int]:
+        """:return: Año de estreno, de «Emitido: Domingo, 06 de Julio de 2025»; None si no viene."""
+        texts = (item.get_text(" ", strip=True) for item in soup.select("div.anime_data li"))
+        emitted = next((text for text in texts if text.startswith("Emitido")), "")
+        # En la ficha nueva el nombre y el valor van en dos elementos.
+        emitted = emitted or next((name.find_next_sibling("dd").get_text(strip=True) for name in soup.select("dl.anime-meta-list dt")
+                                   if name.get_text(strip=True) == "Emitido"), "")
+        match = re.search(r"\b(?:19|20)\d{2}\b", emitted)
+        return int(match.group()) if match is not None else None
+
+    @staticmethod
+    def __extract_alt_titles(soup: BeautifulSoup) -> List[str]:
+        """Lee la sección «Títulos alternativos»: cada idioma es un <b> y su título, el texto que lo sigue.
+
+        :return: Los títulos sin repetir; vacío si la ficha no tiene esa sección.
+        """
+        section = soup.select_one("div.alternativost div.related_div")
+        if section is None:
+            return []
+        titles = (str(text).strip() for text in section.find_all(string=True, recursive=False))
+        return list(dict.fromkeys(title for title in titles if title))
 
     @classmethod
     def __extract_relations(cls, soup: BeautifulSoup) -> Optional[List[RelatedAnime]]:

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-08-21 · rama `feature/ui-redisign` · la fase 9 que entonces estaba sin commitear entró en **`bd2cd14`**; el documento no se ha revisado desde entonces |
-| **Cubre** | los 19 módulos con contenido de `src/` |
-| **Última revisión** | 2026-08-16: plantilla de proveedor actualizada (`PROVIDER_ID` es un enum, §7.3) y convención de log `[{PROVIDER_ID.value}]` (§6) |
+| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
+| **Cubre** | los 102 módulos con contenido de `src/` |
+| **Última revisión** | 2026-12-24 (**versión 0.6.0**): inventario de `__subsystem__` rehecho leyendo las cabeceras y §8 con las carpetas de hoy |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -15,7 +15,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ## 1. Cabecera de módulo — **obligatoria**
 
-📖 Presente en los 19 módulos con contenido. Plantilla copiable:
+✅ Presente en los 102 módulos con contenido, y los 102 con su nombre bien puesto en `__module__` (2026-12-24). Plantilla copiable:
 
 ```python
 __author__ = "Jose David Escribano Orts"
@@ -26,7 +26,7 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 ```
 
 Si el módulo necesita explicación de fondo, el **docstring va antes** de la cabecera
-(`models.py:1-11`, `animeav1.py:1-13`).
+(`models.py`, `animeav1.py:1-13`).
 
 ### Valores reales de `__subsystem__` en uso
 
@@ -36,31 +36,17 @@ Si el módulo necesita explicación de fondo, el **docstring va antes** de la ca
 |---|---|
 | `main` | `app.py` |
 | `APIs.models` | `models.py` |
-| `APIs.common` | `animeProviderMgr.py` |
-| `APIs.animeav1` | `animeav1.py` |
-| `APIs.animeflv` | `animeflv.py` |
-| `APIs.jkanime` | `jkanime.py` |
-| `DataPersistence` | `animesPersistence.py`, `userPersistence.py` |
-| `utils` | `utils.py` |
-| `utils.db` | `sqlite.py` |
-| `utils.buttons` | `utilsButtons.py` |
-| `gui` | `main_window.py`, `anime_window.py` |
+| `APIs.common` | los demás de `APIs/common/` |
+| `APIs.anime.<sitio>` · `APIs.manga.<sitio>` | uno por proveedor |
+| `APIs.metadata` · `APIs.resolvers` | los de su carpeta |
+| `DataPersistence` | los de `dataPersistence/` |
+| `utils` · `utils.db` · `utils.buttons` | los de su carpeta |
+| `gui` · `gui.components` · `gui.manga` | los de su carpeta |
 | `sidebarButtons` | las 6 vistas |
 
 ⚠️ **No es sistemático**: `models.py` usa `APIs.models` (no `APIs.common`) aunque vive en
-`APIs/common/`, y los dos de `dataPersistence/` usan `DataPersistence` con mayúscula inicial mientras
+`APIs/common/`, y los de `dataPersistence/` usan `DataPersistence` con mayúscula inicial mientras
 el resto va en minúscula. Al añadir un módulo, **copia el `__subsystem__` de su vecino de carpeta**.
-
-**Erratas en `__module__`** — ✅ reauditadas una a una el 2026-08-07 contra los 19 módulos:
-
-| Fichero | Declara | Debería | Estado |
-|---|---|---|---|
-| `dataPersistence/animesPersistence.py:3` | `"animesPersistence"` | `animesPersistence.py` | ⚠️ **viva** — falta la extensión |
-| ~~`gui/anime_window.py:3`~~ | ~~`"anime_wnidow.py"`~~ | `anime_window.py` | ✅ **ya corregida** en el código |
-| ~~`APIs/common/animeProviderMgr.py:3`~~ | ~~`"animeProvider.py"`~~ | `animeProviderMgr.py` | ✅ **ya corregida** en el código |
-
-Los **18** módulos restantes declaran un `__module__` que coincide exactamente con su nombre de
-fichero, y los 19 tienen las cinco variables de la cabecera.
 
 ---
 
@@ -77,9 +63,9 @@ fichero, y los 19 tienen las cinco variables de la cabecera.
 
 **Excepción deliberada**: los miembros de `AnimeGenreFilter` y `AnimeOrderFilter` van en **español
 con tildes** (`ACCIÓN`, `CIENCIA_FICCIÓN`, `ALFABÉTICAMENTE`) porque son vocabulario de dominio; su
-*valor* es el slug ASCII (`"accion"`). 📖 `models.py:50-103`.
+*valor* es el slug ASCII (`"accion"`). 📖 `models.py`.
 
-⚠️ Restos en inglés: los docstrings de `animeflv.py:71-76,120-126` y el de `utils.py:25-32`.
+⚠️ Restos en inglés: los docstrings de `animeflv.py,120-126` y el de `utils.py`.
 
 ---
 
@@ -93,7 +79,7 @@ de persistencia (`_set_status`, `_update_flag`, `_query_by_status`, `_episodes_t
 mangleado:
 
 ```python
-main_window._MainWindow__recent_animes_button   # main_window.py:74
+main_window._MainWindow__recent_animes_button   # main_window.py
 ```
 
 ⚠️ **Trampa de herencia**: si defines `self.__episodes_frame` en una subclase de `SidebarButton`, el
@@ -127,12 +113,12 @@ self.anime_provider_mgr:   AnimeProviderManager = AnimeProviderManagerSingleton(
 
 | Wrapper | Devuelve | Línea |
 |---|---|---|
-| `AnimeFLVSingleton` | `AnimeFLV` | `animeflv.py:239-245` |
+| `AnimeFLVSingleton` | `AnimeFLV` | `animeflv.py:237-243` |
 | `AnimeAV1Singleton` | `AnimeAV1` | `animeav1.py:361-367` |
-| `JKAnimeSingleton` | `JKAnime` | `jkanime.py:528-534` |
-| `AnimesPersistenceSingleton` | `AnimesPersistence` | `animesPersistence.py:700-706` |
-| `UserPersistenceSingleton` | `UserPersistence` | `userPersistence.py:234-240` |
-| `AnimeProviderManagerSingleton` | `AnimeProviderManager` | `animeProviderMgr.py:463-469` |
+| `JKAnimeSingleton` | `JKAnime` | `jkanime.py:669-675` |
+| `AnimesPersistenceSingleton` | `AnimesPersistence` | `animesPersistence.py:717-723` |
+| `UserPersistenceSingleton` | `UserPersistence` | `userPersistence.py:482-488` |
+| `AnimeProviderManagerSingleton` | `AnimeProviderManager` | `animeProviderMgr.py:345-351` |
 
 ⚠️ Dos estilos conviven: `animeflv.py` y `animeav1.py` usan
 `if NombreSingleton.__instance is None` (nombre de clase explícito); los otros dos usan
@@ -154,13 +140,13 @@ def get_anime_info(self, anime_id: Union[str, int]) -> AnimeInfo | None:   # amb
 ```
 
 - `typing.List/Optional/Union/Dict/Set/Tuple` — mayoritario.
-- Sintaxis 3.10 (`X | None`) — en `animeflv.py:179`, `animeav1.py:177`, `main_window.py:60,66,70`,
-  `searchAnimes.py:41-42`, `anime_window.py:277-278,258`.
-- `tuple[int, int]` en minúscula — `utils.py:185,198`.
+- Sintaxis 3.10 (`X | None`) — en `animeflv.py:178`, `animeav1.py:177`, `main_window.py,66,70`,
+  `searchAnimes.py`, `anime_window.py,258`.
+- `tuple[int, int]` en minúscula — `utils.py,198`.
 
 **El proyecto requiere Python 3.10+.** ✅ Entorno verificado: `biblio_anime_env` usa **Python 3.10.6**.
 
-⚠️ Anotaciones incorrectas que conviven con el código: `sqlite.py:122` declara `-> (bool, list)`, que
+⚠️ Anotaciones incorrectas que conviven con el código: `sqlite.py` declara `-> (bool, list)`, que
 en Python es una **tupla literal**, no un tipo. No lo copies; usa `Tuple[bool, list]`.
 
 ---
@@ -170,9 +156,9 @@ en Python es una **tupla literal**, no un tipo. No lo copies; usa `Tuple[bool, l
 📖 No hay `logging` en ningún módulo. Convenciones observadas:
 
 ```python
-print(f"Error al descargar el poster de {anime.id}: {e}")                 # utils.py:109
-print(f"[{provider.PROVIDER_ID.value}] Fallo en '{method_name}': {exc}")  # animeProviderMgr.py:317
-print(f"{self.anime_info.title} añadido a favoritos.")                    # anime_window.py:885
+print(f"Error al descargar el poster de {anime.id}: {e}")                 # utils.py
+print(f"[{provider.PROVIDER_ID.value}] Fallo en '{method_name}': {exc}")  # animeProviderMgr.py
+print(f"{self.anime_info.title} añadido a favoritos.")                    # anime_window.py
 ```
 
 - Errores: `f"Error al <acción>: {excepción}"`.
@@ -283,7 +269,7 @@ class MiVistaButton(utilsButtons.SidebarButton):
         AnimeWindowViewer(self.main_window, anime_clicked).display_anime_info()
 ```
 
-Registro en `gui/main_window.py:130-135`:
+Registro en `gui/main_window.py`:
 
 ```python
 self.__mi_vista_button: MiVistaButton = MiVistaButton(self, icon_path, sidebar_button_row + 7,
@@ -291,8 +277,8 @@ self.__mi_vista_button: MiVistaButton = MiVistaButton(self, icon_path, sidebar_b
 ```
 
 ⚠️ Por debajo de las 6 vistas, la sidebar coloca ya **cuatro** controles: la etiqueta y el
-desplegable de **proveedor** con su **pin** (`main_window.py:160-214`), y la etiqueta y el
-desplegable de **apariencia** (`:216-229`). Si añades una séptima vista, **desplaza los cuatro**.
+desplegable de **proveedor** con su **pin** (`main_window.py`), y la etiqueta y el
+desplegable de **apariencia**. Si añades una séptima vista, **desplaza los cuatro**.
 
 ⚠️ Ojo con las filas: `create_sidebar_frame()` da `weight=1` a la fila **8**, que es el espaciador que
 empuja esos controles al fondo. Con `sidebar_button_row = 1`, el primer hueco utilizable por debajo
@@ -390,12 +376,12 @@ class MiSitioSingleton:
 un módulo del mismo nombre que la carpeta.
 
 ```
-src/APIs/<sitio>/__init__.py        ← vacío
-src/APIs/<sitio>/<sitio>.py
+src/APIs/anime/<sitio>/__init__.py  ← vacío      (los de manga, en src/APIs/manga/<sitio>/)
+src/APIs/anime/<sitio>/<sitio>.py
 src/gui/sidebarButtons/<vista>/__init__.py   ← vacío
 src/gui/sidebarButtons/<vista>/<vista>.py
 ```
 
-⚠️ **Deja los `__init__.py` vacíos.** ✅ Los **18** de `src/` lo están hoy (0 bytes). El último con
+⚠️ **Deja los `__init__.py` vacíos.** ✅ Los **30** de `src/` lo están hoy (0 bytes). El último con
 contenido era `watchingAnimes/__init__.py`, con un stub `class WatchingAnimeButton: pass` que
 ensombrecía a la clase real; se vació el 2026-08-07 en `e6d1a73`.

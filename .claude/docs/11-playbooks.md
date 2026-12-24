@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-10-28 · rama `release/0.5.0` · último commit de código **`7bbbb3c`** |
-| **Última revisión** | 2026-11-08 (**citas a trampas**): las citas a [10](10-invariantes-y-trampas.md) siguen su renumeración (37 trampas), y las de las trampas que pasaron a [05](05-proveedores-y-scraping.md) o a [09 §6m](09-verificacion-y-pruebas.md) apuntan allí. Antes, 2026-10-28 (**versión 0.5.0**): §1 — una vista nueva calcula su **firma** y construye en la página de `show_view()`, nunca en `content_frame`; §3 — el proveedor define también **`PROVIDER_SHORT_NAME`** (cuatro atributos) y puede sobrescribir `get_anime_relations` y `_genre_from_slug`, y declarar `RELATIONS_CARRY_FORMAT`; §4 — los campos `format` y `related` como ejemplo de campo que **no** se persiste, y anclas al día; §6 — `hiddenimports` a **43**. Antes, 2026-10-27 (**conexiones por hilo**): `hiddenimports` pasa a **40** nombres con `utils.http_session`, y el `_fetch` de §3 pide con `thread_session()`. Antes, 2026-10-27 (**refresco de episodios**): `hiddenimports` pasa a **39** nombres con `gui.episode_refresher`. Antes, 2026-10-20 (**reproductor in-app**): **§9 nuevo, «Añadir un resolutor»**, con MP4Upload como caso real; **§6** gana la DLL de libmpv en `binaries`, `hiddenimports` a **37** y sus anclas al día. Antes, 2026-08-17: **§6 reescrito** — 8 pasos en vez de 6, con la verificación compilando, la regla de no volver a meter datos de usuario en `datas`, la copia de los ficheros legales tras `COLLECT` y la regeneración de `THIRD-PARTY-NOTICES.txt`. Antes, 2026-08-16: §2 reescrito con el **caso real ya ejecutado** (`provider_id` en medio del enum, con reconstrucción de tabla) y §3 con el paso 0 nuevo — añadir un proveedor empieza por `AnimeProviderId` |
+| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
+| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): §1 reescrita —una vista nueva se registra por `DestinationKey` y lee de su fuente—, §3 con las rutas nuevas y el camino de un sitio de manga, y §6 con el recuento de hoy y lo que hay que probar del manga en el `.exe` |
 | **Cubre** | recetas operativas sobre los módulos de `src/` + `MiBibliotecaAnime.spec` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -21,51 +21,26 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 |---|---|
 | `src/gui/sidebarButtons/<vista>/__init__.py` | crear **vacío** |
 | `src/gui/sidebarButtons/<vista>/<vista>.py` | crear (plantilla en [08 §7.2](08-convenciones-y-estilo.md)) |
-| `resources/images/utils/<icono>.png` | añadir el icono |
-| `src/gui/main_window.py` | importar (`:20-25`) e instanciar (`:159-164`) |
-| `MiBibliotecaAnime.spec` | añadir a `hiddenimports` (`:21-36`) |
+| `src/gui/media_mode.py` | su miembro en `DestinationKey`, en el puesto en que sale en la barra |
+| `src/gui/media_source.py` | sus textos en `MediaTexts` y, si pide algo nuevo, un método en `LibrarySource` o `CatalogSource` |
+| `src/gui/anime_source.py` y `src/gui/manga/manga_source.py` | sus textos, su icono y ese método, en cada medio que la tenga |
+| `src/gui/main_window.py` (`load_sidebar_buttons()`) y `src/gui/manga/manga_hub.py` (`build_context()`) | instanciarla en el `MediaContext`, con su contador si lo lleva |
+| `MiBibliotecaAnime.spec` | añadir a `hiddenimports` |
 
 **Pasos**
 
 1. Copia la plantilla de [08 §7.2](08-convenciones-y-estilo.md). El módulo **debe** llevar la cabecera
    `__author__/__subsystem__/__module__/__version__/__info__` con `__subsystem__ = "sidebarButtons"`.
-2. Hereda de `utilsButtons.SidebarButton`; implementa **`show_frame()`** (punto de entrada
-   programático) y `show_<vista>()` (el `command`).
-   🆕 **Desde la 0.5.0 (B13) la vista no construye en `content_frame`**: lee sus datos, calcula su
-   **firma** —todo lo que pinta, sacado de lo que acaba de leer; para filas guardadas,
-   `saved_rows_signature()`— y llama a `page = self.main_window.show_view(self, firma)`. Si `page` es
-   `None`, la página conservada ya está a la vista y **no se construye nada**; si no, construye **en
-   `page`**. Lo que solo cambie la propia vista (un orden, un filtro) se deja **fuera** de la firma
-   ([06 §5](06-gui-y-vistas.md), [03 §18](03-flujos-de-ejecucion.md)).
-3. Respeta el reparto de filas de `content_frame` ([06 §4](06-gui-y-vistas.md)): la rejilla de
-   resultados va en `row=5`.
-4. Registra en `main_window.py:159-164` con `sidebar_button_row + 7`:
-
-   ```python
-   self.__mi_vista_button: MiVistaButton = MiVistaButton(self, icon_path,
-                                                         sidebar_button_row + 7,
-                                                         sidebar_button_column)
-   ```
-
-5. ⚠️ **Desplaza los controles del fondo de la sidebar.** Reparto real hoy (con
-   `sidebar_button_row = 1`), corregido el 2026-08-06:
-
-   | Fila | Contenido |
-   |---|---|
-   | `+7` (**8**) | ⚠️ **espaciador con `weight=1`** — no metas nada aquí |
-   | `+8` (9) | etiqueta «Proveedor de anime:» |
-   | `+9` (10) | frame con el desplegable de proveedor **y su pin** |
-   | `+10` (11) | etiqueta «Apariencia:» |
-   | `+11` (12) | desplegable de tema |
-
-   Una séptima vista va en `+7`… que es justo el espaciador: hay que mover **las cinco filas** de
-   abajo una posición y reconfigurar el `grid_rowconfigure(8, weight=1)` de `create_sidebar_frame()`
-   a la fila nueva. No basta con tocar el selector de apariencia.
-6. Si la vista muestra pósters propios, decide su carpeta en `resources/images/<categoría>/` y
-   **añádela a `POSTER_FOLDERS` (`utils.py:212`)**, que es donde busca `find_cached_poster_path()`, o el póster se bajará de la red cada vez
-   (regla R4). Esa lista tiene hoy las 6 categorías existentes; se olvidó `watching` durante meses,
-   así que es un paso fácil de saltarse. Si además creas un `AnimeStatus` nuevo, la carpeta sale de
-   `status.name.lower()` (`utils.py:53-60`, y ahora también `move_anime_poster_by_status:62-79`) y el olvido es aún más silencioso.
+2. Hereda de `utilsButtons.SidebarButton` y recibe **una fuente**, no la persistencia ni un proveedor
+   ([01 I13](01-arquitectura.md)).
+3. Implementa **`show_frame()`**: pide sus `LibraryItem` a la fuente, calcula su **firma** —normalmente la tupla de esos
+   ítems— y llama a `page = self.main_window.show_view(self, firma)`. Si `page` es `None`, la página conservada ya está a
+   la vista y **no se construye nada**; si no, construye **en `page`**. Lo que solo cambie la propia vista (un orden, un
+   filtro) se deja **fuera** de la firma ([06 §5](06-gui-y-vistas.md), [03 §18](03-flujos-de-ejecucion.md)).
+4. Los colores del medio llegan en `source.accent`; pásalos a los componentes con `accent=`.
+5. La barra se coloca sola: no hay filas que mover.
+6. Si la vista de **anime** muestra pósters propios, su carpeta va en `POSTER_FOLDERS` (`utils.py`), o el póster se bajará
+   de la red cada vez (regla R4). Los de manga van por `CoverStore` (regla R30).
 
 **Checklist**
 
@@ -145,7 +120,7 @@ aplica en un sitio y se olvida en el otro.
 
 **Pasos**
 
-1. **Añade el miembro a `AnimeField`** (`:28-57`). Al final es más barato: la migración usa
+1. **Añade el miembro a `AnimeField`**. Al final es más barato: la migración usa
    `ALTER TABLE ADD COLUMN` sin mover datos. En medio **también funciona** —reconstruye la tabla en una
    transacción, copiando por nombre de columna— y a veces es lo correcto: `provider_id` fue en segunda
    posición porque forma parte de la identidad de la fila, y el coste lo paga el motor una sola vez.
@@ -156,21 +131,21 @@ aplica en un sitio y se olvida en el otro.
 
    `SCHEMA` se deriva de `AnimeField`, así que no hay que tocarla.
 
-2. Añade el campo a `AnimeRecord` (`:63-83`), **con valor por defecto** y **después** de los que ya
+2. Añade el campo a `AnimeRecord`, **con valor por defecto** y **después** de los que ya
    tienen default (regla de las dataclasses). ⚠️ Aquí el orden **no** tiene que coincidir con el del
    enum: `provider_id` está el penúltimo en la dataclass y el segundo en el enum, y es correcto. Lo que
    importa posicionalmente es `FIELDS`, no los atributos de Python. Ojo: `id` es el último campo
-   hoy (`:83`).
-3. Añádelo a `to_db_dict()` (`:88-110`) en la **misma posición** que en el enum. Esta sí es
+   hoy.
+3. Añádelo a `to_db_dict()` en la **misma posición** que en el enum. Esta sí es
    posicional (trampa 1).
-4. Añádelo a `from_db_dict()` (`:112-150`) con un default tolerante — los registros que ya existían
+4. Añádelo a `from_db_dict()` con un default tolerante — los registros que ya existían
    recibirán `NULL`: `data.get(AnimeField.USER_RATING.column, 0) or 0`.
 
    💡 Si el campo es un **enum**, no lo conviertas ahí: hazle un helper que degrade a `None` ante un
-   valor desconocido, como `_provider_id_from_db` (`:153-171`). Un valor huérfano en una fila no puede
+   valor desconocido, como `_provider_id_from_db`. Un valor huérfano en una fila no puede
    impedir leer la biblioteca entera.
 5. **Opcional**: si quieres que los registros existentes reciban un valor concreto en vez de `NULL`,
-   declara el default en el `TableSchema` de `SCHEMA` (`:250-256`). El valor es una **expresión SQL
+   declara el default en el `TableSchema` de `SCHEMA`. El valor es una **expresión SQL
    literal**, así que las cadenas van entrecomilladas:
 
    ```python
@@ -205,7 +180,7 @@ aplica en un sitio y se olvida en el otro.
 
 ## §2b — Añadir una tabla nueva
 
-1. Declara su `TableSchema` y añádelo a `AnimesPersistence.SCHEMA` (`:250-256`):
+1. Declara su `TableSchema` y añádelo a `AnimesPersistence.SCHEMA`:
 
    ```python
    TableSchema(
@@ -282,19 +257,21 @@ la sesión, y un **pin** al lado escribe en `DB_user.db`.
 
 ## §3 — Añadir un proveedor nuevo
 
+Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras reglas: [14 §1.2 y §1.10](14-manga.md).
+
 **Ficheros a tocar**
 
 | Fichero | Acción |
 |---|---|
-| `src/APIs/common/models.py` | 🆕 **miembro nuevo en `AnimeProviderId`** (`:18-31`) |
-| `src/APIs/<sitio>/__init__.py` | crear **vacío** |
-| `src/APIs/<sitio>/<sitio>.py` | crear (plantilla en [08 §7.3](08-convenciones-y-estilo.md)) |
-| `src/gui/main_window.py` | importar (`:14-16`) y registrar (`:47-49`) |
-| `MiBibliotecaAnime.spec` | `hiddenimports` (`:21-36`) |
+| `src/APIs/common/models.py` | 🆕 **miembro nuevo en `AnimeProviderId`** |
+| `src/APIs/anime/<sitio>/__init__.py` | crear **vacío** |
+| `src/APIs/anime/<sitio>/<sitio>.py` | crear (plantilla en [08 §7.3](08-convenciones-y-estilo.md)) |
+| `src/gui/main_window.py` | importar y registrar |
+| `MiBibliotecaAnime.spec` | `hiddenimports` |
 
 **Pasos**
 
-0. 🆕 **Añade el miembro a `AnimeProviderId`** (`models.py:18-31`). Desde el 2026-08-16 `PROVIDER_ID`
+0. 🆕 **Añade el miembro a `AnimeProviderId`** (`models.py:16-24`). Desde el 2026-08-16 `PROVIDER_ID`
    es un enum, no una cadena, y su `value` es **lo que se persiste** en `ANIMES.provider_id` y en
    `USER_SETTINGS`:
 
@@ -311,7 +288,7 @@ la sesión, y un **pin** al lado escribe en `DB_user.db`.
    desconocido» (se degradan a `None`, [04 §4](04-modelo-de-datos.md)). Elige el slug corto y estable
    a la primera y no lo toques.
 
-   Saltarse este paso no compila: `__init_subclass__` (`animeProviderMgr.py:71-75`) rechaza un
+   Saltarse este paso no compila: `__init_subclass__` (`provider_base.py`) rechaza un
    `PROVIDER_ID` que no sea miembro del enum, **al importar** el módulo.
 1. Explora el sitio **antes** de escribir código: ¿HTML clásico (selectores CSS) o framework JS
    (payload embebido)? Es la decisión que determina toda la implementación
@@ -332,7 +309,7 @@ la sesión, y un **pin** al lado escribe en `DB_user.db`.
 3. Implementa los **5 métodos**. Devuelve siempre tipos de `APIs.common.models`.
    🆕 *(0.5.0)* En la ficha, rellena **`format`** y **`related`** si el sitio los da: `related` es una
    lista de `RelatedAnime` (`[]` si no tiene) y lo que no sea precuela, secuela o versión alternativa
-   va como `OTHER` ([05 §1](05-proveedores-y-scraping.md), [05 §3](05-proveedores-y-scraping.md)).
+   va como `OTHER` ([05 §1 y §3](05-proveedores-y-scraping.md)).
    Si el sitio **no sabe** dar relaciones, déjalo en `None` y la ficha no enseñará la pestaña. Tres
    piezas opcionales: sobrescribe **`get_anime_relations`** si la ficha completa cuesta más de una
    petición (los episodios aparte, como JKAnime); sobrescribe **`_genre_from_slug`** si traduces
@@ -377,7 +354,7 @@ la sesión, y un **pin** al lado escribe en `DB_user.db`.
 6. **Documenta el orden de `episodes`** que devuelve `get_anime_info` — afecta al corte `[:25]` de la
    ficha y a lo que se guarda en BD (trampas 3 y 6).
 7. Crea el `<Sitio>Singleton` (patrón en `animeav1.py:361-367`).
-8. Registra en `main_window.py:47-49`. **El orden importa**: define la secuencia de fallback.
+8. Registra en `main_window.py`. **El orden importa**: define la secuencia de fallback.
 
    ```python
    self.anime_provider_mgr.register(AnimeAV1Singleton(), default=True)
@@ -428,21 +405,21 @@ la sesión, y un **pin** al lado escribe en `DB_user.db`.
 | Fichero | Acción |
 |---|---|
 | `src/APIs/common/models.py` | campo nuevo, **con default** |
-| `src/APIs/animeav1/animeav1.py` + `animeflv.py` | rellenarlo (o dejarlo en el default) |
+| `src/APIs/anime/animeav1/animeav1.py` + `animeflv.py` | rellenarlo (o dejarlo en el default) |
 | `src/dataPersistence/animesPersistence.py` | solo si debe persistirse → **haz también §2** |
 | las vistas que lo muestren | |
 
 **Pasos**
 
 1. Añade el campo **al final** de la dataclass y **con valor por defecto** (`AnimeInfo` en
-   `models.py:149-163`), o romperás todas las construcciones posicionales existentes. Es lo que se
+   `models.py`), o romperás todas las construcciones posicionales existentes. Es lo que se
    hizo con `format` y `related` en la 0.5.0.
 2. `AnimeInfo` se construye en los tres proveedores (búscalo con `git grep -n "AnimeInfo(" -- src/`:
    hoy, además, `jkanime.__get_anime_page` y `__parse_directory_entry`) y en la GUI a partir de filas
    guardadas (`anime_window.py`, `pendingAnimes.py`). Comprueba también las **copias**:
    `dataclasses.replace()` y `deepcopy` conservan el campo; una construcción a mano, no.
 3. Si debe persistirse, **no basta con el modelo**: hay que tocar `AnimeField`, `AnimeRecord`,
-   `to_db_dict`, `from_db_dict` y `from_anime_info` (`:151-172`) — sigue §2. La migración de la BD ya
+   `to_db_dict`, `from_db_dict` y `from_anime_info` — sigue §2. La migración de la BD ya
    es automática.
 4. Si es opcional y un proveedor no lo tiene, déjalo en `None` — es el patrón de `synopsis`,
    `genres` y `episodes`. Si «no tiene» y «no se sabe» significan cosas distintas para la interfaz,
@@ -507,26 +484,14 @@ la barra diagonal del icono «sin conexión».
 
 **Pasos**
 
-1. **Revisa `hiddenimports`.** ✅ **Al día el 2026-12-24**: **44** nombres —el último, `utils.threads`—. El 2026-10-28 eran 43 —la 0.5.0 añadió `gui.franchise_service`, `gui.components.tab_bar` y `gui.components.franchise_cards`—, auditados con AST en las dos direcciones. Antes, el 2026-10-27, **40** —las conexiones por hilo añadieron `utils.http_session`—. Antes, **39** —el refresco de episodios añadió `gui.episode_refresher`—. Antes, ✅ **al día el 2026-10-21**: **38** nombres —la auditoría de rendimiento añadió `gui.components.order_menu`—, auditados con AST en las dos direcciones. Antes, ✅ **al día el 2026-10-20**: **37** nombres —36 módulos de `src/` y
-   `mpv`, el binding de libmpv, que `video_player.py` importa **dentro** de `load_mpv()` y el análisis
-   estático no ve—, auditados con AST en las dos direcciones. El reproductor añadió los cinco
-   `APIs.resolvers.*` y `gui.components.video_player`. Antes, ✅ **al día el 2026-08-21**: **30** nombres, auditados en las dos direcciones con AST —todos resuelven a un fichero real de `src/` y ningún módulo de `src/` queda sin declarar, salvo `app.py`, que es el script de entrada. El rediseño añadió `gui.theme` y los **11** `gui.components.*`. 🔴 **Todo módulo nuevo bajo `src/` hay que declararlo aquí**, o el `.exe` compila y revienta al arrancar. Antes, Entre el 2026-08-06 y el
-   2026-08-07 se añadieron `APIs.animeav1.animeav1`, `APIs.jkanime.jkanime`,
-   `APIs.common.animeProviderMgr`, `APIs.common.models` y `dataPersistence.userPersistence`; se
-   corrigió `gui.anime_windows` → `gui.anime_window` (`d99a2ee`) y se retiró el fantasma
-   `gui.sidebarButtons.sidebarButton` (`ae126fd`).
+1. **Revisa `hiddenimports`.** ✅ **Al día el 2026-12-24**: **102** nombres, los 101 módulos de `src/` y `mpv`, que
+   `video_player.py` importa dentro de `load_mpv()`. Auditados con AST en las dos direcciones: todos resuelven a un
+   fichero real y ningún módulo queda sin declarar, salvo `app.py`, que es el script de entrada. 🔴 **Todo módulo nuevo se
+   añade aquí**: `gui.manga` se importa dentro de una función, así que lo que falte no se nota al arrancar, sino al
+   entrar en el modo manga ([trampa 12a](10-invariantes-y-trampas.md)).
 
-   ✅ Comprobado el 2026-08-07: los **18** nombres declarados resuelven a ficheros reales de `src/`.
-   El único módulo de `src/` que no figura es `app.py`, y es correcto: es el *script de entrada*, no
-   un import oculto.
-
-   Al añadir un módulo nuevo, añádelo aquí también — este playbook es el sitio donde se comprueba.
-
-   ✅ **Comprobado compilando el 2026-08-17**: `pyinstaller MiBibliotecaAnime.spec` termina sin
-   errores y el `.exe` resultante arranca. Hasta esa fecha la lista solo se había verificado
-   resolviendo cada nombre a su fichero.
-
-2. Sube `APP_VERSION` (`:3`) — determina el nombre de `dist/MiBibliotecaAnime_v<X>/`.
+2. Sube `APP_VERSION` — determina el nombre de `dist/MiBibliotecaAnime_v<X>/`. La versión va escrita también en el
+   `USER_AGENT` de `mangadex.py` y de `anilist.py`.
 2b. 🆕 **Pon `vendor/libmpv-2.dll` en su sitio** con `python tools/actualizar_libmpv.py --tag <etiqueta>
    --apply` (o a mano, con el paso 4 del `README.md`: URL, nombre del `.7z` y sha256). La herramienta
    la descarga de la release de shinchiro, la **prueba** con python-mpv (un vídeo y un audio
@@ -540,7 +505,7 @@ la barra diagonal del icono «sin conexión».
    `README.md` (o si falta alguna de las dos), remitiendo a la herramienta. Es local y no mira si hay
    una DLL más reciente: actualizar sigue siendo una decisión, no algo que pase al compilar.
    No está en el repositorio (120 MB) y el `.spec` **para con `SystemExit`** si falta, en
-   vez de compilar un `.exe` que lo abriría todo en el navegador. Va en `binaries` (`:21`) con
+   vez de compilar un `.exe` que lo abriría todo en el navegador. Va en `binaries` con
    destino **`vendor`**, no `'.'`: `load_mpv()` la busca en `get_resource_path("vendor")`, que en el
    `.exe` es `_internal/vendor` ([trampa 12e](10-invariantes-y-trampas.md)). Suma **~115 MB** a
    `dist/` (38 → 153 MB el 2026-10-20).
@@ -548,11 +513,11 @@ la barra diagonal del icono «sin conexión».
    `resources/images/utils`. No vuelvas a añadir `resources/DB` ni las carpetas de pósters: la app
    las crea sola en el primer arranque, y empaquetarlas distribuye la biblioteca personal del
    desarrollador ([10 § trampa 12c](10-invariantes-y-trampas.md)).
-4. Revisa que toda carpeta nueva de recursos **de solo lectura** esté en `datas` (`:24`).
+4. Revisa que toda carpeta nueva de recursos **de solo lectura** esté en `datas`.
    ⚠️ Los destinos son relativos a `_internal/`, no a la carpeta del `.exe`
    ([10 § trampa 12d](10-invariantes-y-trampas.md)).
 5. **Si añades un fichero que el usuario final deba ver** (licencias, LÉEME), no lo pongas en
-   `datas`: añádelo al bucle posterior a `COLLECT` (`:122-124`), que copia al primer nivel usando
+   `datas`: añádelo al bucle posterior a `COLLECT`, que copia al primer nivel usando
    `DISTPATH`. Hoy copia `LICENSE`, `LEEME.txt` y `THIRD-PARTY-NOTICES.txt`.
 6. **Regenera `THIRD-PARTY-NOTICES.txt` si has tocado `requirements.txt`** — caduca en cuanto cambia
    una dependencia. Se construye leyendo los `LICENSE` reales de `biblio_anime_env/Lib/site-packages`,
@@ -564,7 +529,7 @@ la barra diagonal del icono «sin conexión».
    pyinstaller MiBibliotecaAnime.spec
    ```
 
-8. Para depurar: cambia `console=False` → `console=True` (`:96`) y verás los `print`. 🆕 Es la
+8. Para depurar: cambia `console=False` → `console=True` y verás los `print`. 🆕 Es la
    única forma de ver por qué un servidor acaba en el navegador desde el `.exe`
    ([05 §9](05-proveedores-y-scraping.md)).
 
@@ -580,6 +545,9 @@ la barra diagonal del icono «sin conexión».
       JKAnime), y un servidor con ↗ abre el navegador.
 - [ ] 🆕 `Get-Process -Module` del `.exe` lista `…\_internal\vendor\libmpv-2.dll`, con la DLL **fuera**
       de `%PATH%`.
+- [ ] 🆕 **El modo manga abre**, se lee un capítulo de cada sitio y, en otra copia limpia, «Buscar el manga» funciona **sin
+      haber entrado nunca** en el modo.
+      `.claude/plan-manga/arnes/en_exe.sh` compila un `.exe` igual que se maneja solo y recorre todo esto.
 - [ ] Comprobado en una máquina **sin** el entorno de desarrollo.
 - [ ] `dist/MiBibliotecaAnime_v<X>/` **no** contiene ningún `.db` ni `.jpg`
       (`find dist/… -name "*.db" -o -name "*.jpg"` → 0).
@@ -601,7 +569,7 @@ la barra diagonal del icono «sin conexión».
      selectores.
    - AnimeFLV: revisa los selectores de [05 §4](05-proveedores-y-scraping.md).
 4. Si solo falla uno, el fallback debería taparlo: comprueba que el otro esté registrado
-   (`main_window.py:48-49`).
+   (`main_window.py`).
 
 ---
 
