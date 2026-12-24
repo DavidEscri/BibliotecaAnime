@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-APP_VERSION = "0.5.2"
+APP_VERSION = "0.5.3"
 
 block_cipher = None
 
@@ -85,6 +85,7 @@ a = Analysis(
         'utils.buttons.utilsButtons',
         'utils.db.sqlite',
         'utils.http_session',
+        'utils.threads',
         'utils.utils',
         # El binding de libmpv: video_player lo importa dentro de load_mpv(), después de poner la DLL en la ruta, y el análisis estático no lo ve.
         'mpv'

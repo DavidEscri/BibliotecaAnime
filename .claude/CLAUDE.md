@@ -18,7 +18,7 @@ internamente lo pedido usando [`.claude/COMO-PEDIR-TAREAS.md`](COMO-PEDIR-TAREAS
    primero que hay que aclarar, y lo que más cambia el tamaño del trabajo.
 3. **Ficheros exactos y frontera de alcance.** Las 4 vistas de estado son casi idénticas línea por
    línea: decide si la tarea afecta a una o a las cuatro.
-4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (**37** trampas y **27** reglas con su
+4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (**37** trampas y **28** reglas con su
    síntoma) **antes** de investigar desde cero; si lo que falla es un sitio o un hoster, también con
    `docs/05`, y si es un script de verificación o una medición, con `docs/09 §6m`.
 5. **Nivel de verificación** — ejecutar la GUI · script en el scratchpad · solo lectura. No hay
@@ -672,6 +672,9 @@ lo que daba por hecho la investigación previa. Detalle completo en
   conexión. Gana quien pide varias cosas seguidas —precarga, refresco, el pool de pósters—; un hilo
   de una sola petición abre la suya como antes. ⚠️ **Donde hagan falta cookies no sirve**: la ficha
   de JKAnime sigue con su `Session` propia para el CSRF ([`docs/07 §1c`](docs/07-concurrencia-e-hilos.md)).
+- 🔴 **Desde el hilo de Tk, los hilos se lanzan con `start_thread()`** (`utils/threads.py`, 2026-12-24),
+  nunca con `threading.Thread(...).start()`: si el recolector suelta la imagen de un widget destruido
+  en el hilo que está arrancando, **la aplicación se congela** ([regla R28](docs/10-invariantes-y-trampas.md)).
 - Para reprogramar trabajo en el hilo de UI, usar `self.after(delay, callback)`.
 - ⚠️ **El `time.sleep(0.1)` tras `clear_frame()` desapareció de las seis vistas.** Solo estaba para que
   `winfo_width()` no valiera 1 al calcular columnas; con rejillas de número fijo no se mide nada. **No
@@ -698,13 +701,13 @@ lo que daba por hecho la investigación previa. Detalle completo en
 
 ## Notas de mantenimiento
 
-- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **43** nombres desde el 2026-10-28 —42 módulos
+- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **44** nombres desde el 2026-12-24 —43 módulos
   de `src/` y `mpv`, que `video_player.py` importa **dentro** de `load_mpv()` y el análisis estático no
   ve—. ✅ Auditado con AST en las dos direcciones el 2026-10-28: todos resuelven a ficheros reales y **ningún módulo
   de `src/` queda sin declarar** salvo `app.py`, que es el script de entrada. El reproductor añadió los
   cinco `APIs.resolvers.*` y `gui.components.video_player`; la auditoría de rendimiento,
   `gui.components.order_menu`; el refresco de episodios, `gui.episode_refresher`; las conexiones por
-  hilo, `utils.http_session`; la 0.5.0, `gui.franchise_service`, `gui.components.tab_bar` y
+  hilo, `utils.http_session`; el lanzador de hilos, `utils.threads`; la 0.5.0, `gui.franchise_service`, `gui.components.tab_bar` y
   `gui.components.franchise_cards`. 🔴 **Todo módulo nuevo bajo `src/` hay que
   declararlo aquí**, o el `.exe` compila y revienta al arrancar.
 - **`binaries`** lleva `('vendor/libmpv-2.dll', 'vendor')` —destino **`vendor`**, no `'.'`—, porque
@@ -885,7 +888,7 @@ Guía de colaboración (cómo plantear una tarea en este repo, qué asumo por de
 cambian mi comportamiento): [`.claude/COMO-PEDIR-TAREAS.md`](COMO-PEDIR-TAREAS.md).
 
 **Antes de tocar cualquier cosa, lee [`docs/10-invariantes-y-trampas.md`](docs/10-invariantes-y-trampas.md)**
-— **37** trampas con su síntoma observable y **27** reglas que sostienen arreglos. Lo que no es
+— **37** trampas con su síntoma observable y **28** reglas que sostienen arreglos. Lo que no es
 del código vive en su documento: el comportamiento de los sitios y los hosters, en
 [`docs/05`](docs/05-proveedores-y-scraping.md); lo que engaña a un script de verificación o a una
 medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
@@ -902,7 +905,7 @@ medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
 | [docs/07-concurrencia-e-hilos.md](docs/07-concurrencia-e-hilos.md) | Qué corre en qué hilo, reglas y carreras conocidas |
 | [docs/08-convenciones-y-estilo.md](docs/08-convenciones-y-estilo.md) | Cabecera obligatoria, singletons, **plantillas copiables** |
 | [docs/09-verificacion-y-pruebas.md](docs/09-verificacion-y-pruebas.md) | Cómo probar cada capa sin GUI; scripts listos; **lo que engaña a un script (§6m)**; checklist manual |
-| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** **37** trampas con síntoma observable y **27** reglas |
+| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** **37** trampas con síntoma observable y **28** reglas |
 | [docs/11-playbooks.md](docs/11-playbooks.md) | Recetas: añadir vista, columna, proveedor, campo, **resolutor**; empaquetar |
 | [docs/12-deuda-tecnica-y-roadmap.md](docs/12-deuda-tecnica-y-roadmap.md) | TODOs con `fichero:línea`, discrepancias, riesgos, roadmap técnico **y licencia/cumplimiento de la distribución (§7)** |
 | [docs/13-selector-de-proveedor.md](docs/13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14). **Léelo antes de tocar `animeProviderMgr.py`, `main_window.py` o `anime_window.py`** |

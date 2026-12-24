@@ -28,6 +28,7 @@ from typing import Callable, Deque, Dict, Iterable, List, Optional, Set, Tuple
 from APIs.common.animeProviderMgr import AnimeProviderManager
 from APIs.common.models import AnimeInfo, AnimeProviderId, EpisodeInfo
 from dataPersistence.animesPersistence import AnimeRecord, AnimesPersistence
+from utils.threads import start_thread
 
 
 class EpisodeRefresher:
@@ -114,7 +115,7 @@ class EpisodeRefresher:
                     providers_to_start.append(provider_id)
 
         for provider_id in providers_to_start:
-            threading.Thread(target=self.__work, args=(provider_id,), daemon=True).start()
+            start_thread(self.__work, provider_id)
 
     def cached_info(self, anime_id: str, provider_id: Optional[AnimeProviderId]) -> Optional[AnimeInfo]:
         """La ficha que trajo el último refresco, si es de ese proveedor y sigue fresca.

@@ -4,7 +4,7 @@
 |---|---|
 | **Fecha** | 2026-10-28 · rama `release/0.5.0` · último commit de código **`7bbbb3c`** |
 | **Última revisión** | 2026-11-08 (**citas a trampas**): las citas a [10](10-invariantes-y-trampas.md) siguen su renumeración (37 trampas), y las de las trampas que pasaron a [05](05-proveedores-y-scraping.md) o a [09 §6m](09-verificacion-y-pruebas.md) apuntan allí. Antes, 2026-10-30 (**el reproductor no congela la ventana**): `video_player.py` gana `mpv_load_finished()` y el cerrojo de `load_mpv()`; la ficha, `__load_player_library()` y `__show_episode_loading()`; recuentos (**16 959 → 16 995**). Antes, 2026-10-29 (**estabilizar la 0.5.0**): recuentos de `anime_window.py`, `anime_row.py`, `sidebar.py`, las vistas «Viendo», «Pendientes» y «Buscar», `tab_bar.py` y `franchise_cards.py` (**16 931 → 16 959**); «Buscar» usa `library_status()` (C13) y `AnimeRow` gana `refresh_hover()` (regla R22). Antes, 2026-10-28 (**versión 0.5.0**): **tres módulos nuevos** con su ficha —`gui/franchise_service.py`, `gui/components/tab_bar.py` y `gui/components/franchise_cards.py`—; fichas de `models.py`, `animeProviderMgr.py`, `animeav1.py`, `jkanime.py`, `main_window.py`, `anime_window.py`, `poster_grid.py`, `sidebar.py`, `utils.py`, `utilsButtons.py` y las seis vistas al día; inventario recontado (**13 676 → 16 931** líneas, **43** módulos). Antes, 2026-10-27 (**conexiones y `<Configure>`**, B16-B17): **módulo nuevo `utils/http_session.py`**; `animeav1._fetch` y las descargas de `utils.py` piden con `thread_session()`; `main_window.py` gana `__bind_window_configure()`. Antes, 2026-10-27 (**refresco de episodios**): **módulo nuevo `gui/episode_refresher.py`**; `AnimeRow` y `SidePanel` ganan `update_record()`, y `recentAnimes.py` pierde `__refresh_resume_episodes()`. Antes, 2026-10-20 (**reproductor in-app**): **7 módulos nuevos** —los 6 de `APIs/resolvers/` (5 con contenido + `__init__.py` vacío) y `gui/components/video_player.py`— con su ficha; `main_window.py` y `anime_window.py` ganan su bloque del reproductor; inventario **recontado de cero** (**13 676** líneas en **37** módulos) y con la convención de conteo corregida, porque el commit `cbd2721` dejó la mitad de los ficheros terminando en salto de línea. Antes, 2026-09-02 (**rejillas adaptables y sinopsis**): recuentos rehechos (**11 599 → 11 920**); `poster_grid.py` **234 → 396** —calcula sus columnas del ancho—, `anime_window.py` **1 875 → 1 924** con `wrap_synopsis()`, `pager.py` **247 → 277** con `set_page_size()`, y las cuatro vistas de rejilla ([reglas R12 y R13](10-invariantes-y-trampas.md)). Antes, 2026-09-01 (**abrir la ficha por un episodio**): recuentos rehechos (**11 430 → 11 599**); `anime_window.py` **1 745 → 1 875** con `focus_episode` / `force_ascending` y sus dos métodos nuevos, `anime_row.py` **333 → 349** con la corrección de sus ataduras ([regla R11](10-invariantes-y-trampas.md)), y las dos vistas de cascada. Antes, 2026-09-01 (**ancho de las fichas de género**): recuentos rehechos (**11 403 → 11 430**); `genre_chips.py` **333 → 360** con la aritmética real del ancho de un `CTkButton` ([regla R10](10-invariantes-y-trampas.md)). Antes, 2026-09-01 (**refresco de la banda «Retomar»**): recuentos rehechos (**11 309 → 11 403**); `resume_card.py` estrena `update_record()` en sus **dos** clases y `recentAnimes.py`, `__refresh_resume_episodes()`; la tabla de «cómo abre la ficha» reanclada, que iba ~125 líneas desplazada. Antes, 2026-09-01 (**hover de la lista de episodios**): **ficha de `EpisodeRow` nueva** —no la tenía—, y recuentos rehechos con la convención del documento explicada. Antes, 2026-08-31 (**fondo de la pantalla de carga**): ficha de `MainWindow` reanclada —sus líneas iban ~29 desplazadas—, `show_loading_screen()` descrito de verdad y `__config_main_window()` añadido. Antes, 2026-08-21 (**rediseño de interfaz**): **12 módulos nuevos** en `gui/` —`theme.py` y los 11 de `gui/components/`— con su ficha; recuentos rehechos (**6 245 → 11 309** líneas); `utilsButtons.py` pierde 5 clases y `main_window.py` gana `navigate_to()`. Antes, 2026-08-16 (**columna `provider_id`**): recuentos rehechos — el proyecto pasa de 5 460 a **6 245** líneas; fichas de `models.py`, `animeProviderMgr.py`, `animesPersistence.py`, `utils.py`, `utilsButtons.py`, `main_window.py` y `anime_window.py` actualizadas |
-| **Cubre** | los **63** ficheros `.py` de `src/` (**43** con contenido + **20** `__init__.py` vacíos) |
+| **Cubre** | los **64** ficheros `.py` de `src/` (**44** con contenido + **20** `__init__.py` vacíos) |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al último commit.
@@ -31,6 +31,7 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/utils/db/sqlite.py` | 494 | infraestructura |
 | `src/utils/utils.py` | 343 | infraestructura |
 | `src/utils/http_session.py` | 34 | infraestructura |
+| `src/utils/threads.py` | 46 | infraestructura |
 | `src/utils/buttons/utilsButtons.py` | 200 | GUI |
 | `src/gui/theme.py` | 295 | GUI · tokens |
 | `src/gui/components/sidebar.py` | 518 | GUI · componente |
@@ -522,6 +523,12 @@ conexión entre pósters. El módulo ya no importa `requests`.
 para calcular su firma al entrar ([03 §18](03-flujos-de-ejecucion.md)); costaba 8 ms con `stat`.
 
 ---
+
+## `src/utils/threads.py` 🆕 *(2026-12-24)*
+
+`start_thread(target, *args, daemon=True, name=None)`: lanza un hilo sin que el recolector actúe mientras
+arranca. `collector_paused()`: lo mismo para un bloque de código ajeno. Solo stdlib. Por qué hace falta:
+[regla R28](10-invariantes-y-trampas.md).
 
 ## `src/utils/http_session.py` 🆕 *(2026-10-27)*
 
