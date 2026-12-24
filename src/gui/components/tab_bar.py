@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "tab_bar.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Barra de pestañas con cuerpo perezoso.
@@ -95,15 +95,19 @@ class TabBar(ctk.CTkFrame):
     # ------------------------------------------------------------------
     # API
     # ------------------------------------------------------------------
-    def add_tab(self, key: str, text: str, builder: TabBuilder, count: Optional[int] = None) -> None:
-        """Añade una pestaña al final de la barra, sin construir su contenido.
+    def add_tab(self, key: str, text: str, builder: TabBuilder, count: Optional[int] = None,
+                before: Optional[str] = None) -> None:
+        """Añade una pestaña a la barra, sin construir su contenido.
 
         :param key: Identificador de la pestaña.
         :param text: Lo que se lee en la barra.
         :param builder: Construye el contenido la primera vez que se abre.
         :param count: Número que acompaña al texto, o None para no ponerlo.
+        :param before: Pestaña delante de la que va, si ya está; por defecto, al final.
         """
-        column = len(self.__order)
+        column = self.__order.index(before) if before in self.__order else len(self.__order)
+        for index, other in enumerate(self.__order[column:], start=column + 1):
+            self.__tabs[other].button.grid(row=0, column=index, sticky="s", padx=(TAB_GAP, 0))
         button = ctk.CTkFrame(self.__bar, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT,
                               cursor="hand2")
         button.grid(row=0, column=column, sticky="s", padx=(0 if column == 0 else TAB_GAP, 0))
@@ -127,7 +131,7 @@ class TabBar(ctk.CTkFrame):
         tab = _Tab(key=key, builder=builder, button=button, label=label, count_label=count_label,
                    underline=underline)
         self.__tabs[key] = tab
-        self.__order.append(key)
+        self.__order.insert(column, key)
         self.__bind_tab(tab)
 
         if self.__selected is None:

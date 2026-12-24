@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_window.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La ficha de un manga, hermana de la del anime: las mismas piezas y en el mismo sitio.
@@ -20,13 +20,17 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 import customtkinter as ctk
 from PIL import Image
 
-from APIs.common.manga_models import Capability, MangaGenre, MangaInfo, MangaOrder, MangaProviderId, PublicationStatus
+from APIs.common.manga_models import (Capability, MangaGenre, MangaInfo, MangaOrder, MangaProviderId, PublicationStatus,
+                                      RelatedManga)
 from APIs.common.manga_rules import ChapterEntry, Match, chapter_key, chapter_order, counted_numbers, same_work
 from APIs.common.models import MediaType
+from APIs.common.provider_base import ProviderRegistry
 from dataPersistence.library_status import LibraryStatus
 from dataPersistence.manga_records import MangaRecord
+from gui.components.blurred_popup import BlurredPopup
 from gui.components.chapter_list import ChapterList, ChapterRow, GapRow, Row
 from gui.components.empty_state import EmptyState
+from gui.components.franchise_cards import RelatedCard, RelatedGrid
 from gui.components.media_icons import cover_placeholder, media_icon
 from gui.components.recommendations_tab import Exclusion, RecommendationsTab
 from gui.components.seen_bar import SeenBar
@@ -39,8 +43,9 @@ from gui.library_item import statuses_of
 from gui.manga.manga_catalog import FoundWork
 from gui.manga.manga_source import seal_of
 from gui.manga.manga_texts import (FORMAT_NAMES, PUBLICATION_NAMES, ago_text, chapter_name, chapter_number, chapters_text,
-                                   gap_text, genre_name, group_name, other_titles, people_text, position_text)
+                                   gap_text, genre_name, group_name, other_titles, people_text, plural, position_text)
 from gui.manga.reader_host import ReaderHost
+from gui.manga.site_list import SiteRow, open_site_list
 from gui.manga.work import Work, WorkState
 from gui.media_mode import MANGA_TITLES, DestinationKey
 from gui.media_source import CatalogItem
@@ -59,6 +64,7 @@ TABS_PAD_BOTTOM = 24
 FOCUS_DELAY_MS = 50
 
 TAB_CHAPTERS = "chapters"
+TAB_RELATED = "related"
 TAB_RECOMMENDATIONS = "recommendations"
 
 #: Qué sección es cada estado, para decir dónde está una obra.
@@ -97,12 +103,18 @@ class MangaSheet:
 
         self.__is_painted_ready = False
         self.__is_painted_empty = False
+        #: La sinopsis y los géneros que se han pintado: un sitio puede traer después lo que otro no tenía.
+        self.__painted_texts: tuple = ()
         self.__is_seen_noted = False
         self.__reader: Optional[ReaderHost] = None
         #: Capítulo por el que se entró en el lector.
         self.__opened_key: Optional[str] = None
         self.__provider_label: Optional[ctk.CTkLabel] = None
         self.__place_label: Optional[ctk.CTkLabel] = None
+        self.__sites_button: Optional[ctk.CTkButton] = None
+        self.__site_list: Optional[BlurredPopup] = None
+        #: Tarjeta de cada obra relacionada, por la clave con la que se pide su carátula.
+        self.__related_cards: Dict[str, RelatedCard] = {}
         self.__text: Optional[SheetText] = None
         self.__seen_bar: Optional[SeenBar] = None
         self.__read_button: Optional[ctk.CTkButton] = None
@@ -167,7 +179,21 @@ class MangaSheet:
             self.__rebuild()
             if is_ready:
                 self.__window.after(FOCUS_DELAY_MS, self.__go_to_focus)
+        elif self.__texts_of(self.__work.info) != self.__painted_texts:
+            self.__rebuild_header()
         self.__refresh()
+
+    @staticmethod
+    def __texts_of(info: MangaInfo) -> tuple:
+        return info.synopsis, tuple(info.genres or ())
+
+    def __rebuild_header(self) -> None:
+        """Rehace solo la cabecera: la lista de capítulos se queda como está."""
+        for widget in self.__sheet_widgets():
+            if widget is not self.__tabs:
+                widget.destroy()
+        self.__build_header(self.__window.content_frame)
+        self.__add_recommendations_tab()
 
     def __rebuild(self) -> None:
         """Vuelve a pintar la ficha entera, sin cerrar el lector si está abierto."""
@@ -194,6 +220,7 @@ class MangaSheet:
 
     def __build_header(self, content: ctk.CTkFrame) -> None:
         work, info = self.__work, self.__work.info
+        self.__painted_texts = self.__texts_of(info)
         header = SheetHeader(content, self.__history, accent=MANGA_ACCENT)
         self.__build_cover(header.frame)
         column = header.info
@@ -209,6 +236,9 @@ class MangaSheet:
         self.__provider_label.grid(row=0, column=1, padx=(5, 0))
         self.__place_label = ctk.CTkLabel(who, text="", font=font, text_color=Theme.TXT_3)
         self.__place_label.grid(row=0, column=2, padx=(4, 0))
+        self.__sites_button = ctk.CTkButton(
+            who, text="", width=1, height=24, corner_radius=Metrics.RADIUS_CONTROL, font=Theme.font(Theme.T_SUB[0], True),
+            fg_color=Theme.TRANSPARENT, hover_color=MANGA_ACCENT.soft, text_color=MANGA_ACCENT.base, command=self.__open_sites)
 
         in_spanish = [link.info.title for link in work.links.values()]
         self.__text = SheetText(
@@ -283,6 +313,7 @@ class MangaSheet:
             return
         self.__refresh_header()
         self.__tabs.set_count(TAB_CHAPTERS, self.__work.total_count)
+        self.__add_related_tab()
         if self.__chapters is not None:
             self.__chapters.set_rows(self.__rows())
         if not self.__work.waiting and not self.__is_seen_noted:
@@ -293,7 +324,9 @@ class MangaSheet:
     def __refresh_header(self) -> None:
         work = self.__work
         self.__provider_label.configure(text=self.__site_name())
-        self.__place_label.configure(text=f"· {'En tu biblioteca' if work.statuses else 'Sin guardar'}")
+        self.__place_label.configure(text=f"· {'En tu biblioteca' if work.statuses else 'Sin guardar'} ·")
+        self.__sites_button.configure(text=f"En {plural(len(work.links), 'sitio', 'sitios')} ›")
+        self.__sites_button.grid(row=0, column=3, padx=(2, 0))
         self.__text.set_details(self.__details())
         done, total = work.read_count, work.total_count
         upcoming = work.next_chapter() if total else None
@@ -397,11 +430,17 @@ class MangaSheet:
         """Capítulos siempre delante. «Te puede interesar» no pide nada hasta que se abre."""
         work = self.__work
         self.__chapters = None
+        self.__related_cards = {}
         self.__tabs = TabBar(content, on_change=self.__on_tab, accent=MANGA_ACCENT)
         self.__tabs.grid(row=1, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(TABS_PAD_TOP, TABS_PAD_BOTTOM))
         self.__tabs.add_tab(TAB_CHAPTERS, "Capítulos", self.__build_chapters_tab,
                             count=work.total_count if self.__is_painted_ready else None)
-        if self.__is_painted_ready and self.__recommendation_source() is not None:
+        self.__add_recommendations_tab()
+        self.__add_related_tab()
+
+    def __add_recommendations_tab(self) -> None:
+        """Añade la pestaña si se sabe de qué género es la obra y algún sitio filtra por él."""
+        if self.__is_painted_ready and not self.__tabs.has_tab(TAB_RECOMMENDATIONS) and self.__recommendation_source() is not None:
             self.__tabs.add_tab(TAB_RECOMMENDATIONS, "Te puede interesar", self.__build_recommendations_tab)
 
     def __on_tab(self, key: str) -> None:
@@ -632,6 +671,120 @@ class MangaSheet:
         self.__window.after(0, lambda: (self.__work.undo_auto_finish(), self.__chapters.hide_notice(), self.__refresh()))
 
     # ------------------------------------------------------------------
+    # Dónde está
+    # ------------------------------------------------------------------
+    def __open_sites(self) -> None:
+        # after() para que el botón se vea soltado en la foto que se difumina.
+        self.__window.after(0, self.__show_sites)
+
+    def __show_sites(self) -> None:
+        if self.__site_list is not None or not self.is_on_screen():
+            return
+        popup = self.__site_list = open_site_list(self.__window, self.__site_rows(), self.__close_sites)
+        popup.bind("<Escape>", lambda _event: self.__close_sites())
+        popup.focus_set()
+
+    def __close_sites(self, then=None) -> None:
+        """Cierra la lista y, ya cerrada, hace lo que se haya pulsado en ella."""
+        def _close() -> None:
+            popup, self.__site_list = self.__site_list, None
+            if popup is not None:
+                popup.destroy()
+            if self.__chapters is not None and self.is_on_screen():
+                self.__chapters.focus_rows()
+            if then is not None:
+                then()
+                self.__refresh()
+
+        self.__window.after(0, _close)
+
+    def __site_rows(self) -> List[SiteRow]:
+        """:return: Qué tiene cada sitio, en el orden en que se prefieren."""
+        work, manager, rows = self.__work, self.__hub.provider_mgr, []
+        for provider_id in manager.list_providers():
+            name, link = manager.get_provider_name(provider_id), work.links.get(provider_id)
+            if link is not None:
+                chapters = link.info.chapters or []
+                total = len(counted_numbers(chapter.key for chapter in chapters))
+                last = max((chapter.key for chapter in chapters if not chapter.key.startswith("x:")), key=chapter_order, default=None)
+                detail = f"{chapters_text(total)}{f', hasta el {chapter_number(last)}' if last else ''}" if chapters else "Tiene la ficha, pero ningún capítulo"
+                if chapters and all(chapter.external_url is not None for chapter in chapters):
+                    detail += ", solo en la web oficial"
+                is_main = provider_id is work.main_provider_id
+                rows.append(SiteRow(
+                    name, link.info.title, f"{detail}{' · sirve la ficha' if is_main else ''}",
+                    action_text="" if is_main else "No es la misma",
+                    action=None if is_main else lambda one=provider_id: self.__close_sites(lambda: work.separate(one))))
+            elif provider_id in work.waiting:
+                rows.append(SiteRow(name, "", "Preguntando…", False))
+            elif work.rejected.get(provider_id):
+                rows.append(SiteRow(name, "", "La separaste: no era la misma", False, "Volver a juntarla",
+                                    lambda one=provider_id: self.__close_sites(lambda: work.rejoin(one))))
+            elif provider_id in work.failures or manager.is_paused(provider_id):
+                answer = work.failures.get(provider_id)
+                detail = answer.detail.split(" (")[0] if answer is not None and answer.detail else "no contesta"
+                rows.append(SiteRow(name, "", f"{detail[:1].upper()}{detail[1:]}", False))
+            else:
+                rows.append(SiteRow(name, "", "No la tiene", False))
+        return rows
+
+    # ------------------------------------------------------------------
+    # Relacionados
+    # ------------------------------------------------------------------
+    def __add_related_tab(self) -> None:
+        """Añade la pestaña en cuanto algún sitio dice qué obras tienen que ver con ésta. Si no hay ninguna, no sale."""
+        if self.__is_painted_ready and self.__work.related and not self.__tabs.has_tab(TAB_RELATED):
+            self.__tabs.add_tab(TAB_RELATED, "Relacionados", self.__build_related_tab, count=len(self.__work.related),
+                                before=TAB_RECOMMENDATIONS)
+
+    def __build_related_tab(self, body: ctk.CTkFrame, _tools: ctk.CTkFrame) -> None:
+        """Una tarjeta por obra. Las carátulas son una petición, y se hace aquí: abrir la ficha no la paga."""
+        related, index = self.__work.related, self.__hub.library()
+        provider_id = related[0][0]
+        grid = RelatedGrid(body)
+        grid.grid(row=0, column=0, sticky="ew", pady=(4, 0))
+        cards: List[RelatedCard] = []
+        for provider_id, one in related:
+            info = MangaInfo(one.id, one.title, "", year=one.year, provider_id=provider_id)
+            record, match = index.find(info)
+            status = seal_of(record) if match is Match.SAME else None
+            card = RelatedCard(grid, one.title, one.relation, lambda found=info: self.__open_related(found), year=one.year,
+                               status=status, status_text=self.__texts.statuses.get(status), accent=MANGA_ACCENT)
+            self.__related_cards[one.id] = card
+            cards.append(card)
+        width = self.__tabs.winfo_width()
+        grid.set_cards(cards, Metrics.to_logical(self.__tabs, width) if width > 1
+                       else Metrics.WINDOW_W - Metrics.SIDEBAR_W - 2 * Metrics.CONTENT_PAD_X)
+        ctk.CTkLabel(body, text=f"Según {self.__hub.provider_mgr.get_provider_name(provider_id)}.", font=Theme.font(*Theme.T_META),
+                     text_color=Theme.TXT_3, height=18).grid(row=1, column=0, sticky="w", pady=(12, 0))
+        self.__hub.catalog.related_covers(provider_id, [one for _, one in related],
+                                          lambda completed: self.__load_related_covers(provider_id, completed))
+
+    def __load_related_covers(self, provider_id: MangaProviderId, related: List[RelatedManga]) -> None:
+        if not self.is_on_screen():
+            return
+        items = [CatalogItem(one.id, one.title, payload=FoundWork((MangaInfo(one.id, one.title, "", one.cover_url, provider_id=provider_id),)))
+                 for one in related]
+        missing = []
+        for item in items:
+            path = self.__hub.catalog_source.cover_of(item.payload.infos, self.__record_of(item))
+            if path is None:
+                missing.append(item)
+                continue
+            with Image.open(path) as cover:
+                cover.load()
+            self.__on_related_cover(item.key, cover)
+        self.__hub.catalog_source.load_covers(missing, self.__on_related_cover)
+
+    def __on_related_cover(self, key: str, cover: Image.Image) -> None:
+        card = self.__related_cards.get(key)
+        if card is not None and card.winfo_exists():
+            card.set_poster(cover)
+
+    def __open_related(self, info: MangaInfo) -> None:
+        self.__hub.open_found([info], history=[*self.__history, self.__visit()])
+
+    # ------------------------------------------------------------------
     # Te puede interesar
     # ------------------------------------------------------------------
     def __recommendation_source(self) -> Optional[Tuple[MangaProviderId, List[MangaGenre]]]:
@@ -681,15 +834,16 @@ class MangaSheet:
         return record if match is Match.SAME else None
 
     def __judge_recommendations(self, infos: List[MangaInfo]) -> List[Tuple[CatalogItem, Optional[Exclusion]]]:
-        """Quita la propia obra y aparta lo que ya has terminado."""
+        """Quita la propia obra y las relacionadas, que tienen su pestaña, y aparta lo que ya has terminado."""
         work, index = self.__work, self.__hub.library()
+        related = {ProviderRegistry.normalize_title(one.title) for _, one in work.related}
         own_ids = {(link.provider_id, link.manga_id) for link in work.links.values()}
         judged: List[Tuple[CatalogItem, Optional[Exclusion]]] = []
         for info in infos:
             record, match = index.find(info)
             record = record if match is Match.SAME else None
             if ((info.provider_id, info.id) in own_ids or (record is not None and self.shows(record.id))
-                    or same_work(work.info, info)[0] is Match.SAME):
+                    or same_work(work.info, info)[0] is Match.SAME or ProviderRegistry.normalize_title(info.title) in related):
                 continue
             item = CatalogItem(f"{info.provider_id.value}:{info.id}", info.title, status=seal_of(record),
                                payload=FoundWork((info,)))

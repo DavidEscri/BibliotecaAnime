@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "chapter_refresher.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Refresco en segundo plano de los capítulos de la biblioteca de manga.
@@ -18,16 +18,21 @@ Escribe en la biblioteca sin que el usuario lo pida, y por eso una respuesta vac
 más corta que lo guardado no toca nada: el sitio puede estar a medias.
 """
 
+from dataclasses import replace
 from datetime import timedelta
-from typing import Callable, Iterable, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
-from APIs.common.manga_models import MangaInfo, MangaProviderId
+from APIs.common.manga_models import ExternalIds, MangaInfo, MangaProviderId
 from APIs.common.manga_provider_mgr import Answer, Outcome
 from APIs.common.manga_rules import chapter_order
 from dataPersistence.library_status import LibraryStatus
 from dataPersistence.manga_records import APP, AUTO, Link, MangaRecord, now
 from gui.manga.manga_catalog import FeedStatus
 from gui.provider_queue import ProviderQueue, ProviderTask
+
+#: Tiempo durante el que no se vuelve a mirar un vínculo del que el sitio ha dicho que ya no existe. Es poco
+#: porque un sitio en obras contesta lo mismo.
+GONE_FRESH = timedelta(days=1)
 
 #: Lo que identifica una tarea: la obra y su id en el sitio.
 _LinkKey = Tuple[int, str]
@@ -63,11 +68,12 @@ class ChapterRefresher:
         :param work_ids: Obras, en el orden en que interesan.
         :param urgent: Las pone delante de la cola: es lo que la vista tiene en pantalla.
         """
-        links_by_work = self.__hub.last_library.links_by_work
+        library = self.__hub.last_library
         recent = now(timedelta(seconds=self.__queue.FRESH_FOR_S))
         pending: List[Tuple[str, int, Link]] = []
         for work_id in work_ids:
-            link = self.__leading_link(links_by_work.get(work_id, []))
+            record = library.get(work_id)
+            link = self.__leading_link(library.links_by_work.get(work_id, []), record.not_found_in if record is not None else {})
             if link is None or (link.checked_at or "") >= recent or self.__unchanged_in_feed(work_id, link):
                 continue
             pending.append((link.checked_at or "", work_id, link))
@@ -79,11 +85,14 @@ class ChapterRefresher:
     # ------------------------------------------------------------------
     # Qué merece una petición
     # ------------------------------------------------------------------
-    def __leading_link(self, links: List[Link]) -> Optional[Link]:
-        """:return: El vínculo que va más adelantado de los que se pueden consultar, o None."""
+    def __leading_link(self, links: List[Link], not_found_in: Dict[MangaProviderId, str]) -> Optional[Link]:
+        """:param not_found_in: Cuándo dijo cada sitio que no tiene la obra.
+        :return: El vínculo que va más adelantado de los que se pueden consultar, o None.
+        """
         provider_mgr = self.__hub.provider_mgr
         usable = [link for link in links
-                  if link.provider_id in provider_mgr.list_providers() and not provider_mgr.is_paused(link.provider_id)]
+                  if link.provider_id in provider_mgr.list_providers() and not provider_mgr.is_paused(link.provider_id)
+                  and not_found_in.get(link.provider_id, "") < now(GONE_FRESH)]
         # A igualdad gana el primero, que es el sitio preferido.
         return max(usable, key=lambda link: chapter_order(link.info.last_chapter or "0"), default=None)
 
@@ -105,9 +114,16 @@ class ChapterRefresher:
     # Hilo de cada proveedor
     # ------------------------------------------------------------------
     def __fetch(self, task: ProviderTask) -> Optional[Answer]:
-        """Pide la ficha con sus capítulos. Que el sitio diga que ya no la tiene es una respuesta, no un fallo suyo."""
-        _, manga_id = task.key
-        answer = self.__hub.catalog.full_info(task.provider_id, manga_id, fresh=True)
+        """Pide la ficha con sus capítulos, o la busca si el sitio le ha cambiado el id. Que ya no la tenga es una
+        respuesta, no un fallo suyo.
+        """
+        work_id, manga_id = task.key
+        library = self.__hub.last_library
+        record = library.get(work_id)
+        if record is None:
+            return Answer(Outcome.EMPTY, None, task.provider_id)
+        info = replace(record.to_manga_info(), alt_titles=library.titles_of(record)[1:])
+        answer = self.__hub.catalog.refresh_in_site(task.provider_id, manga_id, info, record.rejected_links.get(task.provider_id, []))
         return answer if answer.outcome in (Outcome.OK, Outcome.EMPTY) else None
 
     # ------------------------------------------------------------------
@@ -124,19 +140,32 @@ class ChapterRefresher:
         Se relee el vínculo antes de escribir: mientras llegaba la respuesta pudo
         separarse de la obra o cambiar de id.
 
-        :param info: Su ficha recién pedida, con capítulos; None si el sitio dice que no la tiene.
+        :param info: Su ficha recién pedida, con capítulos; None si el sitio dice que no la tiene. Si llega
+            con otro id, es que el sitio se lo ha cambiado.
         """
         persistence = self.__hub.persistence
         link = next((link for link in persistence.get_links(work_id)
                      if (link.provider_id, link.manga_id) == (provider_id, manga_id)), None)
         if link is None:
             return
-        known = link.info.chapters or []
-        if info is None or len(info.chapters or []) < len(known):
+        if info is None:
+            print(f"[{provider_id.value}] {manga_id}: dice que ya no la tiene; se deja lo que había")
+            persistence.mark_checked(provider_id, manga_id)
+            persistence.mark_not_found(work_id, provider_id)
+            return
+        known, was_missing = link.info.chapters or [], provider_id in persistence.get_work(work_id).not_found_in
+        if info.id != manga_id:
+            if not persistence.relocate_link(provider_id, manga_id, info.id):
+                return
+            # Los capítulos se cambian aunque sean menos: los de antes llevan a direcciones que ya no existen.
+            print(f"[{provider_id.value}] {manga_id} es ahora {info.id}")
+            manga_id, was_missing = info.id, True
+        elif len(info.chapters or []) < len(known):
             print(f"[{provider_id.value}] {manga_id}: contesta con menos capítulos de los guardados; se dejan los que había")
             persistence.mark_checked(provider_id, manga_id)
             return
-        if ([chapter.key for chapter in info.chapters] == [chapter.key for chapter in known]
+        self.save_ids(work_id, info.external_ids)
+        if (not was_missing and [chapter.key for chapter in info.chapters] == [chapter.key for chapter in known]
                 and info.declared_status is link.info.declared_status):
             persistence.mark_checked(provider_id, manga_id)
             return
@@ -152,8 +181,15 @@ class ChapterRefresher:
         if not persistence.save_link(work_id, Link.from_info(info, origin)):
             return False
         persistence.fill_details(work_id, info)
+        self.save_ids(work_id, info.external_ids)
         self.__announce(work_id)
         return True
+
+    def save_ids(self, work_id: int, ids: ExternalIds) -> None:
+        """Anota los identificadores externos que da un sitio, si la obra no los tenía."""
+        record = self.__hub.persistence.get_work(work_id)
+        if record is not None and any(value and not getattr(record.external_ids, name) for name, value in vars(ids).items()):
+            self.__hub.persistence.save_external_ids(work_id, ids)
 
     def __reopen_if_returned(self, before: MangaRecord) -> None:
         """Devuelve a «Leyendo» una obra que la aplicación dio por terminada y ha seguido. Lo que terminó el usuario, no se toca.

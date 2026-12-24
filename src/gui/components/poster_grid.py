@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "poster_grid.py"
-__version__ = "0.8"
+__version__ = "0.9"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Rejilla de pósters: el componente que comparten nuevos, favoritos, finalizados, buscar y «Te puede interesar».
@@ -288,7 +288,8 @@ class PosterGrid(ctk.CTkFrame):
         for index, item in enumerate(items):
             if index < len(shown):
                 previous = shown[index]
-                if (item.title, item.badge, item.footer) == (previous.title, previous.badge, previous.footer):
+                if ((item.title, item.badge, item.footer, item.data)
+                        == (previous.title, previous.badge, previous.footer, previous.data)):
                     continue
                 self.__cells[item.key].destroy()
             self.__build_cell(item, index // self.columns, index % self.columns)

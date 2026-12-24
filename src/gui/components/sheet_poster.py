@@ -6,13 +6,13 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 
 """Carátula grande de una ficha, que puede llegar después de pintarla."""
 
-import threading
 from typing import Callable, Optional
 
 import customtkinter as ctk
 from PIL import Image
 
 from gui.theme import Metrics, Theme
+from utils.threads import start_thread
 from utils.utils import round_image
 
 
@@ -35,7 +35,7 @@ class SheetPoster(ctk.CTkLabel):
             if poster is not None and window.winfo_exists():
                 window.after(0, self.__show, poster)
 
-        threading.Thread(target=_load, daemon=True).start()
+        start_thread(_load)
 
     def __show(self, poster: Image.Image) -> None:
         # La ficha puede haberse cerrado mientras llegaba.

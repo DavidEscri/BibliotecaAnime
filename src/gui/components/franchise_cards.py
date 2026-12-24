@@ -245,8 +245,8 @@ def _show_poster(slot: ctk.CTkLabel, image: Image.Image, size: Tuple[int, int], 
         slot.configure(image=round_image(image, size, radius), fg_color=Theme.TRANSPARENT)
 
 
-def _status_pill(parent, status: Optional[LibraryStatus]) -> Optional[StatusPill]:
-    return StatusPill(parent, status) if status is not None else None
+def _status_pill(parent, status: Optional[LibraryStatus], text: Optional[str] = None) -> Optional[StatusPill]:
+    return StatusPill(parent, status, text) if status is not None else None
 
 
 # ----------------------------------------------------------------------
@@ -501,7 +501,7 @@ class RelatedCard(ClickableCard):
                  year: Optional[int] = None, format_text: Optional[str] = None, format_style: str = "solid",
                  source: Optional[str] = None,
                  status: Optional[LibraryStatus] = None, with_poster: bool = True,
-                 accent: Accent = ANIME_ACCENT):
+                 accent: Accent = ANIME_ACCENT, status_text: Optional[str] = None):
         """
         :param kind: Tipo de relación tal como se lee («Otro», «Versión alternativa»).
         :param format_text: Formato, o None para no poner ficha.
@@ -510,6 +510,7 @@ class RelatedCard(ClickableCard):
         :param status: Estado en la biblioteca, o None si no está.
         :param with_poster: False para la tarjeta de solo texto (el proveedor no da póster).
         :param accent: Acento del medio al que pertenece.
+        :param status_text: Cómo se llama ese estado en su medio, si no es como en el anime.
         """
         super().__init__(parent, on_click, fg_color=Theme.CARD, hover_color=Theme.CARD,
                          border_color=Theme.LINE_SOFT, hover_border_color=accent.base, corner_radius=9, height=1)
@@ -537,7 +538,7 @@ class RelatedCard(ClickableCard):
         if source:
             parts.append(ctk.CTkLabel(meta, text=source, font=Theme.font(10, True), text_color=accent.base,
                                       height=CHIP_H))
-        pill = _status_pill(meta, status)
+        pill = _status_pill(meta, status, status_text)
         if pill is not None:
             parts.append(pill)
         for column, part in enumerate(parts):

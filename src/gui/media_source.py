@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "media_source.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """De dónde sacan las vistas lo que pintan: una biblioteca y un catálogo por medio.
@@ -178,6 +178,8 @@ class CatalogItem:
     footer: Optional[str] = None
     #: Lo que la fuente necesita para abrirla. Las vistas no lo miran.
     payload: Any = None
+    #: Título de otro resultado que puede ser la misma obra, si hay que preguntarlo.
+    doubt: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -213,6 +215,8 @@ class SearchPage:
     waiting: Tuple[str, ...] = ()
     #: Lo que haya que decir de los que no han podido con la búsqueda.
     notes: Tuple[str, ...] = ()
+    #: Cuántos proveedores han contestado de verdad: que lo tienen, o que no.
+    answered: int = 0
 
 
 class CatalogSource(MediaFace):
@@ -258,6 +262,13 @@ class CatalogSource(MediaFace):
 
         :return: Los mismos resultados, con su estado y su carátula.
         """
+
+    def answer_doubt(self, key: str, is_same: bool) -> Optional[SearchPage]:
+        """Lo que contesta el usuario a si un resultado dudoso es la misma obra que otro.
+
+        :return: La página de resultados ya corregida, o None si no hay nada que corregir.
+        """
+        return None
 
     @abstractmethod
     def library_signature(self) -> Hashable:

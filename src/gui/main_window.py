@@ -42,6 +42,7 @@ from gui.media_source import SearchPage
 from gui.theme import ANIME_ACCENT, MANGA_ACCENT, Metrics, Theme
 
 from utils.buttons.utilsButtons import SidebarButton
+from utils.threads import start_thread
 from utils.utils import get_resource_path, download_images_progress, download_animes_poster
 
 
@@ -667,7 +668,7 @@ class MainWindow(ctk.CTk):
                 self.user_persistence.set_last_media_mode(self.__media.value)
 
         # Sin daemon: cerrar justo después de cambiar no puede dejarlo a medias.
-        threading.Thread(target=_save).start()
+        start_thread(_save, daemon=False)
 
     def __waiting_manga_context(self) -> MediaContext:
         """:return: El modo manga antes de estar listo: sus vistas, que anotan cuál se quiere, y nada más."""
@@ -714,7 +715,7 @@ class MainWindow(ctk.CTk):
                 # La ventana se ha cerrado mientras tanto.
                 self.__is_opening_manga = False
 
-        threading.Thread(target=_open, daemon=True).start()
+        start_thread(_open)
 
     def __open_manga(self) -> Any:
         """Importa y abre todo lo del manga. Es lento y no toca Tk: va en un hilo.

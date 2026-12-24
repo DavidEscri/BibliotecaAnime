@@ -53,7 +53,11 @@ a = Analysis(
         'APIs.common.manga_rules',
         'APIs.common.models',
         'APIs.common.provider_base',
+        'APIs.manga.animebbg.animebbg',
+        'APIs.manga.heavenmanga.heavenmanga',
+        'APIs.manga.inmanga.inmanga',
         'APIs.manga.leercapitulo.leercapitulo',
+        'APIs.manga.mangadex.mangadex',
         'APIs.manga.manhwaweb.manhwaweb',
         'APIs.resolvers.base',
         'APIs.resolvers.jkplayer',
@@ -120,6 +124,7 @@ a = Analysis(
         'gui.manga.manga_window',
         'gui.manga.reader_host',
         'gui.manga.reading',
+        'gui.manga.site_list',
         'gui.manga.work',
         'gui.manga.work_index',
         'gui.media_mode',
@@ -131,6 +136,7 @@ a = Analysis(
         'utils.db.sqlite',
         'utils.http_session',
         'utils.site_client',
+        'utils.threads',
         'utils.utils',
         # El binding de libmpv: video_player lo importa dentro de load_mpv(), después de poner la DLL en la ruta, y el análisis estático no lo ve.
         'mpv'

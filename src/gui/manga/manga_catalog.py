@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_catalog.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Lo que dan los sitios de manga: la portada del elegido, las búsquedas en todos a la vez,
@@ -19,14 +19,16 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
-from APIs.common.manga_models import ChapterInfo, ChapterPages, MangaGenre, MangaInfo, MangaOrder, MangaProviderId
+from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaGenre, MangaInfo, MangaOrder, MangaProviderId,
+                                      RelatedManga)
 from APIs.common.manga_provider_mgr import Answer, MangaProvider, MangaProviderManager, Outcome
 from APIs.common.manga_rules import Match, chapter_order, same_work
 from APIs.common.provider_base import ProviderRegistry
 from dataPersistence.mangasPersistence import MangasPersistence
 from utils.covers import CoverRequest, CoverStore
+from utils.threads import start_thread
 
 #: Parecido con el texto buscado a partir del cual un resultado va delante.
 _LOOKS_LIKE = 0.6
@@ -65,6 +67,8 @@ class FoundWork:
     """Un resultado de búsqueda: la misma obra en uno o varios sitios. El primero le pone el título."""
 
     infos: Tuple[MangaInfo, ...]
+    #: Clave de otro resultado que puede ser la misma obra: hay que preguntarlo.
+    doubt: Optional[str] = None
 
     @property
     def key(self) -> str:
@@ -86,6 +90,8 @@ class SearchState:
     has_more: bool
     #: Los sitios que no han podido contestar y por qué.
     failures: Tuple[Answer, ...]
+    #: A cuántos se ha preguntado.
+    asked: int = 0
 
 
 @dataclass
@@ -126,6 +132,12 @@ class MangaCatalog:
         self.__works_lock = threading.Lock()
         self.__works: "OrderedDict[Tuple[MangaProviderId, str], Tuple[Answer, float]]" = OrderedDict()
         self.__missing: Dict[Tuple[MangaProviderId, str], float] = {}
+        #: Las relacionadas que ha dado un sitio con cada ficha. Aparte, porque duran toda la sesión.
+        self.__related: Dict[Tuple[MangaProviderId, str], List[RelatedManga]] = {}
+        #: Obras de las que ya se ha pedido el reparto en tomos.
+        self.__volumes_asked: Set[int] = set()
+        #: Lo que ha contestado el usuario de dos resultados parecidos: si son la misma obra.
+        self.__answers: Dict[FrozenSet[Tuple[MangaProviderId, str]], bool] = {}
 
     # ------------------------------------------------------------------
     # Portada
@@ -163,7 +175,7 @@ class MangaCatalog:
         first_time = self.is_unprepared(provider_id)
         if current is None or current.status is FeedStatus.FAILED:
             self.__feeds[provider_id] = Feed(provider_id, FeedStatus.LOADING, first_time=first_time)
-        threading.Thread(target=self.__load_feed_worker, args=(provider_id, first_time), daemon=True).start()
+        start_thread(self.__load_feed_worker, provider_id, first_time)
 
     def is_unprepared(self, provider_id: Optional[MangaProviderId]) -> bool:
         """:return: True si el sitio va a tener que prepararse antes de su primer listado, que entonces tarda."""
@@ -221,7 +233,9 @@ class MangaCatalog:
         :param on_state: Recibe en el hilo de Tk el estado tras cada respuesta.
         """
         query = (text, tuple(genres), order)
-        providers = self.__provider_mgr.list_providers()
+        # Al que no filtra nunca por género no se le pregunta: contarlo como un fallo cada vez sería ruido.
+        providers = [provider_id for provider_id in self.__provider_mgr.list_providers()
+                     if text or Capability.GENRES in self.__provider_mgr.get(provider_id).CAPABILITIES]
         continuing = self.__continues.get((query, page - 1))
         if page > 1 and continuing is not None:
             providers = [provider_id for provider_id in providers if provider_id in continuing]
@@ -244,12 +258,14 @@ class MangaCatalog:
                 elif answer.outcome is not Outcome.EMPTY:
                     search.failures.append(answer)
                 self.__continues[query, page] = set(search.has_more)
+                # Puede haber contestado a una duda mientras llegaban los demás.
+                search.works = self.__settle(search.works)
                 # Dentro del cerrojo, para que lleguen en el orden en que se han juntado.
                 self.__post(on_state, SearchState(tuple(search.works), tuple(search.waiting),
-                                                  bool(search.has_more), tuple(search.failures)))
+                                                  bool(search.has_more), tuple(search.failures), len(providers)))
 
         for provider_id in providers:
-            threading.Thread(target=_ask, args=(provider_id,), daemon=True).start()
+            start_thread(_ask, provider_id)
 
     @staticmethod
     def __by_relevance(items: List[MangaInfo], text: str) -> List[MangaInfo]:
@@ -272,19 +288,57 @@ class MangaCatalog:
 
         return sorted(items, key=_rank)
 
-    @staticmethod
-    def __merge(works: List[FoundWork], items: List[MangaInfo]) -> None:
+    def compare(self, a: MangaInfo, b: MangaInfo) -> Match:
+        """:return: Si dos fichas son la misma obra. Lo que haya contestado el usuario manda sobre lo que parezca."""
+        answer = self.__answers.get(self.__pair(a, b))
+        return same_work(a, b)[0] if answer is None else Match.SAME if answer else Match.OTHER
+
+    def __merge(self, works: List[FoundWork], items: List[MangaInfo]) -> None:
         """Suma a cada obra ya encontrada su ficha en otro sitio, y añade al final las que son nuevas."""
         found_before = len(works)
         for info in items:
-            # Dos resultados del mismo sitio no son la misma obra, aunque se llamen igual.
-            index = next((index for index, work in enumerate(works[:found_before])
-                          if all(other.provider_id is not info.provider_id for other in work.infos)
-                          and any(same_work(other, info)[0] is Match.SAME for other in work.infos)), None)
-            if index is None:
-                works.append(FoundWork((info,)))
+            doubt: Optional[str] = None
+            for index, work in enumerate(works[:found_before]):
+                # Dos resultados del mismo sitio no son la misma obra, aunque se llamen igual.
+                if any(other.provider_id is info.provider_id for other in work.infos):
+                    continue
+                matches = [self.compare(other, info) for other in work.infos]
+                if Match.SAME in matches:
+                    works[index] = replace(work, infos=(*work.infos, info))
+                    break
+                if Match.DOUBTFUL in matches and doubt is None:
+                    doubt = work.key
             else:
-                works[index] = replace(works[index], infos=(*works[index].infos, info))
+                works.append(FoundWork((info,), doubt))
+
+    def answer_doubt(self, works: Sequence[FoundWork], key: str, is_same: bool) -> List[FoundWork]:
+        """Aplica a unos resultados lo que dice el usuario de una obra dudosa, y lo recuerda el resto de la sesión.
+
+        :param key: El resultado por el que se preguntaba.
+        :return: Los mismos resultados, con las dos juntas en una o ya sin la duda.
+        """
+        by_key = {work.key: work for work in works}
+        for a in by_key[key].infos:
+            for b in by_key[by_key[key].doubt].infos:
+                self.__answers[self.__pair(a, b)] = is_same
+        return self.__settle(works)
+
+    def __settle(self, works: Sequence[FoundWork]) -> List[FoundWork]:
+        """:return: Los resultados con las dudas que ya ha contestado el usuario resueltas: juntas en una, o cada una por su lado."""
+        settled: Dict[str, FoundWork] = {}
+        for work in works:
+            # Una obra dudosa va siempre detrás de aquella a la que se parece.
+            other = settled.get(work.doubt) if work.doubt is not None else None
+            answer = self.__answers.get(self.__pair(work.infos[0], other.infos[0])) if other is not None else None
+            if answer:
+                settled[other.key] = replace(other, infos=(*other.infos, *work.infos))
+            else:
+                settled[work.key] = work if answer is None and other is not None else replace(work, doubt=None)
+        return list(settled.values())
+
+    @staticmethod
+    def __pair(a: MangaInfo, b: MangaInfo) -> FrozenSet[Tuple[MangaProviderId, str]]:
+        return frozenset(((a.provider_id, a.id), (b.provider_id, b.id)))
 
     # ------------------------------------------------------------------
     # Una obra en un sitio. Salen a la red en el hilo que llama
@@ -311,12 +365,46 @@ class MangaCatalog:
             if listed.outcome not in (Outcome.OK, Outcome.EMPTY):
                 return listed
             chapters = listed.value or []
+        if answer.value.related is not None:
+            self.__related[key] = answer.value.related
         answer = replace(answer, value=replace(answer.value, id=manga_id, chapters=chapters))
         with self.__works_lock:
             self.__works[key] = (answer, time.monotonic())
             while len(self.__works) > _REMEMBERED_WORKS:
                 self.__works.popitem(last=False)
         return answer
+
+    def refresh_in_site(self, provider_id: MangaProviderId, manga_id: str, info: MangaInfo, rejected: Sequence[str] = ()) -> Answer:
+        """Vuelve a pedir la ficha de una obra que se sabe que está en un sitio.
+
+        Si el sitio dice que ese id ya no existe, la busca por su título: algunos los han cambiado
+        todos de golpe. Entonces la ficha llega con el id nuevo.
+
+        :param info: La obra, con todos los títulos que se le conozcan.
+        :param rejected: Ids de ese sitio que el usuario dijo que no son esta obra.
+        """
+        answer = self.full_info(provider_id, manga_id, fresh=True)
+        return self.find_in_site(provider_id, info, [*rejected, manga_id]) if answer.outcome is Outcome.EMPTY else answer
+
+    def claim_volumes(self, work_id: int) -> bool:
+        """:return: True la primera vez que se llama para una obra: el reparto en tomos se pide una vez por sesión, aunque no lo haya."""
+        is_first = work_id not in self.__volumes_asked
+        self.__volumes_asked.add(work_id)
+        return is_first
+
+    def related(self, provider_id: MangaProviderId, manga_id: str) -> List[RelatedManga]:
+        """:return: Las obras relacionadas que venían en una ficha de esta sesión, sin pedir nada; vacío si no se sabe."""
+        return self.__related.get((provider_id, manga_id), [])
+
+    def related_covers(self, provider_id: MangaProviderId, related: List[RelatedManga],
+                       on_ready: Callable[[List[RelatedManga]], None]) -> None:
+        """Pide aparte las carátulas de unas relacionadas y vuelve en el acto. Si fallan, no avisa: se ven sin ellas."""
+        def _ask() -> None:
+            answer = self.__provider_mgr.ask(provider_id, "get_related_covers", related)
+            if answer.ok:
+                self.__post(on_ready, answer.value)
+
+        start_thread(_ask)
 
     def find_in_site(self, provider_id: MangaProviderId, info: MangaInfo, rejected: Sequence[str] = ()) -> Answer:
         """Busca una obra en otro sitio y trae su ficha: una búsqueda y, si aparece, una ficha.
@@ -342,7 +430,7 @@ class MangaCatalog:
             candidate = items[0]
         if candidate is not None:
             answer = self.full_info(provider_id, candidate.id)
-            if answer.outcome is not Outcome.EMPTY and not (answer.ok and same_work(info, answer.value)[0] is not Match.SAME):
+            if answer.outcome is not Outcome.EMPTY and not (answer.ok and self.compare(info, answer.value) is not Match.SAME):
                 return answer
         self.__missing[key] = time.monotonic()
         return Answer(Outcome.EMPTY, None, provider_id)
@@ -354,10 +442,9 @@ class MangaCatalog:
         return next((title for title in titles if ProviderRegistry.normalize_title(title)
                      and not _DISGUISED_TITLE.search(title)), info.title)
 
-    @staticmethod
-    def __same_in(items: List[MangaInfo], info: MangaInfo) -> Optional[MangaInfo]:
+    def __same_in(self, items: List[MangaInfo], info: MangaInfo) -> Optional[MangaInfo]:
         """:return: El resultado que es esa obra. Si casan varios, el que se llama igual; si aún empatan, ninguno."""
-        same = [item for item in items if same_work(info, item)[0] is Match.SAME]
+        same = [item for item in items if self.compare(info, item) is Match.SAME]
         if len(same) > 1:
             title = ProviderRegistry.normalize_title(info.title)
             same = [item for item in same if ProviderRegistry.normalize_title(item.title) == title]
@@ -381,7 +468,29 @@ class MangaCatalog:
                 answers.append(answer)
             self.__post(on_failed, answers)
 
-        threading.Thread(target=_ask, daemon=True).start()
+        start_thread(_ask)
+
+    def loose_pages(self, versions: Sequence[Tuple[str, ChapterInfo]], are_strips: Callable[[List[Tuple[int, int]]], bool],
+                    on_found: Callable[[ChapterPages, int], None]) -> None:
+        """Busca una versión de un capítulo que venga en páginas sueltas, sin bajar ninguna. Si no la hay, no avisa.
+
+        Solo pregunta a los sitios que dicen cuánto mide cada página.
+
+        :param are_strips: Dice si unas páginas de esos tamaños son en realidad tiras.
+        :param on_found: Recibe en el hilo de Tk las páginas y qué versión las ha dado.
+        """
+        candidates = [(index, manga_id, chapter) for index, (manga_id, chapter) in enumerate(versions)
+                      if Capability.PAGE_SIZES in self.__provider_mgr.get(chapter.provider_id).CAPABILITIES]
+
+        def _ask() -> None:
+            for index, manga_id, chapter in candidates:
+                answer = self.__provider_mgr.ask(chapter.provider_id, "get_chapter_pages", manga_id, chapter)
+                if answer.ok and answer.value.sizes and not are_strips(answer.value.sizes):
+                    self.__post(on_found, answer.value, index)
+                    return
+
+        if candidates:
+            start_thread(_ask)
 
     # ------------------------------------------------------------------
     # Carátulas

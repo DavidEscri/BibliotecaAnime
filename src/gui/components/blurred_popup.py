@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "blurred_popup.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Una tarjeta que flota sobre la ventana, con lo de detrás difuminado.
@@ -97,6 +97,16 @@ class CardPen:
             self.__left + x * self.__scale, self.__top + y * self.__scale, text=text, fill=color[self.__tone], anchor=anchor,
             width=round(wrap * self.__scale), justify="left",
             font=(Theme.FAMILY, -round(size * self.__scale), "bold" if bold else "normal")))
+
+    def link(self, x: float, y: float, text: str, size: int, width: float, on_click: Callable[[], None]) -> None:
+        """Un texto que se puede pulsar, con su borde derecho en ``x`` y centrado de alto en ``y``.
+
+        :param width: Lo que ocupa el texto, a escala 1.
+        """
+        self.text(x, y, text, size, Theme.TXT, True, anchor="e")
+        right, middle, reach = self.__left + x * self.__scale, self.__top + y * self.__scale, 8 * self.__scale
+        half = (size / 2 + 8) * self.__scale
+        self.hots.append((right - width * self.__scale - reach, middle - half, right + reach, middle + half, on_click))
 
     def icon(self, x: float, y: float, name: str, side: int, color: ColorToken, on_click: Callable[[], None]) -> None:
         """Un icono centrado en un punto, que se puede pulsar con holgura."""

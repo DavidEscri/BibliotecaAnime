@@ -75,6 +75,14 @@ _COUNT_WORDS = {2: "dos", 3: "tres"}
 Rect = Tuple[int, int, int, int]
 
 
+def are_strips(sizes: List[Tuple[int, int]]) -> bool:
+    """:param sizes: Ancho y alto de unas cuantas páginas de un capítulo.
+    :return: Si vienen en tiras de páginas pegadas, en vez de sueltas.
+    """
+    ratios = sorted(height / width for width, height in sizes)
+    return ratios[len(ratios) // 2] > STRIP_RATIO
+
+
 class ReaderMode(Enum):
     """Forma de enseñar el capítulo. El valor es lo que se puede guardar como preferencia."""
     STRIP = "strip"
@@ -1116,8 +1124,7 @@ class MangaReader(ctk.CTkFrame):
         """Mira por la forma de las páginas si el capítulo viene en tiras, y entonces lo pasa a tira."""
         if self.__strips or len(self.__sizes) < min(STRIP_SAMPLE, self.__total):
             return
-        ratios = sorted(h / w for w, h in self.__sizes.values())
-        strips = ratios[len(ratios) // 2] > STRIP_RATIO
+        strips = are_strips(list(self.__sizes.values()))
         if strips == self.__strips:
             return
         self.__strips = strips
