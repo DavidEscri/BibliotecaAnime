@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-10-28 · rama `release/0.5.0` · último commit de código **`7bbbb3c`** |
-| **Última revisión** | 2026-11-08 (**trampas de los sitios**): llegan desde [10](10-invariantes-y-trampas.md) las 12 trampas que son comportamiento de los sitios, no del código, con su síntoma y su invariante: §3 gana «Historia principal» y «Predecesor» no son precuelas, el array de relaciones con `]` y los géneros del catálogo con **O**; §3b, las seis de JKAnime (las dos imágenes de la portada, las rejillas vacías del directorio, el slug frente al id numérico, los `<h5>` con el mismo `id`, el paréntesis que no es formato y el 429 del directorio), fundidas con los apartados que ya las explicaban; §5b, el mismo slug que en el otro proveedor es otro anime; y §9 estrena **«Cabeceras: cada hoster quiere las suyas»** (zilla y su `Sec-Fetch-Site`, y lo que un hoster exige y otro rechaza). Antes, 2026-10-28 (**versión 0.5.0**): §1 gana el **cuarto atributo obligatorio** (`PROVIDER_SHORT_NAME`), el atributo opcional `RELATIONS_CARRY_FORMAT` y **dos métodos no abstractos** (`get_anime_relations` y `genre_filters`, con su gancho `_genre_from_slug`); §3 gana **«Relaciones, formato y géneros»** (los códigos de `relations`, `category.malId`, el recorte del array y el *fallback* al DOM; el catálogo y sus géneros con **O**); §3b gana **«Temporadas y relacionados»** (la sección con `id` repetidos, el paréntesis que no siempre es formato, la ficha ligera de **una** petición y el 429 del directorio). Antes, 2026-10-20 (**reproductor in-app**): **§9 nuevo**, los **hosters**: qué entrega cada uno, con qué cabeceras y con qué caducidad, por qué la resolución **no** es un método de `AnimeProvider` y cómo se diagnostica uno que dejó de resolver. §6 gana la fila que remite allí. JKAnime convierte en absolutas las URLs de servidor relativas (Okru, `urljoin`). Antes, 2026-08-16: `PROVIDER_ID` deja de ser una cadena y pasa a ser **`AnimeProviderId`** (§1); `provider_info()` nuevo; el fallback ahora **estampa** quién respondió (§5) |
+| **Última revisión** | 2026-12-24 (**0.5.4**): §3b gana «La ficha nueva», que JKAnime publicó ese día a medio hacer. Antes, 2026-11-08 (**trampas de los sitios**): llegan desde [10](10-invariantes-y-trampas.md) las 12 trampas que son comportamiento de los sitios, no del código, con su síntoma y su invariante: §3 gana «Historia principal» y «Predecesor» no son precuelas, el array de relaciones con `]` y los géneros del catálogo con **O**; §3b, las seis de JKAnime (las dos imágenes de la portada, las rejillas vacías del directorio, el slug frente al id numérico, los `<h5>` con el mismo `id`, el paréntesis que no es formato y el 429 del directorio), fundidas con los apartados que ya las explicaban; §5b, el mismo slug que en el otro proveedor es otro anime; y §9 estrena **«Cabeceras: cada hoster quiere las suyas»** (zilla y su `Sec-Fetch-Site`, y lo que un hoster exige y otro rechaza). Antes, 2026-10-28 (**versión 0.5.0**): §1 gana el **cuarto atributo obligatorio** (`PROVIDER_SHORT_NAME`), el atributo opcional `RELATIONS_CARRY_FORMAT` y **dos métodos no abstractos** (`get_anime_relations` y `genre_filters`, con su gancho `_genre_from_slug`); §3 gana **«Relaciones, formato y géneros»** (los códigos de `relations`, `category.malId`, el recorte del array y el *fallback* al DOM; el catálogo y sus géneros con **O**); §3b gana **«Temporadas y relacionados»** (la sección con `id` repetidos, el paréntesis que no siempre es formato, la ficha ligera de **una** petición y el 429 del directorio). Antes, 2026-10-20 (**reproductor in-app**): **§9 nuevo**, los **hosters**: qué entrega cada uno, con qué cabeceras y con qué caducidad, por qué la resolución **no** es un método de `AnimeProvider` y cómo se diagnostica uno que dejó de resolver. §6 gana la fila que remite allí. JKAnime convierte en absolutas las URLs de servidor relativas (Okru, `urljoin`). Antes, 2026-08-16: `PROVIDER_ID` deja de ser una cadena y pasa a ser **`AnimeProviderId`** (§1); `provider_info()` nuevo; el fallback ahora **estampa** quién respondió (§5) |
 | **Cubre** | `src/APIs/common/animeProviderMgr.py`, `src/APIs/common/models.py`, `src/APIs/animeav1/animeav1.py`, `src/APIs/animeflv/animeflv.py`, `src/APIs/jkanime/jkanime.py`, `src/APIs/resolvers/` |
 
 Procedencia: ✅ verificado en ejecución contra los sitios reales el 2026-07-28 · 📖 leído en código ·
@@ -495,6 +495,21 @@ búsqueda **parece vacía**, porque el manager no distingue vacío de error
 
 ---
 
+### La ficha nueva *(2026-12-24)*
+
+🔴 **Desde el 2026-12-24 JKAnime sirve otra ficha, y está a medio hacer.** Síntoma: sin sinopsis y con 0 episodios. Junto a los datos buenos lleva los de un anime de muestra («Akage no Anne»), así que **solo se lee lo que es de fiar** ✅:
+
+| De fiar | De relleno: no leer |
+|---|---|
+| `h1.anime-title`, `p.anime-synopsis`, `og:image`, enlaces `/genero/` | `.anime-jp-title`, `.anime-alt-title`, las `.anime-tag` («50 episodios»), el `alt` de las imágenes |
+| `dl.anime-meta-list`: Tipo, Generos, Año, Emitido, Estado | «Continuar viendo», la rejilla de episodios, personajes y «También te puede interesar» |
+
+- **«Episodios» solo vale si «Estado» es «Concluido»** ✅ (29 de 29 frente al `total` del AJAX). En emisión dice 0 o los previstos: *One Piece*, 0.
+- **No trae el id numérico.** Está en la página de cada episodio, que conserva el diseño antiguo: `/<slug>/1` → id y CSRF → el POST de siempre. Peticiones: 1 si ha concluido y 3 si no (antes, 2).
+- **No trae los relacionados**: `related` es `None`, y la ficha sale sin esa pestaña ni temporadas.
+- El diseño antiguo se sigue leyendo, por si vuelve. Con uno que no sea ninguno de los dos, `get_anime_info()` devuelve `None` y responde el siguiente proveedor.
+- 🔴 **Una lista de episodios vacía no pisa la guardada** (`anime_window.py`): hasta hoy, abrir una ficha así vaciaba los de la biblioteca.
+
 ## 4. AnimeFLV — selectores CSS (el punto de rotura)
 
 🆕 *(2026-10-28)* En desuso: **no se le añadieron relaciones**. Su `related` queda en `None` («no lo
@@ -741,6 +756,7 @@ un slug.
 | Paginación colapsada a 1 página | todos los proveedores fallaron → `([], 1)` | ver los `print` del manager |
 | **Tildes rotas** en la sinopsis | ver §7 | |
 | **JKAnime**: directorio vacío, el resto bien | cambió el nombre de la variable `animes` del payload | buscar `animes = {` en el HTML de `/directorio` |
+| **JKAnime**: fichas sin sinopsis y con 0 episodios | ha vuelto a cambiar el diseño de la ficha, que tiene dos | ver «La ficha nueva», en §3b |
 | **JKAnime**: fichas sin episodios pero con sinopsis | el POST a `/ajax/episodes/` da 419 (CSRF) o cambió el `<meta name="csrf-token">` | ver §3b |
 | **JKAnime**: la biblioteca se llena de fotogramas | se está leyendo `src` en vez de `data-animepic` | ver §3b |
 | **JKAnime**: el directorio sale de la Z a la A | falta `orden=asc` junto a `filtro=nombre` | ver §3b |
