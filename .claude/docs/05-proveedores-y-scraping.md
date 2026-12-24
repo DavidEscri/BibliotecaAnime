@@ -495,6 +495,21 @@ búsqueda **parece vacía**, porque el manager no distingue vacío de error
 
 ---
 
+### La ficha nueva *(2026-12-24)*
+
+🔴 **Desde el 2026-12-24 JKAnime sirve otra ficha, y está a medio hacer.** Síntoma: sin sinopsis y con 0 episodios. Junto a los datos buenos lleva los de un anime de muestra («Akage no Anne»), así que **solo se lee lo que es de fiar** ✅:
+
+| De fiar | De relleno: no leer |
+|---|---|
+| `h1.anime-title`, `p.anime-synopsis`, `og:image`, enlaces `/genero/` | `.anime-jp-title`, `.anime-alt-title`, las `.anime-tag` («50 episodios»), el `alt` de las imágenes |
+| `dl.anime-meta-list`: Tipo, Generos, Año, Emitido, Estado | «Continuar viendo», la rejilla de episodios, personajes y «También te puede interesar» |
+
+- **«Episodios» solo vale si «Estado» es «Concluido»** ✅ (29 de 29 frente al `total` del AJAX). En emisión dice 0 o los previstos: *One Piece*, 0.
+- **No trae el id numérico.** Está en la página de cada episodio, que conserva el diseño antiguo: `/<slug>/1` → id y CSRF → el POST de siempre. Peticiones: 1 si ha concluido y 3 si no (antes, 2).
+- **No trae los relacionados**: `related` es `None`, y la ficha sale sin esa pestaña ni temporadas.
+- El diseño antiguo se sigue leyendo, por si vuelve. Con uno que no sea ninguno de los dos, `get_anime_info()` devuelve `None` y responde el siguiente proveedor.
+- 🔴 **Una lista de episodios vacía no pisa la guardada** (`anime_window.py`): hasta hoy, abrir una ficha así vaciaba los de la biblioteca.
+
 ## 4. AnimeFLV — selectores CSS (el punto de rotura)
 
 🆕 *(2026-10-28)* En desuso: **no se le añadieron relaciones**. Su `related` queda en `None` («no lo
@@ -741,6 +756,7 @@ un slug.
 | Paginación colapsada a 1 página | todos los proveedores fallaron → `([], 1)` | ver los `print` del manager |
 | **Tildes rotas** en la sinopsis | ver §7 | |
 | **JKAnime**: directorio vacío, el resto bien | cambió el nombre de la variable `animes` del payload | buscar `animes = {` en el HTML de `/directorio` |
+| **JKAnime**: fichas sin sinopsis y con 0 episodios | ha vuelto a cambiar el diseño de la ficha, que tiene dos | ver «La ficha nueva», en §3b |
 | **JKAnime**: fichas sin episodios pero con sinopsis | el POST a `/ajax/episodes/` da 419 (CSRF) o cambió el `<meta name="csrf-token">` | ver §3b |
 | **JKAnime**: la biblioteca se llena de fotogramas | se está leyendo `src` en vez de `data-animepic` | ver §3b |
 | **JKAnime**: el directorio sale de la Z a la A | falta `orden=asc` junto a `filtro=nombre` | ver §3b |

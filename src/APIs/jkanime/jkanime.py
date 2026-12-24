@@ -6,11 +6,17 @@ incrustado en un <script> en el directorio y la lista de episodios.
 La petición de episodios (POST /ajax/episodes/<id>/) exige token CSRF y
 comparte sesión con la petición de la ficha. El slug del anime (AnimeInfo.id)
 y el id numérico interno que exige ese endpoint no son intercambiables.
+
+La ficha tiene dos diseños. El nuevo es una plantilla a medio hacer: junto a los
+datos del anime lleva los de otro de muestra (títulos alternativos, episodios,
+«50 episodios»…). De él solo es de fiar el título, la sinopsis y la lista de datos,
+y no trae ni los relacionados ni el id numérico, que se saca de la página del
+primer episodio.
 """
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.jkanime"
 __module__ = "jkanime.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import json
@@ -19,7 +25,7 @@ import re
 import requests
 
 from typing import Dict, List, Optional, Tuple, Union
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from urllib.parse import urlencode, urljoin, urlparse, quote
 
 from APIs.common.animeProviderMgr import AnimeProvider, AnimeProviderManager
@@ -334,14 +340,18 @@ class JKAnime(AnimeProvider):
 
         info_block = soup.select_one("div.anime_info")
 
-        title_el = info_block.select_one("h3") if info_block else None
+        title_el = info_block.select_one("h3") if info_block else soup.select_one("h1.anime-title")
+        if info_block is None and title_el is None:
+            # Otro diseño: una ficha vacía parecería buena, y así se prueba con el siguiente proveedor.
+            print(f"La ficha de {anime_id} en JKAnime no tiene la forma esperada")
+            return None
         title = title_el.get_text(strip=True) if title_el else None
         if not title:
             # Fallback: el <title> del documento antepone el nombre del anime.
             og_title = soup.select_one("meta[property='og:title']")
             title = og_title.get("content", "").split(" - ")[0].strip() if og_title else str(anime_id)
 
-        synopsis_el = info_block.select_one("p.scroll") if info_block else None
+        synopsis_el = info_block.select_one("p.scroll") if info_block else soup.select_one("p.anime-synopsis")
         synopsis = synopsis_el.get_text(" ", strip=True) if synopsis_el else None
 
         og_image = soup.select_one("meta[property='og:image']")
@@ -479,13 +489,22 @@ class JKAnime(AnimeProvider):
         )
 
     @staticmethod
-    def __extract_format(soup: BeautifulSoup) -> Optional[AnimeFormat]:
+    def __read_details(soup: BeautifulSoup) -> Dict[str, Tag]:
+        """:return: Los datos de la ficha nueva por su nombre normalizado («episodios», «estado»…); vacío en la antigua."""
+        details = soup.select_one("dl.anime-meta-list")
+        if details is None:
+            return {}
+        return {AnimeProviderManager.normalize_title(name.get_text(strip=True)): value
+                for name, value in zip(details.select("dt"), details.select("dd"))}
+
+    @classmethod
+    def __extract_format(cls, soup: BeautifulSoup) -> Optional[AnimeFormat]:
         """Lee el formato del anime del «Tipo:» del bloque de información de la ficha.
 
         :param soup: Ficha del anime ya parseada.
         :return: Formato del anime, o None si no viene o no se reconoce.
         """
-        type_el = soup.select_one("li[rel='tipo']")
+        type_el = soup.select_one("li[rel='tipo']") or cls.__read_details(soup).get("tipo")
         if type_el is None:
             return None
         label = AnimeProviderManager.normalize_title(type_el.get_text(" ", strip=True).replace("Tipo:", ""))
@@ -495,15 +514,17 @@ class JKAnime(AnimeProvider):
         return anime_format
 
     @classmethod
-    def __extract_relations(cls, soup: BeautifulSoup) -> List[RelatedAnime]:
+    def __extract_relations(cls, soup: BeautifulSoup) -> Optional[List[RelatedAnime]]:
         """Lee los relacionados directos de la sección «Temporadas y relacionados».
 
         Cada <h5> da el tipo de los enlaces que lo siguen; el formato va entre
         paréntesis al final del texto del enlace. No trae año ni póster.
 
         :param soup: Ficha del anime ya parseada.
-        :return: Relacionados, o [] si la ficha no tiene esa sección.
+        :return: Relacionados; [] si la ficha no tiene esa sección y None si es la nueva, que no los da.
         """
+        if soup.select_one("dl.anime-meta-list") is not None:
+            return None
         heading = next((h3 for h3 in soup.find_all("h3") if "Temporadas y relacionados" in h3.get_text()), None)
         if heading is None:
             return []
@@ -566,10 +587,13 @@ class JKAnime(AnimeProvider):
     @classmethod
     def __get_episodes(cls, html: str, anime_id: Union[str, int],
                        session: requests.Session) -> List[EpisodeInfo]:
-        """Obtiene la lista de episodios vía POST /ajax/episodes/<id_numerico>/.
+        """Obtiene la lista de episodios: de la ficha nueva si basta, y si no vía POST /ajax/episodes/<id_numerico>/.
 
-        Solo interesa el 'total' del paginador que devuelve el endpoint, ya que
-        los episodios están numerados de 1 a N.
+        La ficha nueva solo acierta con lo concluido: en emisión dice 0 o los previstos.
+        Para esos hace falta una petición más, a la página del primer episodio, que es la
+        que lleva el id.
+
+        Del endpoint solo interesa el 'total' de su paginador, ya que los episodios están numerados de 1 a N.
 
         :param html: HTML de la ficha, de donde se extraen el id numérico y el token CSRF.
         :param anime_id: Slug del anime, usado solo para los mensajes de log.
@@ -577,6 +601,18 @@ class JKAnime(AnimeProvider):
         :return: Lista de episodios, o [] si no se puede completar la petición.
         """
         id_match = re.search(r"/ajax/episodes/(\d+)", html)
+        if id_match is None:
+            details = cls.__read_details(BeautifulSoup(html, "html.parser"))
+            values = {name: value.get_text(" ", strip=True) for name, value in details.items()}
+            if values.get("estado", "").lower() == "concluido" and values.get("episodios", "").isdigit() and int(values["episodios"]):
+                return [EpisodeInfo(id=number, anime=anime_id) for number in range(1, int(values["episodios"]) + 1)]
+            try:
+                response = _fetch(f"{BASE_URL}/{anime_id}/1", session=session)
+                response.raise_for_status()
+                html = response.text
+            except requests.RequestException as exc:
+                print(f"No se pudo abrir el primer episodio de {anime_id}: {exc}")
+            id_match = re.search(r"/ajax/episodes/(\d+)", html)
         if id_match is None:
             print(f"No se encontró el id numérico interno de {anime_id}; sin lista de episodios")
             return []
