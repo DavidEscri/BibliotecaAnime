@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "media_mode.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """El anime y el manga vistos desde el hub: el interruptor, sus nombres y lo que la barra necesita de cada uno.
@@ -11,15 +11,18 @@ ese modo no paga nada por él.
 """
 
 import os
+import sqlite3
 
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Callable, Dict, List
 
 from APIs.common.models import MediaType, ProviderInfo
 from APIs.common.provider_base import ProviderRegistry
 from gui.theme import Accent
 from utils.buttons.utilsButtons import SidebarButton
+from utils.utils import get_resource_path
 
 
 #: Si la aplicación ofrece el modo manga. Apagado, ni el selector existe.
@@ -27,6 +30,27 @@ MANGA_ENABLED: bool = os.environ.get("BIBLIOTECA_MANGA") == "1"
 
 #: Cómo se llama cada medio en el selector.
 MEDIA_NAMES: Dict[MediaType, str] = {MediaType.ANIME: "Anime", MediaType.MANGA: "Manga"}
+
+
+def is_manga_known(anime_provider_id: str, anime_id: str) -> bool:
+    """Mira si ya se buscó el manga de un anime, sin cargar nada del modo manga. Solo lee: vale desde un hilo.
+
+    :param anime_provider_id: Valor de AnimeProviderId.
+    :return: False también si la biblioteca de manga no existe todavía.
+    """
+    path = Path(get_resource_path("resources/DB/DB_Mangas.db"))
+    if not path.is_file():
+        return False
+    try:
+        connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=1)
+        try:
+            return connection.execute("SELECT 1 FROM MEDIA_LINKS WHERE anime_provider_id = ? AND anime_id = ? LIMIT 1",
+                                      (anime_provider_id, anime_id)).fetchone() is not None
+        finally:
+            connection.close()
+    except sqlite3.Error as exc:
+        print(f"No se ha podido mirar si ya se conoce el manga de {anime_id}: {exc}")
+        return False
 
 
 class DestinationKey(Enum):

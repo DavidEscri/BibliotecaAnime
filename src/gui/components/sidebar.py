@@ -582,8 +582,10 @@ class Sidebar(ctk.CTkFrame):
         self.set_active(item.destination)
         item.destination.sidebar_command()
 
-    def set_active(self, destination: SidebarButton) -> None:
-        """Marca un destino como activo. Acepta la vista, no el ítem pintado.
+    def set_active(self, destination: Optional[SidebarButton]) -> None:
+        """Marca un destino como activo; None, ninguno: es una ficha a la que no se ha llegado por ninguna vista.
+
+        Acepta la vista, no el ítem pintado.
 
         Es público porque hay navegación que no pasa por un clic: el arranque y
         la recarga de proveedor llaman a ``show_frame()`` directamente.

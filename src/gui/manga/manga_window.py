@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_window.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La ficha de un manga, hermana de la del anime: las mismas piezas y en el mismo sitio.
@@ -29,21 +29,25 @@ from dataPersistence.library_status import LibraryStatus
 from dataPersistence.manga_records import MangaRecord
 from gui.components.blurred_popup import BlurredPopup
 from gui.components.chapter_list import ChapterList, ChapterRow, GapRow, Row
+from gui.components.counterpart_panel import CounterpartPanel
 from gui.components.empty_state import EmptyState
 from gui.components.franchise_cards import RelatedCard, RelatedGrid
 from gui.components.media_icons import cover_placeholder, media_icon
 from gui.components.recommendations_tab import Exclusion, RecommendationsTab
 from gui.components.seen_bar import SeenBar
+from gui.components.sheet_flow import SheetFlow
 from gui.components.sheet_header import SheetHeader
 from gui.components.sheet_poster import SheetPoster
 from gui.components.sheet_text import Details, SheetText
 from gui.components.status_buttons import StatusButtons
 from gui.components.tab_bar import TabBar
 from gui.library_item import statuses_of
+from gui.manga.bridge_sides import AnimeSide
 from gui.manga.manga_catalog import FoundWork
 from gui.manga.manga_source import seal_of
 from gui.manga.manga_texts import (FORMAT_NAMES, PUBLICATION_NAMES, ago_text, chapter_name, chapter_number, chapters_text,
                                    gap_text, genre_name, group_name, other_titles, people_text, plural, position_text)
+from gui.manga.media_bridge import MangaRef
 from gui.manga.reader_host import ReaderHost
 from gui.manga.site_list import SiteRow, open_site_list
 from gui.manga.work import Work, WorkState
@@ -82,7 +86,7 @@ class MangaSheet:
     """Ficha de una obra. No es una ventana: reemplaza el contenido de ``main_window.content_frame``."""
 
     def __init__(self, hub, work: Work, chapter: Optional[str] = None, read: bool = False, ascending: bool = False,
-                 history: Sequence[SheetVisit] = ()):
+                 history: Sequence[SheetVisit] = (), tab: Optional[str] = None):
         """
         :param hub: MangaHub.
         :param work: La obra, con su fila si está en la biblioteca.
@@ -90,6 +94,7 @@ class MangaSheet:
         :param read: Abre además ese capítulo en el lector.
         :param ascending: Empieza la lista por el primer capítulo.
         :param history: Fichas de las que se viene, la última al final.
+        :param tab: Pestaña con la que se abre, si no es la de capítulos.
         """
         self.__hub = hub
         self.__window = hub.main_window
@@ -99,6 +104,7 @@ class MangaSheet:
         #: Capítulo por el que se abre, hasta que se llega a él, y si además se lee.
         self.__focus_key, self.__read_focus = chapter, read
         self.__force_ascending = ascending
+        self.__first_tab = tab
         self.__is_descending = True
 
         self.__is_painted_ready = False
@@ -113,9 +119,12 @@ class MangaSheet:
         self.__place_label: Optional[ctk.CTkLabel] = None
         self.__sites_button: Optional[ctk.CTkButton] = None
         self.__site_list: Optional[BlurredPopup] = None
+        #: Lo que hay detrás del panel «El anime». Cambia con la cabecera.
+        self.__anime_side: Optional[AnimeSide] = None
         #: Tarjeta de cada obra relacionada, por la clave con la que se pide su carátula.
         self.__related_cards: Dict[str, RelatedCard] = {}
         self.__text: Optional[SheetText] = None
+        self.__flow: Optional[SheetFlow] = None
         self.__seen_bar: Optional[SeenBar] = None
         self.__read_button: Optional[ctk.CTkButton] = None
         self.__note: Optional[ctk.CTkFrame] = None
@@ -226,11 +235,10 @@ class MangaSheet:
     def __build_header(self, content: ctk.CTkFrame) -> None:
         work, info = self.__work, self.__work.info
         self.__painted_state = self.__header_state()
-        header = SheetHeader(content, self.__history, accent=MANGA_ACCENT)
+        header = SheetHeader(content, 10, self.__history, with_side=True, accent=MANGA_ACCENT)
+        self.__flow = header.flow
         self.__build_cover(header.frame)
         column = header.info
-        # La fila vacía con peso empuja los botones de estado abajo, a la altura del pie de la carátula.
-        column.grid_rowconfigure(9, weight=1)
 
         who = ctk.CTkFrame(column, height=1, fg_color=Theme.TRANSPARENT)
         who.grid(row=0, column=0, sticky="w")
@@ -247,21 +255,35 @@ class MangaSheet:
 
         in_spanish = [link.info.title for link in work.links.values()]
         self.__text = SheetText(
-            column, 1, info.title, info.synopsis, self.__no_synopsis_text(), [genre_name(genre) for genre in info.genres or []],
-            header.expected_info_width, subtitle=other_titles(info, in_spanish), details=self.__details())
+            header.flow, column, 1, info.title, info.synopsis, self.__no_synopsis_text(), [genre_name(genre) for genre in info.genres or []],
+            subtitle=other_titles(info, in_spanish), details=self.__details())
         if not self.__is_painted_ready:
+            header.finish()
             return
+        self.__anime_side = AnimeSide(self.__hub, CounterpartPanel(header, MediaType.ANIME), self.__manga_ref,
+                                      lambda: [*self.__history, self.__visit(keep_tab=True)])
+        self.__anime_side.start()
 
         self.__seen_bar = SeenBar(column, SEEN_W, MANGA_ACCENT)
-        self.__seen_bar.grid(row=6, column=0, sticky="w", pady=(16, 0))
+        self.__seen_bar.grid(row=7, column=0, sticky="w", pady=(16, 0))
         self.__read_button = ctk.CTkButton(
             column, text="", width=1, height=READ_BUTTON_H, corner_radius=Metrics.STATUS_BUTTON_RADIUS,
             font=Theme.font(14, True), image=media_icon("book", 17, MANGA_ACCENT.ink), compound="left",
             fg_color=MANGA_ACCENT.base, hover_color=MANGA_ACCENT.base, text_color=MANGA_ACCENT.ink, command=self.__read_next)
         self.__note, self.__note_state = None, None
         self.__status_buttons = StatusButtons(column, self.__toggle_status, work.statuses, self.__texts.statuses, MediaType.MANGA)
-        self.__status_buttons.grid(row=10, column=0, sticky="ew", pady=(18, 0))
+        self.__status_buttons.grid(row=11, column=0, sticky="ew", pady=(18, 0))
         self.__refresh_header()
+        header.finish()
+
+    def __manga_ref(self) -> MangaRef:
+        """:return: Quién es esta obra, para buscar su anime."""
+        work = self.__work
+        infos = work.full_infos()
+        # Delante, la del sitio que sirve la ficha: es la que le da el nombre si no hay otro identificador.
+        infos.sort(key=lambda info: info.provider_id is not work.main_provider_id)
+        return MangaRef(work.info.title, tuple(infos), work.record.id if work.record is not None else None,
+                        work.info.external_ids.anilist or next((info.external_ids.anilist for info in infos if info.external_ids.anilist), None))
 
     def __build_cover(self, parent: ctk.CTkFrame) -> None:
         """La carátula: la de la biblioteca, la del catálogo o, si no se ha bajado nunca, la que llegue."""
@@ -344,9 +366,13 @@ class MangaSheet:
             self.__read_button.grid_remove()
         else:
             self.__read_button.configure(text=f"  {self.__read_text(upcoming)}  ")
-            self.__read_button.grid(row=7, column=0, sticky="w", pady=(16, 0))
+            if not self.__read_button.winfo_manager():
+                # Solo al aparecer: volver a colocarlo le quitaría el sitio que le ha dado el reparto.
+                self.__read_button.grid(row=8, column=0, sticky="w", pady=(16, 0))
         self.__status_buttons.show(work.statuses)
         self.__refresh_note()
+        # El botón y la nota aparecen y desaparecen: lo de detrás puede cambiar de sitio.
+        self.__flow.layout(measure=True)
 
     def __read_text(self, key: str) -> str:
         """:return: Lo que hace el botón grande: «Continuar por el 49 · 42 %»."""
@@ -364,6 +390,7 @@ class MangaSheet:
         is_started = (record is not None and not work.statuses and record.last_read_at is not None and not record.resume_hidden
                       and work.next_chapter() is not None)
         state = (("doubt", work.doubt.id) if work.doubt is not None
+                 else ("twin", work.twin.id) if work.twin is not None
                  else ("started", work.next_chapter()) if is_started else None)
         if state == self.__note_state:
             return
@@ -374,12 +401,17 @@ class MangaSheet:
         if state is None:
             return
         self.__note = ctk.CTkFrame(self.__status_buttons.master, height=1, fg_color=Theme.TRANSPARENT)
-        self.__note.grid(row=8, column=0, sticky="w", pady=(12, 0))
+        self.__note.grid(row=9, column=0, sticky="w", pady=(12, 0))
         if state[0] == "doubt":
             self.__note_text(f"¿Es la misma que «{Theme.ellipsize(work.doubt.title, Theme.font(*Theme.T_UI), 300, 1)}»"
                              f"{self.__section_text(work.doubt)}?", Theme.WARN)
             self.__note_link("Sí, es la misma", lambda: self.__answer_doubt(True), 1)
             self.__note_link("No, es otra", lambda: self.__answer_doubt(False), 2)
+        elif state[0] == "twin":
+            self.__note_text(f"Es la misma obra que «{Theme.ellipsize(work.twin.title, Theme.font(*Theme.T_UI), 260, 1)}»"
+                             f"{self.__section_text(work.twin)}.", Theme.WARN)
+            self.__note_link("Juntarlas", lambda: self.__answer_twin(True), 1)
+            self.__note_link("Dejarlas aparte", lambda: self.__answer_twin(False), 2)
         else:
             self.__note_text(f"Sale en la portada porque la has empezado. Al acabar el {chapter_number(state[1])} "
                              f"pasará a «Leyendo».", Theme.TXT_2)
@@ -419,6 +451,9 @@ class MangaSheet:
         # after() porque la nota que tiene el botón pulsado se destruye al contestar.
         self.__window.after(0, lambda: (self.__work.answer_doubt(is_same), self.__after_answer()))
 
+    def __answer_twin(self, merge: bool) -> None:
+        self.__window.after(0, lambda: (self.__work.answer_twin(merge), self.__after_answer()))
+
     def __after_answer(self) -> None:
         if self.is_on_screen():
             # Puede haber pasado a ser la fila guardada, con su título, su sinopsis y su carátula.
@@ -442,6 +477,9 @@ class MangaSheet:
                             count=work.total_count if self.__is_painted_ready else None)
         self.__add_recommendations_tab()
         self.__add_related_tab()
+        if self.__first_tab is not None and self.__tabs.has_tab(self.__first_tab):
+            self.__tabs.select(self.__first_tab)
+            self.__first_tab = None
 
     def __add_recommendations_tab(self) -> None:
         """Añade la pestaña si se sabe de qué género es la obra y algún sitio filtra por él."""
@@ -822,7 +860,7 @@ class MangaSheet:
                  else MangaOrder.RELEVANCE)
 
         def _search(page: int) -> Tuple[List[MangaInfo], int]:
-            answer = manager.ask(provider_id, "search_by_genres_and_order", genres, order, page)
+            answer = self.__hub.catalog.by_genres(provider_id, genres, order, page)
             return (answer.value.items, page + 1 if answer.value.has_more else page) if answer.ok else ([], page)
 
         source = self.__hub.catalog_source
@@ -855,11 +893,19 @@ class MangaSheet:
             judged.append((item, Exclusion.FINISHED if record is not None and record.is_finished else None))
         return judged
 
-    def __visit(self) -> SheetVisit:
-        """:return: Esta ficha, para volver a ella sin red. No la guarda: retendría sus widgets."""
+    def __visit(self, keep_tab: bool = False) -> SheetVisit:
+        """:param keep_tab: Si al volver se abre por la pestaña de ahora, en vez de por la de capítulos.
+        :return: Esta ficha, para volver a ella sin red. No la guarda: retendría sus widgets.
+        """
         hub, record = self.__hub, self.__work.record
-        infos = self.__work.full_infos()
-        if record is not None:
-            work_id = record.id
-            return SheetVisit(self.__work.info.title, lambda history: hub.open_work(work_id, history=history))
-        return SheetVisit(self.__work.info.title, lambda history: hub.open_found(infos, history=history))
+        infos, tab = self.__work.full_infos(), self.__tabs.selected if keep_tab else None
+
+        def _reopen(history: List[SheetVisit]) -> None:
+            # Se puede haber salido de ella hacia su anime.
+            hub.main_window.enter_media(MediaType.MANGA)
+            if record is not None:
+                hub.open_work(record.id, history=history, tab=tab)
+            else:
+                hub.open_found(infos, history=history, tab=tab)
+
+        return SheetVisit(self.__work.info.title, _reopen)

@@ -11,21 +11,22 @@ de escribir y cuentan con que nadie escriba entre medias.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "DataPersistence"
 __module__ = "mangasPersistence.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import os
 import sqlite3
+from dataclasses import replace
 from datetime import timedelta
 from sqlite3 import Connection
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from APIs.common.manga_models import ExternalIds, MangaFormat, MangaInfo, MangaProviderId
+from APIs.common.manga_models import ExternalIds, MangaFormat, MangaInfo, MangaProviderId, PublicationStatus
 from APIs.common.manga_rules import ChapterEntry, Verdict, chapter_order
 from APIs.common.models import AnimeProviderId
 from dataPersistence.chapter_set import ChapterSet
 from dataPersistence.library_status import LibraryStatus
-from dataPersistence.manga_records import (USER, ChapterProgress, LatestField, Link, MangaField, MangaLinkField, MangaRecord,
+from dataPersistence.manga_records import (REJECTED, USER, ChapterProgress, LatestField, Link, MangaField, MangaLinkField, MangaRecord,
                                            MediaLink, MediaLinkField, ProgressField, ProviderStateField, TableField,
                                            dump_chapters, dump_json, load_chapters, load_json, now, to_enum, to_value)
 from utils.db.sqlite import ServiceDB, TableSchema
@@ -309,6 +310,61 @@ class MangasPersistence(ServiceDB):
         known = {column: value for column, value in ((MangaField.ANILIST_ID, ids.anilist), (MangaField.MAL_ID, ids.mal),
                                                      (MangaField.MANGAUPDATES_ID, ids.mangaupdates)) if value}
         return self.__update(work_id, {**known, **checked})
+
+    def save_anilist_status(self, work_id: int, status: Optional[PublicationStatus]) -> bool:
+        """Anota si AniList dice que ha acabado, y que se le ha preguntado hoy. No es el veredicto: es un voto."""
+        return self.__update(work_id, {MangaField.ANILIST_STATUS: to_value(status), MangaField.ANILIST_CHECKED_AT: now()})
+
+    def merge_works(self, work_id: int, absorbed_id: int) -> bool:
+        """Junta en una dos filas que resultan ser la misma obra, sin perder nada de lo leído en ninguna.
+
+        De los capítulos abiertos en las dos vale el sitio más reciente; de la sección y la
+        nota, las de la que se queda, si las tiene. Después hay que rehacer la unión de
+        capítulos con save_union().
+
+        :param work_id: La que se queda.
+        :param absorbed_id: La que desaparece.
+        """
+        kept, absorbed = self.get_work(work_id), self.get_work(absorbed_id)
+        if kept is None or absorbed is None or work_id == absorbed_id:
+            return False
+        sites = {link.provider_id for link in self.get_links(work_id)}
+        statements: List[_Statement] = []
+        for link in self.get_links(absorbed_id):
+            if link.provider_id in sites:
+                # Un sitio solo puede servir la obra una vez: se queda la ficha que ya estaba.
+                statements.append((f"DELETE FROM {self.TABLE_LINKS} WHERE provider_id = ? AND manga_id = ?",
+                                   (link.provider_id.value, link.manga_id)))
+            sites.add(link.provider_id)
+        statements.append((f"UPDATE {self.TABLE_LINKS} SET work_id = ? WHERE work_id = ?", (work_id, absorbed_id)))
+
+        own, other = self.get_progress(work_id), self.get_progress(absorbed_id)
+        for key, progress in other.items():
+            is_newer = key not in own or (progress.updated_at or "") > (own[key].updated_at or "")
+            loser = work_id if is_newer else absorbed_id
+            if key in own:
+                statements.append((f"DELETE FROM {self.TABLE_PROGRESS} WHERE work_id = ? AND chapter_key = ?", (loser, key)))
+        statements.append((f"UPDATE {self.TABLE_PROGRESS} SET work_id = ? WHERE work_id = ?", (work_id, absorbed_id)))
+
+        kept.read.add(absorbed.read)
+        latest = max((kept, absorbed), key=lambda record: record.last_read_at or "")
+        current, offered, last = kept.to_db_dict(), absorbed.to_db_dict(), latest.to_db_dict()
+        values = {column: last[column] for column in (MangaField.LAST_READ_KEY, MangaField.LAST_READ_AT, MangaField.RESUME_HIDDEN)}
+        values[MangaField.READ_CHAPTERS] = current[MangaField.READ_CHAPTERS]
+        values[MangaField.IS_FAVOURITE] = int(kept.is_favourite or absorbed.is_favourite)
+        if kept.library_status is None:
+            values.update({column: offered[column] for column in (MangaField.IS_WATCHING, MangaField.IS_FINISHED, MangaField.IS_PENDING,
+                                                                  MangaField.FINISHED_BY)})
+        for column in (MangaField.RATING, MangaField.ANILIST_ID, MangaField.MAL_ID, MangaField.MANGAUPDATES_ID, MangaField.SEEN_UNTIL):
+            if current[column] is None and offered[column] is not None:
+                values[column] = offered[column]
+        # Lo que se descartó en una puede ser lo que se acaba de juntar.
+        values[MangaField.REJECTED_LINKS] = dump_json({provider_id.value: ids for provider_id, ids in {
+            **absorbed.rejected_links, **kept.rejected_links}.items() if provider_id not in sites})
+        statements.append(self.__update_statement(work_id, values))
+        statements.append((f"UPDATE {self.TABLE_MEDIA} SET work_id = ? WHERE work_id = ?", (work_id, absorbed_id)))
+        statements.append((f"DELETE FROM {self.TABLE_MANGAS} WHERE id = ?", (absorbed_id,)))
+        return self.__run(statements)
 
     def set_status(self, work_id: int, status: LibraryStatus, value: bool, by: str = USER) -> bool:
         """Activa o desactiva un estado, con las mismas reglas que en el anime.
@@ -641,21 +697,45 @@ class MangasPersistence(ServiceDB):
     # Puente con el anime
     # ------------------------------------------------------------------
     def get_media_links(self, anime_provider_id: AnimeProviderId, anime_id: str) -> List[MediaLink]:
-        """:return: Los mangas de un anime, el elegido primero. Un «no tiene» vale como respuesta; vacío es que no se sabe."""
-        return self.__media_links("anime_provider_id = ? AND anime_id = ?", (anime_provider_id.value, anime_id))
+        """:return: Los mangas de un anime, el principal primero. Un «no tiene» vale como respuesta; vacío es que no se sabe."""
+        return self.__live_links("anime_provider_id = ? AND anime_id = ?", (anime_provider_id.value, anime_id),
+                                 MediaLinkField.IS_PRIMARY)
 
-    def get_anime_links(self, work_id: int) -> List[MediaLink]:
-        """:return: Los animes de una obra, con las mismas reglas que get_media_links()."""
-        record = self.get_work(work_id)
-        if record is None:
-            return []
-        targets = [f"work:{work_id}"] + ([f"al:{record.external_ids.anilist}"] if record.external_ids.anilist else [])
-        return self.__media_links(f"work_id = ? OR target IN ({', '.join('?' * len(targets))})", (work_id, *targets))
+    def get_anime_links(self, work_id: Optional[int] = None, anilist_id: Optional[int] = None,
+                        sites: Iterable[Tuple[MangaProviderId, str]] = ()) -> List[MediaLink]:
+        """Los animes de un manga, con las mismas reglas que get_media_links().
 
-    def __media_links(self, where: str, params: tuple) -> List[MediaLink]:
-        """:return: Los enlaces que cumplen where, primero los del usuario; sin los «no tiene» automáticos caducados."""
-        rows = self.__query(self.TABLE_MEDIA, list(MediaLinkField), f"WHERE {where} ORDER BY origin = '{USER}' DESC, "
-                                                                    f"is_primary DESC, rowid", params)
+        :param work_id: Su fila, si está en la biblioteca: con ella basta.
+        :param anilist_id: Su id de AniList, si no está guardado.
+        :param sites: Dónde se sabe que está, si no está guardado.
+        """
+        record = self.get_work(work_id) if work_id is not None else None
+        sites = list(sites)
+        if record is not None:
+            anilist_id = record.external_ids.anilist or anilist_id
+            sites += [(link.provider_id, link.manga_id) for link in self.get_links(work_id)]
+        where, params = self.__is_manga(MediaLink.target_of(anilist_id) if anilist_id else None, work_id, sites)
+        return self.__live_links(where, params, MediaLinkField.IS_MAIN_ANIME)
+
+    @staticmethod
+    def __is_manga(target: Optional[str], work_id: Optional[int], sites: Iterable[Tuple[Optional[MangaProviderId], Optional[str]]]
+                   ) -> Tuple[str, tuple]:
+        """:return: Condición y parámetros para las filas de un manga, se le nombre como se le nombre."""
+        # Comparar con NULL nunca es cierto: lo que no se sabe no encuentra nada.
+        where, params = "target = ? OR work_id = ? OR target = ?", [target, work_id, f"work:{work_id}"]
+        for provider_id, manga_id in sites:
+            if provider_id is not None and manga_id:
+                where += " OR manga_provider_id = ? AND manga_id = ?"
+                params += [provider_id.value, manga_id]
+        return f"({where})", tuple(params)
+
+    def __live_links(self, where: str, params: tuple, main: MediaLinkField) -> List[MediaLink]:
+        """:return: Los cruces que cumplen where, sin los rechazados ni los «no tiene» automáticos caducados.
+
+        :param main: Columna que dice cuál va primero, según de qué lado se mire.
+        """
+        rows = self.__query(self.TABLE_MEDIA, list(MediaLinkField),
+                            f"WHERE {where} AND origin <> '{REJECTED}' ORDER BY {main.column} DESC, origin = '{USER}' DESC, rowid", params)
         oldest = now(self.NO_MATCH_KEPT)
         links = [link for link in map(MediaLink.from_db_dict, rows) if link is not None]
         return [link for link in links if not link.is_none or link.origin == USER or (link.checked_at or "") >= oldest]
@@ -664,40 +744,57 @@ class MangasPersistence(ServiceDB):
         """Guarda qué manga es el de un anime, o que no tiene. Lo que decidió el usuario no lo cambia lo automático.
 
         Encontrar pareja borra un «no tiene» anterior. Que el usuario diga que no tiene
-        borra las que hubiera; que lo diga la aplicación, no.
+        borra las que hubiera; que lo diga la aplicación, no. Cada marca de principal solo
+        se cambia desde su lado: guardar los animes de un manga no toca cuál es el manga de cada uno.
 
-        :param links: Enlaces de uno o varios animes, todos con el mismo origen o no.
+        :param links: Cruces de uno o varios animes, todos con el mismo origen o no.
         """
         statements: List[_Statement] = []
         for link in links:
             provider_id, anime_id, target = link.key
-            # El dueño es el lado que se conoce: el anime o, si lo que no tiene pareja es el manga, la obra.
-            of_work = (target, link.work_id)
-            where, params = (("(target = ? OR work_id = ?)", of_work) if anime_id == MediaLink.NONE
-                             else ("anime_provider_id = ? AND anime_id = ?", (provider_id, anime_id)))
-            existing = self.__media_links(where, params)
-            if not link.is_none:
-                existing += self.__media_links("anime_id = ? AND (target = ? OR work_id = ?)", (MediaLink.NONE, *of_work))
-            by_user = [other for other in existing if other.origin == USER]
+            of_anime = ("(anime_provider_id = ? AND anime_id = ?)", (provider_id, anime_id))
+            of_manga = self.__is_manga(target, link.work_id, [(link.manga_provider_id, link.manga_id)])
+            # El dueño de un «no tiene» es el lado que se conoce: el anime o el manga.
+            where, params = of_manga if anime_id == MediaLink.NONE else of_anime
             if link.origin != USER:
-                if any(other.is_none or other.key == link.key for other in by_user):
+                known = self.__query(self.TABLE_MEDIA, [MediaLinkField.ANIME_PROVIDER_ID, MediaLinkField.ANIME_ID, MediaLinkField.TARGET,
+                                                        MediaLinkField.ORIGIN], f"WHERE {of_anime[0]} OR {of_manga[0]}", of_anime[1] + of_manga[1])
+                decided = [row for row in known if row["origin"] in (USER, REJECTED)]
+                if any((row["anime_provider_id"], row["anime_id"], row["target"]) == link.key or MediaLink.NONE in (row["anime_id"], row["target"])
+                       for row in decided):
                     continue
-                if link.is_none and any(not other.is_none for other in existing):
+                if link.is_none and any(MediaLink.NONE not in (row["anime_id"], row["target"]) and row["origin"] != REJECTED for row in known):
                     continue
             elif link.is_none:
-                statements.append((f"DELETE FROM {self.TABLE_MEDIA} WHERE {where}", params))
-            elif link.is_primary:
-                statements.append((f"UPDATE {self.TABLE_MEDIA} SET is_primary = 0 WHERE {where}", params))
+                statements.append((f"DELETE FROM {self.TABLE_MEDIA} WHERE {where} AND origin <> '{REJECTED}'", params))
             values = link.to_db_dict()
-            if link.origin != USER and by_user:
-                values[MediaLinkField.IS_PRIMARY] = 0
+            for column, (side, side_params) in ((MediaLinkField.IS_PRIMARY, of_anime), (MediaLinkField.IS_MAIN_ANIME, of_manga)):
+                if not values[column]:
+                    del values[column]
+                elif link.origin != USER and self.__query(self.TABLE_MEDIA, [column], f"WHERE {side} AND {column.column} = 1 AND origin = '{USER}'",
+                                                          side_params):
+                    values[column] = 0
+                else:
+                    statements.append((f"UPDATE {self.TABLE_MEDIA} SET {column.column} = 0 WHERE {side}", side_params))
             if not link.is_none:
-                statements.append((f"DELETE FROM {self.TABLE_MEDIA} WHERE anime_provider_id = ? AND anime_id = ? AND target = ? "
-                                   f"OR anime_id = ? AND (target = ? OR work_id = ?)",
-                                   (provider_id, anime_id, MediaLink.NONE, MediaLink.NONE, *of_work)))
-            statements.append(_upsert(self.TABLE_MEDIA, values, (
-                MediaLinkField.ANIME_PROVIDER_ID, MediaLinkField.ANIME_ID, MediaLinkField.TARGET)))
+                statements.append((f"DELETE FROM {self.TABLE_MEDIA} WHERE {of_anime[0]} AND target = ? OR anime_id = ? AND {of_manga[0]}",
+                                   (*of_anime[1], MediaLink.NONE, MediaLink.NONE, *of_manga[1])))
+                if link.anime_provider_id is not None and link.anilist_anime_id:
+                    # Ya se sabe en qué sitio se ve: sobra la fila que solo lo conocía por AniList.
+                    statements.append((f"DELETE FROM {self.TABLE_MEDIA} WHERE anime_provider_id = '' AND anime_id = ? AND target = ?",
+                                       (f"{MediaLink.ANILIST}{link.anilist_anime_id}", target)))
+            statements.append(_upsert(
+                self.TABLE_MEDIA, values, (MediaLinkField.ANIME_PROVIDER_ID, MediaLinkField.ANIME_ID, MediaLinkField.TARGET),
+                (MediaLinkField.WORK_ID, MediaLinkField.ANILIST_ANIME_ID, MediaLinkField.TITLE, MediaLinkField.MANGA_PROVIDER_ID,
+                 MediaLinkField.MANGA_ID, MediaLinkField.COVER_URL, MediaLinkField.DETAIL, MediaLinkField.ANIME_TITLE,
+                 MediaLinkField.ANIME_COVER_URL, MediaLinkField.ANIME_DETAIL, MediaLinkField.STARTS_AT)))
         return self.__run(statements)
+
+    def reject_media_link(self, link: MediaLink) -> bool:
+        """Recuerda que ese anime y ese manga no son la misma historia, para no volver a cruzarlos solo."""
+        return self.__run([_upsert(
+            self.TABLE_MEDIA, replace(link, origin=REJECTED, is_primary=False, is_main_anime=False).to_db_dict(),
+            (MediaLinkField.ANIME_PROVIDER_ID, MediaLinkField.ANIME_ID, MediaLinkField.TARGET))])
 
 
 # ---------------------------------------------------------------------------

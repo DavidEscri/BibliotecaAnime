@@ -5,7 +5,7 @@ fallos clasificados. No reintenta: decidir qué hacer con un fallo es de quien l
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "utils"
 __module__ = "site_client.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import re
@@ -34,13 +34,15 @@ class SiteError(Exception):
 
     kind es "network" (no contesta), "http" (código de error), "blocked" (veto,
     límite o reto: no hay que insistir), "notice" (un aviso en vez de los datos)
-    o "parse" (contestó, pero no con la forma esperada).
+    o "parse" (contestó, pero no con la forma esperada). retry_after son los segundos
+    que pide esperar, si lo dice.
     """
 
-    def __init__(self, kind: str, detail: str, status: Optional[int] = None):
+    def __init__(self, kind: str, detail: str, status: Optional[int] = None, retry_after: Optional[float] = None):
         super().__init__(detail)
         self.kind = kind
         self.status = status
+        self.retry_after = retry_after
 
 
 class SiteClient:
@@ -104,7 +106,8 @@ class SiteClient:
         """Lanza SiteError si la respuesta es un error, un veto, un reto o un aviso."""
         status = response.status_code
         if status in (403, 429) or "cf-mitigated" in response.headers:
-            raise SiteError("blocked", f"rechaza la petición (HTTP {status})", status)
+            wait = response.headers.get("Retry-After", "")
+            raise SiteError("blocked", f"rechaza la petición (HTTP {status})", status, float(wait) if wait.isdigit() else None)
         is_text = not response.headers.get("Content-Type", "").lower().startswith("image/")
         head = response.content[:_SHORT_BODY_BYTES].decode("utf-8", "replace") if is_text else ""
         if _CHALLENGE_TITLE.search(head):

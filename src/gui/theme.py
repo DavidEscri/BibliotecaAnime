@@ -156,7 +156,7 @@ class Theme:
     _font_cache: Dict[Tuple[int, bool, bool, bool], ctk.CTkFont] = {}
 
     @staticmethod
-    def font(size: int, bold: bool = False, mono: bool = False, heavy: bool = False) -> ctk.CTkFont:
+    def font(size: int, bold: bool = False, mono: bool = False, heavy: bool = False, underline: bool = False) -> ctk.CTkFont:
         """Devuelve la fuente de un rol tipográfico.
 
         Solo se puede llamar **después** de crear la ventana raíz: ``CTkFont``
@@ -166,15 +166,17 @@ class Theme:
         :param bold: negrita.
         :param mono: usar la monoespaciada (números en columna).
         :param heavy: usar la extranegra, que ya trae su grosor.
+        :param underline: subrayada, para los enlaces que acompañan a un botón.
         """
-        key = (size, bold, mono, heavy)
+        key = (size, bold, mono, heavy, underline)
         cached = Theme._font_cache.get(key)
         if cached is not None:
             return cached
         new_font = ctk.CTkFont(
             family=Theme.FAMILY_MONO if mono else Theme.FAMILY_HEAVY if heavy else Theme.FAMILY,
             size=size,
-            weight="bold" if bold else "normal"
+            weight="bold" if bold else "normal",
+            underline=underline
         )
         Theme._font_cache[key] = new_font
         return new_font
@@ -183,6 +185,43 @@ class Theme:
     def clear_font_cache() -> None:
         """Vacía la caché de fuentes. Solo hace falta si se destruye la raíz de Tk."""
         Theme._font_cache.clear()
+
+    @staticmethod
+    def painted_font(font: ctk.CTkFont) -> ctk.CTkFont:
+        """La fuente con la que se pinta de verdad una etiqueta, para medir en píxeles.
+
+        La fuente escalada se redondea a píxeles enteros y puede salir más ancha que en
+        proporción: medir con la de escala 1 se queda corto.
+
+        :param font: Fuente de la etiqueta, a escala 1.
+        """
+        scaling = ctk.ScalingTracker.get_widget_scaling(tkinter._get_default_root())
+        if scaling == 1:
+            return font
+        return Theme.font(round(font.cget("size") * scaling), font.cget("weight") == "bold",
+                          font.cget("family") == Theme.FAMILY_MONO, font.cget("family") == Theme.FAMILY_HEAVY)
+
+    @staticmethod
+    def wrap_lines(text: str, font: ctk.CTkFont, width: int) -> List[str]:
+        """Reparte un texto en líneas como lo hace Tk con ``wraplength``, sin pintarlo.
+
+        :param text: Texto, con sus saltos de línea.
+        :param font: Fuente de la etiqueta, a escala 1.
+        :param width: Ancho de cada línea, en píxeles.
+        :return: Las líneas; una vacía por cada renglón en blanco.
+        """
+        font, lines = Theme.painted_font(font), []
+        for paragraph in text.split("\n"):
+            current = ""
+            for word in paragraph.split():
+                candidate = f"{current} {word}" if current else word
+                if current and font.measure(candidate) > width:
+                    lines.append(current)
+                    current = word
+                else:
+                    current = candidate
+            lines.append(current)
+        return lines
 
     @staticmethod
     def ellipsize(text: str, font: ctk.CTkFont, max_width: int, max_lines: int = 2) -> str:
@@ -208,12 +247,8 @@ class Theme:
             return text
 
         scaling = ctk.ScalingTracker.get_widget_scaling(tkinter._get_default_root())
-        if scaling != 1:
-            # La fuente escalada se redondea a píxeles enteros y puede salir más ancha
-            # que en proporción: se mide con la que se va a pintar, no con la de escala 1.
-            font = Theme.font(round(font.cget("size") * scaling), font.cget("weight") == "bold",
-                              font.cget("family") == Theme.FAMILY_MONO, font.cget("family") == Theme.FAMILY_HEAVY)
-            max_width = int(max_width * scaling)
+        font = Theme.painted_font(font)
+        max_width = int(max_width * scaling)
 
         lines: List[str] = []
         current = ""
@@ -307,6 +342,9 @@ class Metrics:
     SHEET_POSTER: Tuple[int, int] = (248, 372)
     #: Panel del otro medio, a la derecha de la ficha.
     SHEET_SIDE_W: int = 250
+    #: Ancho por debajo del cual ese panel no cabe al lado y pasa debajo, tumbado: con
+    #: menos, la columna de información no podría ni con la barra de vistos.
+    SHEET_SIDE_MIN_W: int = 990
     STATUS_BUTTON_H: int = 40
     STATUS_BUTTON_RADIUS: int = 9
     #: Hueco entre los cuatro botones de estado.

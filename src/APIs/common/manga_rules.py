@@ -158,10 +158,10 @@ def _shared_title(titles_a: List[str], titles_b: List[str]) -> Optional[str]:
     """
     normalize = ProviderRegistry.normalize_title
     # normalize_title() se queda solo con lo latino: «ONE PIECE学園», que es otra obra, sería «one piece».
-    normalized_b = {text for text in map(normalize, (title for title in titles_b if not _has_native_letters(title))) if text}
+    normalized_b = {text for text in map(normalize, (title for title in titles_b if not has_native_letters(title))) if text}
     pending = []
     for title in titles_a:
-        if _has_native_letters(title):
+        if has_native_letters(title):
             continue
         text = normalize(title)
         if text in normalized_b:
@@ -178,7 +178,7 @@ def _shared_title(titles_a: List[str], titles_b: List[str]) -> Optional[str]:
     return None
 
 
-def _has_native_letters(title: str) -> bool:
+def has_native_letters(title: str) -> bool:
     """:return: Si lleva algo en japonés, coreano o chino, aunque también lleve letras latinas."""
     return any(char.isalpha() and ord(char) > 0x2E7F for char in unicodedata.normalize("NFKC", title))
 
@@ -186,7 +186,7 @@ def _has_native_letters(title: str) -> bool:
 def _native_titles(titles: List[str]) -> Set[str]:
     """Títulos en japonés, coreano o chino, reducidos a sus letras y números: normalize_title() pierde lo que no es latino."""
     natives = ("".join(char for char in unicodedata.normalize("NFKC", title).casefold() if char.isalnum())
-               for title in titles if _has_native_letters(title))
+               for title in titles if has_native_letters(title))
     return {native for native in natives if len(native) >= 2}
 
 

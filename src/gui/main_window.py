@@ -1,11 +1,12 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "main_window.py"
-__version__ = "0.15"
+__version__ = "0.16"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import copy
 import ctypes
+import os
 import threading
 import tkinter
 import customtkinter as ctk
@@ -13,7 +14,7 @@ import customtkinter as ctk
 from tkinter import messagebox
 from ctypes import wintypes
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from PIL import Image, ImageSequence
 
 from APIs.anime.animeav1.animeav1 import AnimeAV1Singleton
@@ -31,14 +32,17 @@ from gui.sidebarButtons.recentAnimes.recentAnimes import RecentAnimeButton
 from gui.sidebarButtons.searchAnimes.searchAnimes import SearchButton
 from gui.sidebarButtons.watchingAnimes.watchingAnimes import WatchingAnimeButton
 from gui.anime_source import AnimeCatalogSource, AnimeLibrarySource
+from gui.components.counterpart_panel import CounterpartPanel, PanelActions, PanelState, PanelStatus
 from gui.components.empty_state import EmptyState
 from gui.components.media_icons import manga_nav_icon
+from gui.components.sheet_header import SheetHeader
 from gui.components.sidebar import Sidebar
 from gui.components.view_header import ViewHeader
 from gui.episode_refresher import EpisodeRefresher
 from gui.franchise_service import FranchiseService
-from gui.media_mode import MANGA_ENABLED, MANGA_TITLES, DestinationKey, MediaContext
+from gui.media_mode import MANGA_ENABLED, MANGA_TITLES, DestinationKey, MediaContext, is_manga_known
 from gui.media_source import SearchPage
+from gui.sheet_history import SheetVisit
 from gui.theme import ANIME_ACCENT, MANGA_ACCENT, Metrics, Theme
 
 from utils.buttons.utilsButtons import SidebarButton
@@ -137,6 +141,10 @@ class MainWindow(ctk.CTk):
         #: Vista de manga que se ha pulsado mientras se preparaba.
         self.__wanted_manga_view: DestinationKey = DestinationKey.HOME
         self.__is_opening_manga: bool = False
+        #: Quién espera a que el modo manga esté preparado, sin haber entrado en él.
+        self.__manga_waiters: List[Callable[[Any], None]] = []
+        #: True si se ha llegado al anime por la ficha de un manga y su portada aún no se ha pedido.
+        self.__is_anime_home_pending: bool = False
         #: True si se arrancó en el manga y los estrenos de anime aún no han llegado.
         self.is_waiting_for_recent_animes: bool = False
         self.__saving_mode_lock = threading.Lock()
@@ -265,6 +273,10 @@ class MainWindow(ctk.CTk):
         :return: ``None`` si se ha reutilizado la página, o la página vacía donde construir.
         """
         self.clear_frame()
+        if self.__is_anime_home_pending and view is self.__recent_animes_button:
+            # after() para que la portada se pinte antes: mientras llegan, dice que se están pidiendo.
+            self.__is_anime_home_pending = False
+            self.after(0, self.__reload_recent_animes)
         page = self.__view_pages.get(view)
         reused = page is not None and page.signature == signature
         if page is None:
@@ -703,6 +715,9 @@ class MainWindow(ctk.CTk):
     def __ensure_manga(self) -> None:
         """Prepara el modo manga en un hilo, si no se está haciendo ya, y lo enseña al acabar."""
         self.__wanted_manga_view = DestinationKey.HOME
+        self.__start_opening_manga()
+
+    def __start_opening_manga(self) -> None:
         if self.__is_opening_manga:
             return
         self.__is_opening_manga = True
@@ -732,14 +747,19 @@ class MainWindow(ctk.CTk):
     def __on_manga_ready(self, hub: Any) -> None:
         """Conecta el modo manga recién preparado y, si se sigue en él, enseña la vista que se quería."""
         self.__is_opening_manga = False
+        waiters, self.__manga_waiters = self.__manga_waiters, []
         if hub is None:
-            messagebox.showwarning("Aviso!", "No se ha podido abrir el modo manga.")
+            for waiter in waiters:
+                waiter(None)
             if self.__media is MediaType.MANGA:
+                messagebox.showwarning("Aviso!", "No se ha podido abrir el modo manga.")
                 self.set_mode(MediaType.ANIME)
             return
         if self.__manga is None:
             self.__manga = hub
             self.__contexts[MediaType.MANGA] = hub.build_context()
+        for waiter in waiters:
+            waiter(self.__manga)
         if self.__media is not MediaType.MANGA:
             return
         self.sidebar_frame.set_context(self.__contexts[MediaType.MANGA])
@@ -750,10 +770,82 @@ class MainWindow(ctk.CTk):
 
     def __load_anime_home_if_missing(self) -> None:
         """Pide los estrenos la primera vez que se entra en el anime habiendo arrancado en el manga."""
-        if self.recent_animes or self.__recent_animes_generation or self.is_waiting_for_recent_animes:
+        if self.__is_anime_home_missing():
+            self.is_waiting_for_recent_animes = True
+            self.__reload_recent_animes()
+
+    def __is_anime_home_missing(self) -> bool:
+        return not (self.recent_animes or self.__recent_animes_generation or self.is_waiting_for_recent_animes)
+
+    # ------------------------------------------------------------------
+    # De una ficha a la del otro medio
+    # ------------------------------------------------------------------
+    def enter_media(self, media: MediaType, waiting_for: Optional[str] = None, history: Sequence[SheetVisit] = ()) -> None:
+        """Pasa a un medio para abrir una ficha suya, sin enseñar ninguna de sus vistas. Si ya se está en él, no hace nada.
+
+        No pide la portada del anime si aún no la hay: se pedirá al ir a verla.
+
+        :param waiting_for: Título de lo que se va a abrir, si puede tardar: se dice mientras llega.
+        :param history: Fichas de las que se viene, para poder volver mientras tanto.
+        """
+        if media is self.__media:
             return
-        self.is_waiting_for_recent_animes = True
-        self.__reload_recent_animes()
+        self.__media = media
+        self.__remember_mode()
+        self.clear_frame()
+        if media is MediaType.ANIME and self.__is_anime_home_missing():
+            self.is_waiting_for_recent_animes = self.__is_anime_home_pending = True
+        self.sidebar_frame.set_context(self.__contexts[media])
+        self.sidebar_frame.set_active(None)
+        if waiting_for is not None:
+            self.content_frame._parent_canvas.yview_moveto(0)
+            header = SheetHeader(self.content_frame, 1, history)
+            EmptyState(header.frame, f"Abriendo «{waiting_for}»…").grid(row=0, column=0, columnspan=2, pady=(60, 0))
+
+    def fill_manga_panel(self, panel: CounterpartPanel, anime_info: AnimeInfo, provider_id: AnimeProviderId,
+                         history: Callable[[], List[SheetVisit]]) -> None:
+        """Conecta el panel «El manga» de la ficha de un anime. No carga nada del manga hasta que hace falta.
+
+        Hace falta al pulsar «Buscar el manga», o si ese anime ya se cruzó otro día.
+
+        :param history: Devuelve las fichas a las que se podrá volver desde la del manga.
+        """
+        def _connect(hub: Any, search: bool) -> None:
+            if not panel.winfo_exists():
+                return
+            if hub is None:
+                panel.show(PanelState(PanelStatus.UNKNOWN, title="No se ha podido saber", text="No se ha podido abrir el modo manga."))
+                return
+            side = hub.connect_manga_panel(panel, anime_info, provider_id, history)
+            if search:
+                side.search()
+
+        if self.__manga is not None:
+            _connect(self.__manga, False)
+            return
+
+        def _search() -> None:
+            panel.show(PanelState(PanelStatus.SEARCHING))
+            self.__with_manga(lambda hub: _connect(hub, True))
+
+        def _look() -> None:
+            if is_manga_known(provider_id.value, str(anime_info.id)):
+                try:
+                    self.after(0, self.__with_manga, lambda hub: _connect(hub, False))
+                except RuntimeError:
+                    pass
+
+        panel.set_actions(PanelActions.only_search(_search))
+        if os.path.isfile(get_resource_path("resources/DB/DB_Mangas.db")):
+            start_thread(_look)
+
+    def __with_manga(self, on_ready: Callable[[Any], None]) -> None:
+        """Llama con MangaHub en cuanto esté preparado, sin entrar en el modo manga; con None si no se ha podido."""
+        if self.__manga is not None:
+            on_ready(self.__manga)
+            return
+        self.__manga_waiters.append(on_ready)
+        self.__start_opening_manga()
 
     # ------------------------------------------------------------------
     # Proveedor de anime
@@ -905,7 +997,8 @@ class MainWindow(ctk.CTk):
         if not recent_animes:
             if was_waiting:
                 # Nadie ha cambiado de proveedor: la propia portada dice que no hay conexión.
-                self.navigate_to(DestinationKey.HOME)
+                if self.is_view_shown(self.__recent_animes_button):
+                    self.navigate_to(DestinationKey.HOME)
                 return
             messagebox.showwarning(
                 "Aviso!",
