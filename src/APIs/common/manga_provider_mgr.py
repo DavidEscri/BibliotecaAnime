@@ -8,7 +8,7 @@ de «ha fallado». Quién combina las respuestas es cosa de quien lo usa.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.common"
 __module__ = "manga_provider_mgr.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import re
@@ -20,7 +20,7 @@ from enum import Enum
 from typing import Any, Dict, FrozenSet, List, Optional
 
 from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaGenre, MangaInfo, MangaOrder,
-                                      MangaProviderId, SearchPage)
+                                      MangaProviderId, RelatedManga, SearchPage)
 from APIs.common.manga_rules import number_single_chapter
 from APIs.common.provider_base import ProviderBase, ProviderRegistry
 from utils.site_client import SiteError
@@ -30,8 +30,12 @@ class UnsupportedError(Exception):
     """El sitio no sabe hacer lo que se le pide. No es un fallo suyo."""
 
 
-class AdultContentError(Exception):
-    """La obra es para adultos: la aplicación no la enseña."""
+class NotShownError(Exception):
+    """El sitio tiene la obra, pero la aplicación no la enseña. El texto sigue al nombre del sitio."""
+
+
+class AdultContentError(NotShownError):
+    """La obra es para adultos."""
 
 
 #: Géneros con los que un sitio marca expresamente una obra como +18. Solo eso: lo que
@@ -138,6 +142,22 @@ class MangaProvider(ProviderBase, ABC):
         """
         raise UnsupportedError(f"{self.PROVIDER_NAME} no lista novedades por fecha")
 
+    def get_volumes(self, manga_id: str) -> Dict[str, List[str]]:
+        """Qué capítulos lleva cada tomo. Exige Capability.VOLUMES.
+
+        :param manga_id: Identificador de la obra en el sitio.
+        :return: Claves de capítulo por tomo. Puede faltar una buena parte.
+        """
+        raise UnsupportedError(f"{self.PROVIDER_NAME} no sabe en qué tomo va cada capítulo")
+
+    def get_related_covers(self, related: List[RelatedManga]) -> List[RelatedManga]:
+        """Completa con su carátula las obras relacionadas de una ficha, si el sitio la da aparte.
+
+        :param related: Lo que traía MangaInfo.related.
+        :return: Las mismas y en el mismo orden.
+        """
+        return related
+
     def image_headers(self) -> Dict[str, str]:
         """:return: Cabeceras con las que hay que pedir sus carátulas."""
         return {"Referer": f"{self.BASE_URL}/"}
@@ -217,7 +237,7 @@ class MangaProviderManager(ProviderRegistry):
             self.__stamp(value, provider_id)
         except UnsupportedError as exc:
             return Answer(Outcome.UNSUPPORTED, None, provider_id, str(exc))
-        except AdultContentError as exc:
+        except NotShownError as exc:
             return Answer(Outcome.EMPTY, None, provider_id, str(exc))
         except SiteError as exc:
             if exc.kind == "blocked":
@@ -255,7 +275,7 @@ class MangaProviderManager(ProviderRegistry):
             return not value.items
         if isinstance(value, ChapterPages):
             return not value.urls
-        return value is None or value == []
+        return value is None or value == [] or value == {}
 
     @classmethod
     def __stamp(cls, value: Any, provider_id: MangaProviderId) -> None:

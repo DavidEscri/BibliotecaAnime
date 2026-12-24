@@ -7,7 +7,7 @@ acabe dos veces en su biblioteca dependen de lo que contesten.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.common"
 __module__ = "manga_rules.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import difflib
@@ -157,9 +157,12 @@ def _shared_title(titles_a: List[str], titles_b: List[str]) -> Optional[str]:
     pero descartando antes por números y por longitud: cada obra trae decenas de alternativos.
     """
     normalize = ProviderRegistry.normalize_title
-    normalized_b = {text for text in map(normalize, titles_b) if text}
+    # normalize_title() se queda solo con lo latino: «ONE PIECE学園», que es otra obra, sería «one piece».
+    normalized_b = {text for text in map(normalize, (title for title in titles_b if not _has_native_letters(title))) if text}
     pending = []
     for title in titles_a:
+        if _has_native_letters(title):
+            continue
         text = normalize(title)
         if text in normalized_b:
             return title
@@ -175,10 +178,15 @@ def _shared_title(titles_a: List[str], titles_b: List[str]) -> Optional[str]:
     return None
 
 
+def _has_native_letters(title: str) -> bool:
+    """:return: Si lleva algo en japonés, coreano o chino, aunque también lleve letras latinas."""
+    return any(char.isalpha() and ord(char) > 0x2E7F for char in unicodedata.normalize("NFKC", title))
+
+
 def _native_titles(titles: List[str]) -> Set[str]:
-    """Títulos en japonés, coreano o chino, reducidos a sus letras: normalize_title() los deja vacíos."""
-    natives = ("".join(char for char in unicodedata.normalize("NFKC", title) if char.isalpha() and ord(char) > 0x2E7F)
-               for title in titles)
+    """Títulos en japonés, coreano o chino, reducidos a sus letras y números: normalize_title() pierde lo que no es latino."""
+    natives = ("".join(char for char in unicodedata.normalize("NFKC", title).casefold() if char.isalnum())
+               for title in titles if _has_native_letters(title))
     return {native for native in natives if len(native) >= 2}
 
 
