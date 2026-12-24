@@ -15,12 +15,12 @@ describe un destino de la barra lateral (etiqueta, iconos y comando).
 """
 
 import difflib
-import threading
 from typing import Any, List, Callable, Optional, Tuple
 
 from APIs.common.animeProviderMgr import AnimeProviderManager
 from APIs.common.models import AnimeInfo
 from dataPersistence.animesPersistence import AnimeRecord
+from utils.threads import start_thread
 from utils.utils import find_cached_poster_paths, load_dual_image
 import customtkinter as ctk
 
@@ -146,7 +146,7 @@ class SavedAnimeSearch:
             search_results, _ = self.__anime_provider_mgr.search_animes_by_query(search_text, strict=True)
             self.__main_window.after(0, _merge, match_animes_from_search(saved_animes, search_results))
 
-        threading.Thread(target=_search_online, daemon=True).start()
+        start_thread(_search_online)
 
 
 def saved_rows_signature(anime_records: List[AnimeRecord]) -> Tuple[Any, ...]:

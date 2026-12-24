@@ -41,7 +41,7 @@ Toda afirmación de comportamiento va marcada:
 | [07-concurrencia-e-hilos.md](07-concurrencia-e-hilos.md) | Qué corre en qué hilo, reglas y carreras conocidas |
 | [08-convenciones-y-estilo.md](08-convenciones-y-estilo.md) | Cabecera obligatoria, idioma, singletons + **plantillas copiables** |
 | [09-verificacion-y-pruebas.md](09-verificacion-y-pruebas.md) | Cómo arrancar y probar; scripts listos para pegar; **lo que engaña a un script o a una medición (§6m)**; checklist manual |
-| [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) | **Lee esto siempre.** **37** trampas con síntoma observable y **27** reglas que sostienen arreglos. Las de los sitios están en [05](05-proveedores-y-scraping.md); las que engañan a un script, en [09 §6m](09-verificacion-y-pruebas.md) |
+| [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) | **Lee esto siempre.** **37** trampas con síntoma observable y **28** reglas que sostienen arreglos. Las de los sitios están en [05](05-proveedores-y-scraping.md); las que engañan a un script, en [09 §6m](09-verificacion-y-pruebas.md) |
 | [11-playbooks.md](11-playbooks.md) | Recetas paso a paso con ficheros exactos y checklist |
 | [12-deuda-tecnica-y-roadmap.md](12-deuda-tecnica-y-roadmap.md) | TODOs con `fichero:línea`, discrepancias, riesgos, roadmap técnico **y §7: licencia GPL-3.0 y cumplimiento de la distribución** |
 | [13-selector-de-proveedor.md](13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14): decisiones de diseño, qué quedó fuera y **qué está verificado y qué no** |
@@ -63,7 +63,7 @@ Toda afirmación de comportamiento va marcada:
 | 🆕 **Temporadas, relacionados o franquicia** (`franchise_service.py`, `franchise_cards.py`) | [03 §15 y §16](03-flujos-de-ejecucion.md) → [05 §3, §3b y §5b](05-proveedores-y-scraping.md) → trampa **30** → [04 §1c](04-modelo-de-datos.md) → [07 §1d](07-concurrencia-e-hilos.md) |
 | 🆕 **Las pestañas de la ficha o «Te puede interesar»** | [06 §8](06-gui-y-vistas.md) → [03 §17](03-flujos-de-ejecucion.md) → trampas **32 y 36** y regla **R20** → `plan-050/DISENO-VISUAL.html`, el diseño aprobado |
 | 🆕 **Cómo se construye o se conserva una vista** (`show_view`, firmas) | [06 §5](06-gui-y-vistas.md) → [03 §18](03-flujos-de-ejecucion.md) → trampas **34, 35, 37, 18 y 19** |
-| 🆕 **Crear widgets de CustomTkinter junto a hilos** | regla **R20** → [07 §1e](07-concurrencia-e-hilos.md) → **B18** ([12 §4](12-deuda-tecnica-y-roadmap.md)) |
+| 🆕 **Crear widgets de CustomTkinter junto a hilos** | reglas **R20** y **R28** → [07 §1e](07-concurrencia-e-hilos.md) → **B18** ([12 §4](12-deuda-tecnica-y-roadmap.md)) |
 | **Abrir la ficha por un episodio concreto** | [03 §12](03-flujos-de-ejecucion.md) → [06 §8](06-gui-y-vistas.md) → trampas **6 y 13** y regla **R11** |
 | **El reproductor (`video_player.py`, el panel, la pantalla completa)** | [06 §12](06-gui-y-vistas.md) → [03 §13](03-flujos-de-ejecucion.md) → trampas **23-29** y reglas **R15, R18 y R24** → [07 §1b](07-concurrencia-e-hilos.md) → `plan-reproductor/DISENO-VISUAL.html`, que es el diseño aprobado |
 | **Un hoster que dejó de verse dentro, o añadir uno** | [05 §9](05-proveedores-y-scraping.md) → trampa **22** → [11 §9](11-playbooks.md) → [09 §6h](09-verificacion-y-pruebas.md) |
