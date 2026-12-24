@@ -759,6 +759,7 @@ Con menos de 990 px de ficha (`Metrics.SHEET_SIDE_MIN_W`), el panel pasa **debaj
 **La información rodea la carátula**, en las dos fichas (`gui/components/sheet_flow.py`). Lo que cabe va a su derecha; desde donde ella acaba, lo demás ocupa todo el ancho, y la sinopsis se parte en dos si hace falta. Las dos temporadas van una debajo de otra solo si no caben en una línea.
 
 - **Si sobra sitio a su lado, queda en medio**: de los géneros para abajo todo baja hasta acabar con el pie (`flow.sink()`, que llama `SheetText`). Con una sinopsis corta, el hueco queda debajo de ella.
+- 🔴 **`update_idletasks()` dentro de `layout()` puede volver a entrar en `layout()`**: al medir, Tk da su ancho de verdad a una columna recién creada. El ancho se lee **después**; con el de antes, el título salía a una letra por línea en cuanto otro sitio traía la sinopsis que faltaba (*Black Clover* desde MangaDex).
 - Los altos calculados tienen que ser exactos, o lo de abajo no llega al pie: una etiqueta mide sus líneas justas, y 28 como poco.
 - `info` ocupa también el sitio de la carátula, y `SheetFlow` le da a cada pieza la sangría que la saca de debajo, o se la quita. Las piezas se ponen en su fila con `grid()`, como siempre.
 - 🔴 **Quien esconda o enseñe una pieza llama a `flow.layout()`, y no la vuelve a colocar si ya está puesta**: un `grid(pady=…)` de más le quita su sitio, y queda tapada por la carátula.

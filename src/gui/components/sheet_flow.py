@@ -84,17 +84,23 @@ class SheetFlow:
         :param width: Ancho de la columna en píxeles; por defecto, el que tenga.
         :param measure: Si hay piezas recién creadas que Tk aún no ha medido.
         """
-        width = width or self.__column.winfo_width()
+        asked_width, laid_out = width, self.__laid_out
+        width = asked_width or self.__column.winfo_width()
         scale = ctk.ScalingTracker.get_widget_scaling(self.__column)
         rests = {shape.rest for shape in self.__shapes.values() if shape.rest is not None}
         pieces = sorted((widget for widget in self.__column.grid_slaves() if widget not in rests),
                         key=lambda widget: int(widget.grid_info()["row"]))
-        state = (width, scale, tuple(map(str, pieces)))
-        if width <= 1 or state == self.__laid_out:
+        names = tuple(map(str, pieces))
+        if width <= 1 or (width, scale, names) == laid_out:
             return
-        self.__laid_out = state
         if measure:
             self.__column.update_idletasks()
+            # Al medir, Tk también coloca: una columna recién creada pasa ahí de su ancho provisional
+            # al suyo, y se reparte sola. Seguir con el de antes desharía ese reparto.
+            width = asked_width or self.__column.winfo_width()
+            if (width, scale, names) == laid_out:
+                return
+        self.__laid_out = width, scale, names
         art_height, indent = round(self.__art_size[1] * scale), round((self.__art_size[0] + self.__gap) * scale)
         foot_gap, beside = round(_FOOT_GAP * scale), max(1, width - indent)
 
