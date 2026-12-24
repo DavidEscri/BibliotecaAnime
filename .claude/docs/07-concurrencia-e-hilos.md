@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-10-28 · rama `release/0.5.0` · último commit de código **`7bbbb3c`**. **§1 reanclada entera** contra ese árbol; §6 y §7 lo están contra `f3fc229` |
-| **Última revisión** | 2026-12-24 (**hilos que congelan**): §1e y una regla en §3. Antes, 2026-11-08 (**citas a trampas**): las citas a [10](10-invariantes-y-trampas.md) siguen su renumeración (37 trampas), y las de las trampas que pasaron a [05](05-proveedores-y-scraping.md) o a [09 §6m](09-verificacion-y-pruebas.md) apuntan allí. Antes, 2026-10-30 (**el reproductor no congela la ventana**): **§1f nuevo** —`load_mpv()` sale del hilo de Tk a los hilos #13 y #14, bajo un cerrojo, y por qué no se precarga ([regla R24](10-invariantes-y-trampas.md))—, y una regla más en §3. Ningún hilo nuevo. Antes, 2026-10-28 (**versión 0.5.0**): **22 hilos** (eran 17): dos de `FranchiseService` (#18 y #19) y tres de la ficha (#20 pósters de las pestañas, #21 abrir un relacionado no guardado, #22 «Te puede interesar»); **§1d nuevo**, el estado compartido de `FranchiseService` (un `Lock` + uno **por proveedor** que turna y espacia las peticiones); **§1e nuevo**, la congelación por `Font.__del__` en otro hilo ([regla R20](10-invariantes-y-trampas.md)); §2 gana las vistas **ocultas** que siguen recibiendo repintados. Antes, 2026-10-27 (**conexiones por hilo**, B16): **§1c nuevo** — AnimeAV1 y los pósters piden con `thread_session()`, una `requests.Session` **por hilo** y sin cookies, que reutiliza la conexión dentro de cada hilo y **no comparte nada entre hilos**; reglas nuevas en §3. Ningún hilo nuevo. Antes, 2026-10-27 (**refresco de episodios**): los hilos del refresco de episodios pasan a `EpisodeRefresher`: **como mucho uno por proveedor**, que muere al vaciar su cola, con el estado bajo un `Lock` y la escritura de vuelta en Tk. Antes, 2026-10-21 (**auditoría de rendimiento**): **C1 resuelta en el arranque** —la portada, el aviso sin estrenos y la barra de progreso se pintan ya en el hilo de Tk; antes la portada se construía desde el hilo daemon y tardaba **860-1 000 ms** en vez de ~200—, y **sale del hilo de Tk el último acceso a la red**, que no estaba contado: el póster de la ficha cuando no está en disco (hilo **#17**). Antes, 2026-10-20 (**reproductor in-app**): **C5 resuelta** —la petición de servidores salió del hilo de Tk el 2026-09-24 y ya **ningún** sitio de la GUI sale a la red desde él—; **16 hilos** (eran 13: tres nuevos de la ficha, para servidores, resolución y cambio de episodio) **más el de eventos de mpv**, que no es nuestro y tiene su propia regla (§1b, [trampa 28](10-invariantes-y-trampas.md)); `after()` pasa de 11 a **28**; §7 gana `WM_DELETE_WINDOW`, que no existía. ⚠️ El commit `cbd2721` (comentarios, −400 líneas) había desplazado todas las anclas de §1 y §6. Antes, 2026-09-01 (**abrir la ficha por un episodio**): **C5 sube de gravedad** — la petición de servidores ya no la dispara solo el usuario, la dispara también abrir la ficha desde «Viendo» o «Pendientes»; el `after(50 ms)` que lo envuelve es una tirita, no el arreglo. Antes, 2026-09-01 (**refresco de la banda «Retomar»**): hilo nuevo en la portada, y **§1, §2 y §6 reancladas enteras contra el código real** — la mitad de las líneas que citaban se habían movido con el rediseño y tres hilos del inventario **ya no existían**. Antes, 2026-08-31 (**fondo de la pantalla de carga**): anclas de `main_window.py` reverificadas en §1, §2 y §4 (iban ~29 líneas desplazadas) y `place_forget()` corregido a `destroy()` en C1; las de #5 a #13 **siguen sin verificar**. Antes, 2026-08-16 (**columna `provider_id`**): hilos a **13** (eran 8) y `after()` a **10** (eran 4); **C2 resuelta** — los 4 puntos que abren una ficha pintan ya en el hilo de Tk. C5 sigue viva |
-| **Cubre** | `src/gui/main_window.py`, `src/gui/anime_window.py`, `src/gui/franchise_service.py`, `src/gui/episode_refresher.py`, `src/gui/components/video_player.py`, `src/gui/sidebarButtons/**`, `src/utils/utils.py`, `src/utils/http_session.py` |
+| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
+| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): §1 rehecho con los hilos de hoy, §6 agrupado y sin contar línea a línea. **Los hilos del manga están en [14](14-manga.md)**: §2.5 (el lector), §4.10 (las vistas), §5.6 (la ficha) y §6 (el puente) |
+| **Cubre** | `src/gui/**` y `src/utils/**`, salvo `src/gui/manga/**` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -17,41 +17,35 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ## 1. Inventario de hilos
 
-📖 Todos los `threading.Thread` del proyecto:
+📖 Los del anime y los comunes. ✅ Rehecho el 2026-12-24 con `git grep -n "start_thread(" -- src/`: **no queda ningún
+`threading.Thread(` fuera de `utils/threads.py`** ([regla R28](10-invariantes-y-trampas.md)).
 
-✅ **Reanclados de cero el 2026-10-20**, con `git grep -n "threading.Thread"` sobre `f3fc229`. Son
-**16**: los 13 del 2026-09-01 —desplazados, ninguno desaparecido— más **tres de la ficha** que trajo
-el reproductor (#12, #13 y #14). ⚠️ «Ninguno hace red en el hilo de Tk» era cierto de los hilos,
-pero no de la ficha: si el póster no estaba en disco, lo bajaba **en el hilo de Tk** hasta el
-2026-10-21, cuando pasó a ser el **#17**. Son **17**.
-⚠️ **Y tampoco era cierto de los botones de estado**: los cuatro `add_to_*` bajaban el póster en el
-hilo de Tk hasta el 2026-10-27, cuando pasó a hacerlo el **#16** (B7).
-🆕 **Reanclados otra vez el 2026-10-28** sobre `7bbbb3c`: la 0.5.0 añade **cinco** (#18-#22). Son **22**.
-
-| # | Dónde | Línea | Objetivo | Vuelve con `after`? |
-|---|---|---|---|---|
-| 1 | `main_window.__reload_recent_animes` | `:577` | `__reload_recent_animes_worker` — recarga al cambiar de proveedor | ✅ |
-| 2 | `main_window.__on_recent_animes_reloaded` | `:619` | `__preload_recent_animes_info` tras la recarga | — |
-| 3 | `main_window.show_loading_screen` | `:686` | `download_images_and_show_animes` — solo BD, red y disco; avisa del progreso con un callback | ✅ 🆕 (antes ❌, C1) |
-| 4 | `main_window.__on_startup_loaded` 🆕 | `:731` | `__preload_recent_animes_info`, ya desde el hilo de Tk | — |
-| 5 | `recentAnimes.__on_anime_click` | `:209` | `_load_and_show` (ficha) | ✅ |
-| 6 | `EpisodeRefresher.refresh` 🆕 | `episode_refresher.py`, `refresh()` | `__work`: **uno por proveedor**, que termina al vaciar su cola. Lo piden la portada (al arrancar y al entrar), «Viendo» y «Pendientes» | ✅ |
-| 7 | `searchAnimes.__launch_search` | `:351` | `_search` — busca **y baja las carátulas** en el mismo hilo | ✅ |
-| 8 | `searchAnimes.__on_anime_click` | `:593` | abrir la ficha de un resultado | ✅ |
-| 9 | `anime_window.open_saved_anime` | `:466` | abrir un anime **de la biblioteca** | ✅ |
-| 10 | `anime_window.__repair_to_target_provider` | `:1293` | localizar el anime en el proveedor destino | ✅ |
-| 11 | `anime_window.__confirm_and_migrate` | `:1376` | migrar la fila + mover/bajar pósters | ✅ |
-| 12 | `anime_window.__toggle_servers_frame` | `:2574` | 🆕 `_fetch` — **servidores de un episodio** (cierra C5) | ✅ |
-| 13 | `anime_window.__play_video` | `:2776` | 🆕 `_resolve` — `registry.resolve()` del servidor pulsado. 🆕 2026-10-30: antes, **`load_mpv()`** si libmpv no se ha cargado (§1f) | ✅ (dos `after` si carga libmpv) |
-| 14 | `anime_window.__play_episode` | `:2854` | 🆕 `_load` — servidores del episodio de al lado **y** su resolución, en serie; antes, `load_mpv()` si hace falta (§1f) | ✅ (dos `after`; tres si carga libmpv) |
-| 15 | `utilsButtons.SavedAnimeSearch.search` | `:149` | búsqueda web que completa a la local | ✅ |
-| 16 | `anime_window.sync_saved_posters_async` 🆕 | `:327` | `_sync` — releer la fila y poner sus pósters en las carpetas de sus estados, **bajo `_POSTER_SYNC_LOCK`**. La llaman los ocho botones de estado de la ficha y «Empezar» de «Pendientes»; sustituye a `pendingAnimes.__cache_poster_async` (2026-10-27, B7) | — |
-| 17 🆕 | `anime_window.__build_poster` | `:952` | `_download` — el póster de la ficha, **solo si no estaba en disco** | ✅ |
-| 18 🆕 | `FranchiseService.request_franchise` | `franchise_service.py:170` | `__walk_and_deliver` — recorre la línea principal; **uno por llamada** (al abrir «Temporadas y relacionados») | ✅ (si la ventana existe) |
-| 19 🆕 | `FranchiseService.request_formats` | `franchise_service.py:186` | `__formats_and_deliver` — formatos de los relacionados, como mucho **una** petición al otro proveedor; en paralelo al #18 | ✅ (si la ventana existe) |
-| 20 🆕 | `anime_window.__load_posters` | `:1977` | `_work` — los pósters de una tanda de tarjetas (carrusel, «otros», recomendaciones), uno detrás de otro: disco → memoria de sesión (`_RELATED_POSTERS_LOCK`) → red | ✅ (una entrega por póster) |
-| 21 🆕 | `anime_window.__open_related` | `:1674` | `_load` — la ficha de un relacionado **no guardado**, `strict=True` al proveedor de la ficha. Con número de petición y `__is_on_screen()` | ✅ |
-| 22 🆕 | `anime_window.__request_recommendations` | `:2039` | `_search` — «Te puede interesar»: búsqueda por géneros `strict=True`. Con número de petición | ✅ |
+| # | Dónde | Qué hace | ¿Vuelve con `after`? |
+|---|---|---|---|
+| 1 | `MainWindow.__reload_recent_animes` | recargar la portada al cambiar de proveedor. Con generación | ✅ |
+| 2 | `MainWindow.__on_recent_animes_reloaded` | precargar las fichas tras la recarga | — |
+| 3 | `MainWindow.show_loading_screen` | el arranque: BD, red y disco. Arrancando en manga, abre lo suyo y no pide nada de anime | ✅ |
+| 4 | `MainWindow.__on_startup_loaded` | precargar las fichas de los estrenos | — |
+| 5 | `AnimeCatalogSource.__load_and_show` | la ficha de un estreno o de un resultado de búsqueda | ✅ |
+| 6 | `ProviderQueue.add` | **uno por proveedor**, que termina al vaciar su cola. Lo usan `EpisodeRefresher` y `ChapterRefresher` | ✅ |
+| 7 | `AnimeCatalogSource.search` | buscar **y bajar las carátulas** en el mismo hilo | ✅ |
+| 8 | `MainWindow.__remember_mode` 🆕 | guardar el último medio. **Sin `daemon`**: cerrar justo después no puede dejarlo a medias | — |
+| 9 | `open_saved_anime` | abrir un anime **de la biblioteca** | ✅ |
+| 10 | `AnimeWindowViewer.__repair_to_target_provider` | localizar el anime en el proveedor destino | ✅ |
+| 11 | `AnimeWindowViewer.__confirm_and_migrate` | migrar la fila y mover o bajar pósters | ✅ |
+| 12 | `AnimeWindowViewer.__toggle_servers_frame` | los servidores de un episodio | ✅ |
+| 13 | `AnimeWindowViewer.__play_video` | `load_mpv()` si hace falta (§1f) y resolver el servidor pulsado | ✅ (dos si carga libmpv) |
+| 14 | `AnimeWindowViewer.__play_episode` | los servidores del episodio de al lado **y** su resolución | ✅ (dos; tres si carga libmpv) |
+| 15 | `AnimeLibrarySource.search_online` | la búsqueda web que completa a la local | ✅ |
+| 16 | `sync_saved_posters_async` | releer la fila y dejar sus pósters en las carpetas de sus estados, **bajo `_POSTER_SYNC_LOCK`** | — |
+| 17 | `SheetPoster` | la carátula de una ficha, **solo si no estaba en disco** | ✅ |
+| 18 | `FranchiseService.request_franchise` | la línea principal; uno por llamada | ✅ |
+| 19 | `FranchiseService.request_formats` | los formatos de los relacionados | ✅ |
+| 20 | `AnimeWindowViewer.__load_posters` | los pósters de una tanda de tarjetas, uno detrás de otro | ✅ |
+| 21 | `AnimeWindowViewer.__open_related` · `open_found_anime` | la ficha de un relacionado, o de un anime que ha encontrado el puente | ✅ |
+| 22 | `RecommendationsTab` | la búsqueda de «Te puede interesar» | ✅ |
+| 23 🆕 | `MainWindow.__ensure_manga` | importar `gui.manga` y abrir su biblioteca, **una vez** | ✅ |
+| 24 🆕 | `MainWindow.fill_manga_panel` | mirar en `DB_Mangas.db`, de solo lectura, si ese anime ya se cruzó. Solo si la BD existe | ✅ |
 
 > 🆕 **#12, #13, #14, #21 y #22 llevan número de petición.** ⚠️ **#18 y #19 no**: `FranchiseService`
 > no numera, y quien lo llama (la ficha) descarta lo que llegue con ella ya fuera de pantalla.
@@ -63,21 +57,18 @@ hilo de Tk hasta el 2026-10-27, cuando pasó a hacerlo el **#16** (B7).
 
 Más **dos `ThreadPoolExecutor(max_workers=8)`** para pósters:
 
-| Dónde | Línea |
-|---|---|
-| `utils.download_animes_poster` | `:136` |
-| `utils.download_images_progress` | `:196` |
+`utils.download_animes_poster` y `utils.download_images_progress`.
 
 ### 1b. El hilo que no es nuestro: eventos de mpv 🆕 *(2026-10-20)*
 
 `python-mpv` arranca su propio hilo, **`MPVEventHandlerThread`**, al crear el núcleo
-(`VideoPlayer.__ensure_mpv`, `video_player.py:748`). Ahí llegan los observadores de propiedades
+(`VideoPlayer.__ensure_mpv`, `video_player.py:798`). Ahí llegan los observadores de propiedades
 (`time-pos` a 13-24 por segundo, `duration`, `pause`, `eof-reached`) y los callbacks de evento
 (`start-file`, `playback-restart`, `end-file`). ✅ Medido en la fase 0.
 
 🔴 **Regla propia, más estricta que la del resto**: desde ese hilo **no se llama a Tk, ni con
 `after()`**. Los callbacks solo **asignan atributos** o **meten en una `queue.Queue`**, y
-`VideoPlayer.__poll()` (`:816`) los recoge cada `POLL_MS` = 100 ms en el hilo de la interfaz. El
+`VideoPlayer.__poll()` los recoge cada `POLL_MS` = 100 ms en el hilo de la interfaz. El
 motivo es el cierre: `after()` desde otro hilo espera a que Tk lo atienda, y `terminate()` desde Tk
 espera a que acabe ese hilo ([trampa 23](10-invariantes-y-trampas.md)).
 
@@ -196,31 +187,28 @@ de resolver, y la ficha enseña «Cargando las librerías del reproductor» hast
 
 ## 2. Qué corre en qué hilo
 
-✅ Anclajes reverificados el 2026-09-01 contra `704e894`.
-
 | Operación | Hilo | Anclaje |
 |---|---|---|
 | `mainloop()` y todos los callbacks de widget | 🖥️ UI | `app.py:14` |
-| Animación del GIF (`after(100, …)`) | 🖥️ UI | `main_window.py:453-458` |
-| Carga inicial de la BD (`load_animes`) | 🧵 daemon | `main_window.py:467` → `528-541` |
-| `get_recent_animes()` | 🧵 daemon | `main_window.py:468` |
-| Descarga de pósters de recientes | ⚙️ pool (8) | `utils.py:179` |
-| Precarga de fichas de recientes | 🧵 daemon | `main_window.py:500-526` |
-| Clic en anime **desde recientes** | 🧵 daemon → `after(0,…)` ✅ | `recentAnimes.py:223-250` |
+| Animación del GIF (`after(100, …)`) | 🖥️ UI | `main_window.py` |
+| Carga inicial de la BD (`load_animes`) | 🧵 daemon | `main_window.py` |
+| `get_recent_animes()` | 🧵 daemon | `main_window.py` |
+| Descarga de pósters de recientes | ⚙️ pool (8) | `utils.py` |
+| Precarga de fichas de recientes | 🧵 daemon | `main_window.py` |
+| Clic en anime **desde la portada o el buscador** | 🧵 daemon → `after(0,…)` ✅ | `anime_source.py` |
 | **Refresco de episodios guardados** | 🧵 daemon por proveedor → `after(0,…)` ✅ 🆕 | `episode_refresher.py` (`__work`) |
-| Clic en anime **desde las 4 vistas de estado** | 🧵 daemon → `after(0,…)` ✅ | `open_saved_anime` (`anime_window.py:241-308`) |
-| Clic en anime **desde el buscador** | 🧵 daemon → `after(0,…)` ✅ | `searchAnimes.py:605-613` |
-| Búsquedas del buscador (**y sus carátulas**) | 🧵 daemon → `after(0,…)` ✅ | `searchAnimes.py:348-359` |
-| Búsqueda dentro de las vistas de estado | 🖥️ UI (local) + 🧵 daemon (web) → `after(0,…)` ✅ | `utilsButtons.py:172-176` |
-| **Servidores de un episodio** | 🧵 daemon → `after(0,…)` ✅ 🆕 *(2026-09-24)* | `anime_window.py:1739-1769` |
-| **Resolver el medio** de un servidor | 🧵 daemon → `after(0,…)` ✅ 🆕 | `anime_window.py:1963-1971` |
-| Eventos del reproductor (posición, fin, error) | 🎞️ mpv → cola → 🖥️ sondeo de 100 ms ✅ 🆕 | `video_player.py:779-830` |
-| Marcar como visto **al terminar** un episodio | 🖥️ UI (en `on_end`) ✅ 🆕 | `anime_window.py:2106-2145` |
-| Recarga de recientes al cambiar de proveedor | 🧵 daemon → `after(0,…)` ✅ | `main_window.py:355-400` |
-| **Migrar una fila a otro proveedor** | 🧵 daemon → `after(0,…)` ✅ | `anime_window.py:1159-1174` |
-| Todas las escrituras de estado en BD | 🖥️ UI (desde callbacks) | `anime_window.py:1356-1417` |
-| Descarga/borrado de pósters por estado | 🖥️ UI ⚠️ | `anime_window.py:1357, 1315, 1325…` |
-| **Mover/rebajar pósters al migrar** | 🧵 daemon ✅ | `anime_window.py:1176-1197` |
+| Clic en anime **desde las 4 vistas de estado** | 🧵 daemon → `after(0,…)` ✅ | `open_saved_anime` (`anime_window.py:316-405`) |
+| Búsquedas del buscador (**y sus carátulas**) | 🧵 daemon → `after(0,…)` ✅ | `anime_source.py` |
+| Búsqueda dentro de las vistas de estado | 🖥️ UI (local) + 🧵 daemon (web) → `after(0,…)` ✅ | `utilsButtons.py` |
+| **Servidores de un episodio** | 🧵 daemon → `after(0,…)` ✅ 🆕 *(2026-09-24)* | `anime_window.py` |
+| **Resolver el medio** de un servidor | 🧵 daemon → `after(0,…)` ✅ 🆕 | `anime_window.py` |
+| Eventos del reproductor (posición, fin, error) | 🎞️ mpv → cola → 🖥️ sondeo de 100 ms ✅ 🆕 | `video_player.py` |
+| Marcar como visto **al terminar** un episodio | 🖥️ UI (en `on_end`) ✅ 🆕 | `anime_window.py` |
+| Recarga de recientes al cambiar de proveedor | 🧵 daemon → `after(0,…)` ✅ | `main_window.py` |
+| **Migrar una fila a otro proveedor** | 🧵 daemon → `after(0,…)` ✅ | `anime_window.py` |
+| Todas las escrituras de estado en BD | 🖥️ UI (desde callbacks) | `anime_window.py` |
+| Descarga/borrado de pósters por estado | 🧵 daemon ✅ (desde el 2026-10-27) | `sync_saved_posters_async` |
+| **Mover/rebajar pósters al migrar** | 🧵 daemon ✅ | `anime_window.py` |
 | **Escritura de `episodes` desde el refresco** | 🖥️ UI (dentro del `after`) ✅ 🆕 | `episode_refresher.py` (`__apply`) |
 
 > 🆕 **La última fila es deliberada.** La petición va en el hilo, pero el `UPDATE` se hace **ya en el
@@ -240,11 +228,11 @@ de resolver, y la ficha enseña «Cargando las librerías del reproductor» hast
 > 🆕 **Las cuatro filas ⚠️ del 2026-08-07 están cerradas.** Tres se cerraron con la columna
 > `provider_id` (los clics de las vistas de estado y del buscador, y la búsqueda dentro de las
 > vistas), y la cuarta —**los servidores de vídeo**, C5— con la fase 2 del reproductor, el
-> 2026-09-24. Lo que sigue en el hilo de Tk es SQLite local y la descarga de pósters por estado.
+> 2026-09-24. Lo que sigue en el hilo de Tk es SQLite local.
 
 > 🆕 **Vistas ocultas** (2026-10-28, B13): desde que las vistas se conservan, una vista que no está a
 > la vista **sigue viva**. Sus suscripciones a `EpisodeRefresher` la repintan oculta (los widgets
-> existen, `winfo_exists()` da `True`), y la búsqueda web de `SavedAnimeSearch` que llegue con ella
+> existen, `winfo_exists()` da `True`), y la búsqueda web de `SavedSearch` que llegue con ella
 > oculta pinta en ella. Es lo correcto: al volver, ya está al día. Lo que **no** sigue vivo es la
 > ficha, que se destruye al salir; por eso sus hilos comprueban `__is_on_screen()` además del número
 > de petición.
@@ -255,9 +243,9 @@ de resolver, y la ficha enseña «Cargando las librerías del reproductor» hast
 
 ### ✅ SÍ
 
-1. **Toda petición HTTP va en un hilo daemon.** Patrón de referencia: `recentAnimes.py:223-250`.
+1. **Toda petición HTTP va en un hilo daemon.** Patrón de referencia: `AnimeCatalogSource.__load_and_show()`.
 2. **Para volver al hilo de UI, usa `self.after(delay, callback)`.** Es lo que hacen las animaciones
-   de GIF (`main_window.py:453-458`).
+   de GIF (`main_window.py`).
 3. **Comprueba `widget.winfo_exists()` antes de tocar un widget desde un callback diferido.**
    El frame puede haberse destruido. Ejemplo bueno: `EpisodeRefresher.__apply()` comprueba la
    ventana, y cada vista suscrita comprueba **sus** widgets —fila, panel, cabecera— por separado.
@@ -272,7 +260,7 @@ de resolver, y la ficha enseña «Cargando las librerías del reproductor» hast
                continue                  # la banda se fue: solo se salta el repintado
    ```
 
-   ⚠️ El GIF de carga (`main_window.py:453-458`) es el otro ejemplo, pero **el del buscador ya no
+   ⚠️ El GIF de carga (`main_window.py`) es el otro ejemplo, pero **el del buscador ya no
    existe**: el rediseño se llevó su frame de carga.
 
 4. **Guarda el `Thread`, no el resultado de `.start()`** (ver §4, carrera C4).
@@ -289,7 +277,9 @@ de resolver, y la ficha enseña «Cargando las librerías del reproductor» hast
    proveedor**, como `FranchiseService` (§1d): un lock por proveedor, y la caché revisada otra vez
    dentro del turno.
 
-10. 🆕 *(2026-12-24)* **`start_thread()` para lanzar cualquier hilo desde el de Tk** (§1e,
+10. 🆕 *(0.6.0)* **Lo que llega tarde no se pinta en otro medio**: antes de abrir una ficha o cambiar de vista desde un
+    hilo, `main_window.current_media`. Lo que solo repinta su propia página conservada no lo necesita.
+11. 🆕 *(2026-12-24)* **`start_thread()` para lanzar cualquier hilo desde el de Tk** (§1e,
     [regla R28](10-invariantes-y-trampas.md)).
 
 ### ❌ NO
@@ -325,19 +315,19 @@ El caso más extendido. Ejemplos reales:
 
 | Dónde | Qué hace desde un hilo daemon |
 |---|---|
-| `main_window.py:531-541` | `progress_bar.set()` y `progress_label.configure()` |
-| `main_window.py:475-478` | **`messagebox.showwarning`** |
-| `main_window.py:482-487` | `progress_bar.set(0.9)`, `loading_frame.destroy()` |
-| `main_window.py:490` | `show_frame()` → construye **toda** la vista de recientes |
-| `utils.py:146-147` | `progress_bar.set()` desde **8 workers** del pool |
-| ~~`recentAnimes.py:102-105`~~ | ✅ **resuelto**: ahora vuelve con `after(0,…)` (C2) |
-| `searchAnimes.py:227-232` | `__display_animes` → crea decenas de widgets |
+| `main_window.py` | `progress_bar.set()` y `progress_label.configure()` |
+| `main_window.py:1124-1127` | **`messagebox.showwarning`** |
+| `main_window.py` | `progress_bar.set(0.9)`, `loading_frame.destroy()` |
+| `main_window.py` | `show_frame()` → construye **toda** la vista de recientes |
+| `utils.py` | `progress_bar.set()` desde **8 workers** del pool |
+| ~~`recentAnimes.py`~~ | ✅ **resuelto**: ahora vuelve con `after(0,…)` (C2) |
+| `searchAnimes.py` | `__display_animes` → crea decenas de widgets |
 
 Tkinter **no es thread-safe**. ✅ En la práctica el arranque completo funciona sin traceback, pero es
 suerte estructural, no garantía. ⚠️ No se ha observado ningún cuelgue, pero tampoco se ha hecho
 *stress test*.
 
-**Mitigación en `utils.py:162-164`**: el contador de progreso sí está protegido con `threading.Lock`
+**Mitigación en `utils.py`**: el contador de progreso sí está protegido con `threading.Lock`
 — pero el `Lock` protege el **contador**, no la llamada a Tk que hace dentro.
 
 ### C2 — `AnimeWindowViewer` construido desde dos hilos ✅ *(resuelta 2026-08-16)*
@@ -351,10 +341,10 @@ pintaba **encima de la vista nueva**.
 
 | Punto de entrada | Línea |
 |---|---|
-| `recentAnimes.__on_anime_click` | `:213-229` |
-| `searchAnimes.__on_anime_click` | `:588-601` |
-| `open_saved_anime` (las 4 vistas de estado) | `anime_window.py:270-306` |
-| `__confirm_and_migrate._done` (reconstruye tras migrar) | `anime_window.py:1149-1164` |
+| `recentAnimes.__on_anime_click` | — |
+| `searchAnimes.__on_anime_click` | — |
+| `open_saved_anime` (las 4 vistas de estado) | `anime_window.py:316-405` |
+| `__confirm_and_migrate._done` (reconstruye tras migrar) | `anime_window.py:1077-1092` |
 
 ✅ Líneas reancladas el 2026-09-01 contra `704e894`.
 
@@ -368,21 +358,21 @@ pintaba **encima de la vista nueva**.
 
 ### C3 — Escritura concurrente en `recent_animes` 📖
 
-`__preload_recent_animes_info` (`main_window.py:500-526`) y `_load_and_show` (`recentAnimes.py:244-247`)
-pueden escribir el mismo índice a la vez. El propio código lo justifica (`:504-511`): la asignación de
+`__preload_recent_animes_info` (`main_window.py:1140-1158`) y `_load_and_show` (`recentAnimes.py`)
+pueden escribir el mismo índice a la vez. El propio código lo justifica: la asignación de
 un elemento de lista es atómica bajo el GIL. **Es correcto** para este caso concreto.
 
 > ✅ **Mitigado desde el 2026-08-06** por el contador de generación `__recent_animes_generation`
-> (`main_window.py:74`). Al cambiar de proveedor, `self.recent_animes` pasa a ser **otra lista** y los
+> (`main_window.py:132`). Al cambiar de proveedor, `self.recent_animes` pasa a ser **otra lista** y los
 > índices de la precarga en vuelo dejan de significar nada; la precarga comprueba su generación antes
-> de escribir (`:515`, `:523`) y aborta si ha caducado. Lo que sigue sin cubrirse es la carrera
+> de escribir y aborta si ha caducado. Lo que sigue sin cubrirse es la carrera
 > original entre precarga y clic **dentro de la misma generación**, que es la benigna.
 
 ### ~~C4 — El guard antidoble-búsqueda no funciona~~ ✅ **Desaparecida con el rediseño (2026-08-21)**
 
 ⚠️ **Ya no hay tal guard, ni los tres hilos que protegía.** El rediseño dejó el buscador con **dos**
 hilos (`__launch_search` y `__on_anime_click`) y sustituyó el guard roto por un **contador de
-generación** (`searchAnimes.py:107`, `:329-330`, `:361`): las peticiones ya no se estorban porque
+generación** (`searchAnimes.py`): las peticiones ya no se estorban porque
 pueden solaparse sin problema — **solo pinta la última**. Se conserva la entrada porque el error de
 código que la causaba es fácil de reintroducir:
 
@@ -393,7 +383,7 @@ self.__current_search_thread = threading.Thread(...).start()   # ← .start() de
 
 `Thread.start()` devuelve `None`, así que `__current_search_thread` **siempre vale `None`** y el
 guard `if self.__current_search_thread and self.__current_search_thread.is_alive()`
-(`:160-161`, `:166-167`, `:333-334`) **nunca bloquea nada**. Consecuencia: pulsar «Buscar» dos veces
+ **nunca bloquea nada**. Consecuencia: pulsar «Buscar» dos veces
 seguidas lanza dos hilos que pintan sobre el mismo `content_frame`.
 
 **Arreglo** (no aplicado — este trabajo es solo de documentación):
@@ -415,7 +405,7 @@ red. Se fueron también el `cursor="watch"` y el `messagebox` de «Sin servidore
 
 Lo que decía antes, para la historia:
 
-`anime_window.py:1851-1920` llama a `get_anime_episode_servers` en el callback de la fila. ✅ Con
+`anime_window.py` llama a `get_anime_episode_servers` en el callback de la fila. ✅ Con
 AnimeAV1 tarda ~0,2 s.
 
 🆕 **Desde el 2026-09-01 esta llamada ya no la dispara solo el usuario.** Abrir la ficha por un
@@ -427,7 +417,7 @@ de la GUI que sale a la red desde el hilo de la interfaz.
 
 > ⚠️ **Corrección (2026-08-07).** La versión anterior decía que «si AnimeAV1 falla y entra el fallback
 > a AnimeFLV, se suman los timeouts de ambos proveedores». **Es falso desde el 2026-07-30**: esa
-> llamada pasa `strict=True` y `provider_id` explícito (`anime_window.py:1743-1745`), justo para que
+> llamada pasa `strict=True` y `provider_id` explícito (`anime_window.py`), justo para que
 > **no** haya fallback — el slug es del proveedor que sirvió la ficha y no significa nada en otro
 > sitio. Con `strict=True`, `call_with_fallback` recorta a `providers_to_try[:1]`.
 >
@@ -438,11 +428,11 @@ de la GUI que sale a la red desde el hilo de la interfaz.
 ⚠️ `load_image` **ya no existe** (2026-10-21); lo que queda, `load_rounded_image`, convierte la
 imagen al abrirla y no se ha reverificado contra esto. Lo de abajo es la historia.
 
-`load_image` (`utils.py:198-202`) hacía `Image.open(path)` **sin cerrar**; PIL carga de forma perezosa, así
+`load_image` (`utils.py`) hacía `Image.open(path)` **sin cerrar**; PIL carga de forma perezosa, así
 que el descriptor queda abierto mientras viva el `CTkImage`. Verificado: `os.remove` sobre esa ruta
 lanza `PermissionError` en Windows, y solo se libera tras `del` + `gc.collect()`.
 
-La purga (`utils.py:99-105`) captura la excepción e imprime, así que **no rompe** — pero deja
+La purga (`utils.py`) captura la excepción e imprime, así que **no rompe** — pero deja
 huérfanos que reaparecen en el siguiente arranque.
 
 ---
@@ -451,8 +441,8 @@ huérfanos que reaparecen en el siguiente arranque.
 
 ✅ **Ya no está en `src/`** (2026-08-21, rediseño). `git grep -n "time.sleep" -- src/` solo devuelve las
 dos esperas **entre reintentos de scraping**, que van en hilo daemon y son correctas
-(`animeav1.py:241`, `animeflv.py:233`). En su lugar, las seis vistas dejaron un comentario donde
-estaba la llamada, explicando por qué ya no hace falta (`recentAnimes.py:61-63` y equivalentes): las
+(`animeav1.py:241`, `animeflv.py`). En su lugar, las seis vistas dejaron un comentario donde
+estaba la llamada, explicando por qué ya no hace falta (`recentAnimes.py` y equivalentes): las
 rejillas son de un número **fijo** de columnas, así que no se mide ningún `winfo_width()`.
 
 **La sección se conserva porque la regla sigue viva**: no metas `sleep` en el hilo de UI. Lo que
@@ -462,19 +452,19 @@ sigue es el estado **anterior** al rediseño, con sus líneas de entonces:
 
 | Fichero | Línea |
 |---|---|
-| `anime_window.py` | `:65` |
-| `recentAnimes.py` | `:38` |
-| `favouriteAnimes.py` | `:37` |
-| `finishedAnimes.py` | `:37` |
-| `watchingAnimes.py` | `:39` |
-| `pendingAnimes.py` | `:39` |
-| `searchAnimes.py` | `:70` |
+| `anime_window.py` | — |
+| `recentAnimes.py` | — |
+| `favouriteAnimes.py` | — |
+| `finishedAnimes.py` | — |
+| `watchingAnimes.py` | — |
+| `pendingAnimes.py` | — |
+| `searchAnimes.py` | — |
 
 ### Qué pretende
 
 ⚠️ *Reconstrucción, no confirmada por el autor*: dar tiempo a Tk a procesar los `destroy()` de
 `clear_frame()` antes de leer `content_frame.winfo_width()` para calcular `num_columns`
-(`recentAnimes.py:41`). Si `winfo_width()` devuelve `1`, la rejilla colapsa a una columna.
+(`recentAnimes.py`). Si `winfo_width()` devuelve `1`, la rejilla colapsa a una columna.
 
 ### Por qué NO replicarlo
 
@@ -502,51 +492,20 @@ ocurrencias a la vez**: cambia una, verifica que la rejilla mantiene sus columna
 
 ## 6. `after()` — dónde se usa y dónde no
 
-📖 Hay **28** usos de `.after(...)` en `src/`. ✅ Recontados y **reanclados de cero el 2026-10-20**
-contra `f3fc229` (`git grep -nE "\.after\(" -- src/`). Eran 11; los nuevos son del reproductor y de
-la ficha, más uno de `PosterGrid` que este documento no tenía.
-⚠️ **El 2026-10-27 son 32**, y la tabla de abajo no está reanclada: se retiró el de la función
-suelta `update_gif` de `utils.py` (C2 en [12 §4](12-deuda-tecnica-y-roadmap.md)), pero los que
-llegaron después —`EpisodeRefresher` entre ellos— no se han añadido.
+📖 Hay unos 80 usos en `src/` (2026-12-24). Son de dos clases:
 
-**Devolver trabajo de un hilo daemon al de Tk** (`after(0, …)`):
-
-| Dónde | Para qué |
-|---|---|
-| `main_window.py:527` | resultado de la recarga de recientes — **el patrón de referencia** |
-| `episode_refresher.py` (`__work`) | persistir los episodios nuevos y avisar a las vistas suscritas |
-| `recentAnimes.py:232` | pintar la ficha tras la petición |
-| `searchAnimes.py:342` | pintar una página de resultados (y sus carátulas ya bajadas) |
-| `searchAnimes.py:584` | pintar la ficha de un resultado de búsqueda |
-| `anime_window.py:308` | pintar la ficha de un anime guardado |
-| `anime_window.py:1073` | abrir el diálogo tras localizar el anime en otro proveedor |
-| `anime_window.py:1155` | repintar la ficha tras migrar la fila |
-| `utilsButtons.py:149` | añadir a la rejilla lo que aporte la búsqueda web |
-| 🆕 `anime_window.py:1766` | pintar los servidores de un episodio |
-| 🆕 `anime_window.py:1969` | cargar en el reproductor el medio resuelto, o caer al navegador |
-| 🆕 `anime_window.py:2029` | rellenar el hueco del episodio al que se navega |
-| 🆕 `anime_window.py:2046` | cargar ese episodio, o decir por qué no se puede |
-
-**Diferir dentro del propio hilo de Tk** (temporizadores):
-
-| Dónde | Para qué |
-|---|---|
-| `main_window.py:601` | animar el GIF de carga |
-| `anime_window.py:690` | `FOCUS_DELAY_MS`: desplegar el episodio por el que se abrió la ficha |
-| 🆕 `anime_window.py:1961`, `:2022`, `:2258` | desplazar la ficha hasta el episodio que suena (al pulsar, al navegar y al salir de pantalla completa) |
-| `poster_grid.py:216` | juntar los `<Configure>` de un arrastre en un solo repintado |
-| 🆕 `video_player.py:813`, `:830` | el **sondeo** de 100 ms que recoge los eventos de mpv (§1b) |
-| 🆕 `video_player.py:1087` | girar el aro de «Cargando» |
-| 🆕 `video_player.py:558`, `:566` | margen de gracia del deslizador de volumen |
-| 🆕 `video_player.py:1135`, `:1220` | guarda de primer plano a pantalla completa ([trampa 29](10-invariantes-y-trampas.md)) |
-| 🆕 `video_player.py:1190` | ocultar la barra flotante y el cursor a los 5 s |
+- **Devolver trabajo de un hilo al de Tk** (`after(0, …)`): todos los del inventario de §1 con ✅. En el manga pasan por
+  `MangaHub.post()`, que lo descarta si la ventana ya no está.
+- **Diferir dentro del propio hilo de Tk**: el GIF de carga; `FOCUS_DELAY_MS` y el desplazamiento hasta un episodio;
+  juntar los `<Configure>` de un arrastre (`PosterGrid`, `ReleaseSection`, `ChapterList`); los temporizadores del
+  reproductor —el sondeo de 100 ms (§1b), el aro, el volumen, el primer plano y ocultar la barra— y los del lector.
 
 > 🆕 **Los temporizadores del reproductor se cancelan al cerrarlo** (`VideoPlayer.close()` pasa
 > `after_cancel` a sus cuatro trabajos), y los que repintan comprueban `winfo_exists()` antes de tocar
 > nada. Sin eso, un `after` encolado tocaría un widget ya destruido al cambiar de vista.
 
 > ✅ **El patrón ha dejado de ser la excepción.** En 2026-08-07 había **un** sitio que devolvía trabajo
-> al hilo de UI correctamente; hoy hay **nueve**. La regla operativa que los nueve comparten:
+> al hilo de UI correctamente; hoy son todos. La regla que comparten:
 >
 > ```python
 > def _volver(resultado):          # ya en el hilo de Tkinter
@@ -558,7 +517,7 @@ llegaron después —`EpisodeRefresher` entre ellos— no se han añadido.
 > def _trabajo():                   # hilo daemon: red y BD, cero widgets
 >     main_window.after(0, _volver, peticion())
 >
-> threading.Thread(target=_trabajo, daemon=True).start()
+> start_thread(_trabajo)
 > ```
 >
 > Dos detalles que se olvidan y hacen daño: **restaurar el cursor en todas las salidas**, incluida la
@@ -573,13 +532,13 @@ llamantes. La pantalla de carga define su propia `update_gif` local, correcta, y
 
 ## 7. Ciclo de vida al cerrar
 
-🆕 **Desde el 2026-09-24 sí hay `protocol("WM_DELETE_WINDOW", …)`** (`main_window.py:97`): cierra el
-reproductor —`terminate()` de mpv— antes de destruir la ventana, para no dejar el núcleo vivo ni el
-audio sonando. ✅ La app se cierra con un episodio sonando y sale con código 0, con solo
+🆕 **Desde el 2026-09-24 sí hay `protocol("WM_DELETE_WINDOW", …)`** (`main_window.py:165`): cierra el
+panel abierto antes de destruir la ventana: el reproductor hace `terminate()` de mpv, para no dejar el audio sonando, y el
+lector **guarda la página**. Después se cierra `DB_Mangas.db`, que junta sus tres ficheros. ✅ La app se cierra con un episodio sonando y sale con código 0, con solo
 `MainThread`. Sigue sin haber `join()` de los hilos daemon. Al cerrar la ventana:
 
 - Los hilos daemon mueren de golpe. Una descarga de póster a medias puede dejar un JPEG truncado
   en disco. ⚠️ No verificado.
 - No hay `commit` pendiente que perder: `SqlUtils` hace `commit()` y `close()` en cada operación
-  (`sqlite.py:16-46`).
+  (`sqlite.py`).
 - ✅ Verificado: arrancar la app y cerrarla **no modifica** `DB_Animes.db`.

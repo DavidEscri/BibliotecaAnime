@@ -50,7 +50,7 @@ VERIFICAR:  <ejecutar la GUI / script sin GUI / solo leer / nada>
 Ejemplo real y suficiente:
 
 > **QUÉ**: que el póster de la ficha se vea a 195×275 también cuando hay que descargarlo.
-> **DÓNDE**: `utils.py:176-177`, es la regla R5.
+> **DÓNDE**: `utils.py`, es la regla R5.
 > **ALCANCE**: solo esa función, no toques la caché.
 > **VERIFICAR**: con script sin GUI; la GUI la abro yo.
 
@@ -63,7 +63,7 @@ Ejemplo real y suficiente:
 | Campo | Por qué importa **aquí** |
 |---|---|
 | **Objetivo** | «que se lea mejor» ≠ «que deje de congelar la UI» ≠ «que no se repita». Cambian el resultado por completo |
-| **Radio de acción** | «solo este método», «este fichero», «las 4 vistas de estado». Las vistas son casi idénticas: si no lo dices, no sé si quieres tocar una o las cuatro |
+| **Radio de acción** | «solo este método», «este fichero», «las 4 vistas de estado», «solo en el manga». Las vistas son casi idénticas, y sirven a los dos medios: si no lo dices, no sé si quieres tocar una o las cuatro |
 | **Compatibilidad de datos** | Si el refactor roza `AnimeField`, `AnimeRecord` o la serialización, dime si puede cambiar el formato en BD o tiene que seguir leyendo lo ya guardado |
 | **Verificación** | Sin tests, la única red de seguridad es ejecutar. Dime si quieres que verifique o si prefieres hacerlo tú |
 
@@ -79,7 +79,7 @@ Verifica con [script sin GUI / GUI / no hace falta].
 ### Ejemplos
 
 ✅ **Bien**
-> Extrae la paginación de `searchAnimes.py:267-324` a `utilsButtons.py` como widget reutilizable,
+> Extrae la paginación de `searchAnimes.py` a `utilsButtons.py` como widget reutilizable,
 > porque la quiero usar también en favoritos. Radio: esos dos ficheros. No cambies el comportamiento
 > visible. Verifícalo abriendo el buscador.
 
@@ -109,7 +109,7 @@ Verifica con [script sin GUI / GUI / no hace falta].
 | **Comportamiento observable** | Qué ve o hace el usuario. Es lo que menos ambigüedad deja |
 | **¿Persiste?** | Si hay que guardar algo, **es el dato más importante de la petición**: implica columna nueva y tocar `AnimeRecord`. La migración de la BD ya es automática ([11 §2](docs/11-playbooks.md)), pero se prueba sobre una copia de tu BD |
 | **Dónde vive en la UI** | Vista nueva de sidebar, ficha de detalle, o dentro de una vista existente |
-| **Alcance del roadmap** | Si es un paso hacia la convivencia anime/manga, dímelo: cambia si generalizo los modelos o no |
+| **¿Anime, manga o los dos?** | Las vistas y las piezas de la ficha son **las mismas** en los dos medios. Si solo quieres que cambie uno, dímelo: lo hago en su fuente o con un parámetro |
 | **Hasta dónde llego** | ¿Diseño y espero tu OK, o implemento del tirón? |
 
 ### Plantilla
@@ -198,7 +198,7 @@ antes de tocar nada.
 ### Bugs ya conocidos
 
 Antes de reportar, un vistazo a [`docs/10-invariantes-y-trampas.md`](docs/10-invariantes-y-trampas.md)
-te ahorra tiempo: hay **37** trampas documentadas con su síntoma observable. Si lo que falla es un
+te ahorra tiempo: hay **45** trampas documentadas con su síntoma observable. Si lo que falla es un
 sitio o un hoster —un póster que no es, un servidor que se abre fuera—, mira también
 [`docs/05`](docs/05-proveedores-y-scraping.md), que guarda las trampas de cada sitio. Si tu síntoma
 está ahí, basta con **«arregla la trampa N»**.
@@ -297,7 +297,7 @@ Frases cortas que cambian mi comportamiento de forma fiable:
 | Lo que escribes | Qué falla | Mejor |
 |---|---|---|
 | «arregla el buscador» | Hay 4 problemas distintos ahí; elegiré uno | «arregla el guard de hilos de `searchAnimes.py`, que `.start()` devuelve `None`» |
-| Pegarme 200 líneas de código | Ya lo leo yo, y me quitas contexto útil | Dame la ruta: `searchAnimes.py:205` |
+| Pegarme 200 líneas de código | Ya lo leo yo, y me quitas contexto útil | Dame la ruta y la línea: `searchAnimes.py:285` |
 | «haz que funcione como antes» | No sé cómo era antes | Descríbeme el comportamiento, o dime el commit |
 | «añade un campo X» sin decir si persiste | Es la diferencia entre 5 minutos y un cambio de esquema | Dilo en la primera frase |
 | «mejora el rendimiento» | Nada está medido; optimizaría a ciegas | «el arranque tarda ~15 s por la precarga de recientes, ¿se puede paralelizar?» |

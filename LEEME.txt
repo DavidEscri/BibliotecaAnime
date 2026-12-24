@@ -2,7 +2,7 @@
                               BibliotecaAnime
 ===============================================================================
 
-Gestor local de tu biblioteca personal de anime para Windows.
+Gestor local de tu biblioteca personal de anime y manga para Windows.
 
 Copyright (C) 2024-2026 Jose David Escribano Orts
 
@@ -66,15 +66,51 @@ algún enlace deja de funcionar.
 TUS DATOS
 -------------------------------------------------------------------------------
 
-BibliotecaAnime no tiene servidor propio ni envía tus datos a ningún sitio: no
-hay cuenta, ni registro, ni telemetría.
+BibliotecaAnime no tiene servidor propio, ni cuenta, ni registro, ni
+telemetría. Tu biblioteca, lo que has visto o leído y tus notas no salen de tu
+equipo.
 
-Tu biblioteca (base de datos SQLite y portadas descargadas) se crea al primer
-arranque dentro de la carpeta de este programa. Si borras la carpeta, borras tu
-biblioteca; para conservarla al actualizar a una versión nueva, copia la carpeta
-resources/ antes de reemplazar los ficheros.
+Tu biblioteca (las bases de datos y las portadas descargadas) está dentro de la
+carpeta de este programa, en _internal\resources. Si borras la carpeta, borras
+tu biblioteca. Para conservarla al actualizar:
 
-Los datos del catálogo (fichas, episodios y enlaces) se obtienen en tiempo real
-de sitios web públicos de anime, por lo que esa parte del programa necesita
-conexión a internet. Navegar por tu biblioteca ya guardada funciona sin
-conexión.
+  1. Cierra el programa.
+  2. Copia la carpeta _internal\resources de la versión anterior, entera, en el
+     mismo sitio de la nueva, aceptando reemplazar los ficheros.
+
+Navegar por tu biblioteca funciona sin conexión. Para lo demás (fichas,
+episodios, capítulos y portadas) el programa visita sitios web públicos, igual
+que lo haría tu navegador: esos sitios ven tu dirección IP y qué página pides.
+
+Además, si usas el manga:
+
+  - AniList (anilist.co) recibe el título o el identificador de una obra. Se le
+    pregunta al buscar el manga de un anime o el anime de un manga, y al guardar
+    un manga en tu biblioteca o abrir uno guardado, para reconocerlo y saber si
+    ha terminado. No se le dice quién eres ni qué has leído.
+  - MangaDex pide a los programas que usan su red de servidores que le cuenten
+    cómo ha ido cada página: su dirección, si ha llegado, cuánto pesaba y cuánto
+    ha tardado. Solo se envía al leer capítulos de MangaDex.
+
+
+-------------------------------------------------------------------------------
+DE DÓNDE SALE EL CONTENIDO
+-------------------------------------------------------------------------------
+
+BibliotecaAnime es un visor. No aloja, ni sube, ni distribuye anime ni manga: ni
+este programa ni su repositorio llevan dentro un solo episodio o capítulo. Todo
+lo que enseña está publicado en sitios web de terceros, a los que accede cuando
+tú se lo pides.
+
+Las obras, sus títulos, sus portadas y sus páginas pertenecen a sus autores y
+editoriales. El programa no está afiliado a ellos ni a los sitios que consulta,
+no controla lo que publican y no responde de su contenido ni de su
+disponibilidad. Eres tú quien debe comprobar que el uso que le das es legal
+donde vives. Si una obra tiene edición oficial en tu país, comprarla es la mejor
+forma de que haya más.
+
+Los datos y las páginas de manga vienen de LeerCapitulo, ManhwaWeb,
+HeavenManga, MangaDex, InManga y AnimeBBG, y las correspondencias entre anime y
+manga, de AniList. Las traducciones son obra de sus grupos de scanlation: el
+programa enseña siempre el sitio y, cuando el sitio lo dice, también el grupo.
+Gracias a todos ellos.

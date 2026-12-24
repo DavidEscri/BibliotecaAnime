@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-10-28 · rama `release/0.5.0` · último commit de código **`7bbbb3c`** |
-| **Última revisión** | 2026-11-08 (**trampas de verificación**): **§6m nuevo** — llegan desde [10](10-invariantes-y-trampas.md) las cinco trampas que engañan a un script o a una medición y no a la aplicación (`after()` sin `mainloop()`, el método en minúsculas de `requests.get()`, las listas del hub que se reasignan, el `update_idletasks()` escondido en `CTkScrollbar` y el hilo de póster que retiene la ficha); §6j y §6l las citan allí. Antes, 2026-10-28 (**versión 0.5.0**): **§6l nuevo** — el arnés con el que se verificaron las fases 3-5 (app sobre copia sin precarga ni refresco, fichas guardadas en un *pickle*, contar peticiones, medir contra `develop` en un *worktree* alternando, gestor o búsqueda falsa sin red); §6j gana los valores de referencia con las seis vistas conservadas; **§7.9** gana la barra de pestañas, la línea de temporadas, «Temporadas y relacionados», «Te puede interesar» y «Volver», y pierde el separador de `EpisodeRow`; **§7.12** gana la regresión de las vistas conservadas. Antes, 2026-10-27 (**conexiones y `<Configure>`**): **§6k nuevo** — cómo medir handshakes, tiempo por petición y los pasos a Python del `<Configure>` de la raíz, y cómo comprobar de verdad que el reproductor se reajusta al cambiar solo el alto. Antes, 2026-10-27 (**refresco de episodios**): la comprobación del refresco de la banda pasa a cubrir «Viendo» y «Pendientes» (`EpisodeRefresher`). Antes, 2026-10-20 (**reproductor in-app**): **§6h nuevo** —probar la capa de resolución sin GUI, primero **sin red** y luego con **una** petición por hoster— y **§6i nuevo** —verificar el reproductor en la aplicación, con el arnés de las fases 3-5 y sus cuatro lecciones (el `Alt` suelto, el aviso modal, `faulthandler` y «bytes no es vídeo»)—; **§7.13 nuevo**, el checklist del reproductor; §7.9 deja de decir que los servidores congelan la ventana y que un servidor abre el navegador. Antes, 2026-09-01 (**abrir la ficha por un episodio**): **§6e nuevo** —pulsar de verdad un botón que vive dentro de otro widget, que es lo único que destapa un `command` que no se ejecuta ([regla R11](10-invariantes-y-trampas.md))—; §7.5 y §7.6 ganan la regresión de las tres acciones que llevan a un episodio. Antes, 2026-09-01 (**ancho de las fichas de género**): **§6d nuevo** —comprobar una medida de layout leyendo el widget en vez de mirarlo—, y §7.6 gana la regresión de las fichas solapadas. Antes, 2026-09-01 (**refresco de la banda «Retomar»**): **§6c nuevo** —cómo comprobar en tres tramos algo que sale a la red, escribe en la biblioteca y repinta un widget, sin tocar la BD real—, y §7.3 gana la regresión del anime en emisión. Antes, 2026-09-01 (**hover de la lista de episodios**): **§6b nuevo** —recorrer el hover con `SetCursorPos` de píxel en píxel, que es lo único que encuentra un `<Leave>` que no llega—, §7.9 gana el recorrido de la lista de episodios y §8 avisa de no matar la instancia que tenga abierta el usuario. Antes, 2026-08-31 (**fondo de la pantalla de carga**): §7.1 gana la comprobación del fondo del arranque —que a ojo se falla— y la receta de captura de §8 usa el título real de la ventana. Antes, 2026-08-16 (**columna `provider_id`**): **§3c nuevo** — las 8 tandas de comprobaciones de la fase 8, **351 sin fallos**; checklist de §7 puesto al día con lo que ha cambiado de comportamiento |
+| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
+| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): §6n nuevo (el arnés del manga), §6m con lo que ha engañado durante el plan, §4 arreglado —su script ya no funcionaba—, §7.9 con la ficha de hoy y **§7.14**, el checklist del manga |
 | **Cubre** | procedimiento; scripts ejecutados el 2026-07-28 contra el código de `src/` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -16,8 +16,8 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ## 0. Reglas inquebrantables
 
-1. 🔴 **`resources/DB/DB_Animes.db` es la biblioteca real del usuario.** Nunca escribas en ella desde
-   un script. Cópiala al scratchpad y **parchea `get_resource_path`** (§3).
+1. 🔴 **`DB_Animes.db` y `DB_Mangas.db`, en `resources/DB/`, son las bibliotecas reales del usuario.** Nunca escribas en
+   ellas desde un script. Cópiala al scratchpad y **parchea `get_resource_path`** (§3).
 2. 🔴 **Los scripts desechables van al scratchpad**, nunca al repositorio.
 3. 🟡 **Sé educado con los sitios scrapeados**: 1-2 llamadas por método, en serie, con `sleep(2)`.
    Es verificación, no benchmarking.
@@ -60,8 +60,8 @@ Guarda como `<scratchpad>\v1_providers.py`:
 import sys, time
 sys.path.insert(0, r"D:\Proyectos Python\BibliotecaAnime\src")
 
-from APIs.animeflv.animeflv import AnimeFLVSingleton
-from APIs.animeav1.animeav1 import AnimeAV1Singleton
+from APIs.anime.animeflv.animeflv import AnimeFLVSingleton
+from APIs.anime.animeav1.animeav1 import AnimeAV1Singleton
 from APIs.common.models import AnimeGenreFilter, AnimeOrderFilter
 
 def show(label, obj, n=3):
@@ -301,7 +301,7 @@ acumula fallos, en vez de `assert`, para que una comprobación rota no oculte la
 import sys, time
 sys.path.insert(0, r"D:\Proyectos Python\BibliotecaAnime\src")
 from APIs.common.models import AnimeGenreFilter, AnimeInfo, AnimeOrderFilter
-from APIs.jkanime.jkanime import JKAnimeSingleton
+from APIs.anime.jkanime.jkanime import JKAnimeSingleton
 
 ok, fallos = 0, []
 def check(nombre, condicion, detalle=""):
@@ -346,13 +346,13 @@ Proveedores falsos: uno que explota, uno que devuelve vacío y uno que devuelve 
 
 ```python
 import sys
+from abc import ABC
 sys.path.insert(0, r"D:\Proyectos Python\BibliotecaAnime\src")
 from APIs.common.animeProviderMgr import AnimeProvider, AnimeProviderManager
-from APIs.common.models import AnimeInfo
+from APIs.common.models import AnimeInfo, AnimeProviderId
 
-class FakeBase(AnimeProvider):
-    # OJO: __init_subclass__ los exige INCLUSO en una base intermedia
-    PROVIDER_ID = "fake-base"; PROVIDER_NAME = "FakeBase"; BASE_URL = "http://fake.invalid"
+class FakeBase(AnimeProvider, ABC):      # con ABC no se le exigen los atributos (trampa 8)
+    PROVIDER_SHORT_NAME = "X"; BASE_URL = "http://fake.invalid"
     def search_animes_by_genres_and_order(self, g, o=None, p=None): return self._r("genres")
     def search_animes_by_query(self, q=None, p=None): return self._r("query")
     def get_anime_episode_servers(self, a, e): return self._r("servers")
@@ -361,16 +361,16 @@ class FakeBase(AnimeProvider):
     def is_available(self, timeout=5.0): return True
 
 class Boom(FakeBase):
-    PROVIDER_ID = "boom"; PROVIDER_NAME = "Boom"; BASE_URL = "http://boom.invalid"
+    PROVIDER_ID = AnimeProviderId.ANIMEAV1; PROVIDER_NAME = "Boom"      # tiene que ser del enum
     def _r(self, what): raise RuntimeError(f"explota en {what}")
 
 class Empty(FakeBase):
-    PROVIDER_ID = "empty"; PROVIDER_NAME = "Empty"; BASE_URL = "http://empty.invalid"
+    PROVIDER_ID = AnimeProviderId.JKANIME; PROVIDER_NAME = "Empty"
     def _r(self, what):
         return ([], 7) if what in ("query", "genres") else (None if what == "info" else [])
 
 class Good(FakeBase):
-    PROVIDER_ID = "good"; PROVIDER_NAME = "Good"; BASE_URL = "http://good.invalid"
+    PROVIDER_ID = AnimeProviderId.ANIMEFLV; PROVIDER_NAME = "Good"
     def _r(self, what):
         a = AnimeInfo(id="x", title="X", poster="p")
         if what in ("query", "genres"): return ([a], 3)
@@ -379,7 +379,7 @@ class Good(FakeBase):
 
 m = AnimeProviderManager()
 m.register(Boom(), default=True); m.register(Empty()); m.register(Good())
-print(m.call_with_fallback("get_recent_animes"))          # → ([AnimeInfo…], 'good')
+print(m.call_with_fallback("get_recent_animes"))          # → ([AnimeInfo…], AnimeProviderId.ANIMEFLV)
 print(m.get_recent_animes(strict=True))                   # → []
 print(m.search_animes_by_query("q", 1, strict=True))      # → ([], 1)
 print(m.get_anime_info("x", strict=True))                 # → None
@@ -979,11 +979,26 @@ siguiente y cuáles no.
 
 Peticiones de referencia en toda una fase: ~25-45 GET a los sitios, siempre espaciadas, ningún 403.
 
+## 6n. El arnés del manga *(2026-12-21 a 2026-12-24)*
+
+El de la 0.5.0, hecho para quedarse: está en `.claude/plan-manga/arnes/`, con un `README.md` que dice qué hace cada
+script, **qué no mide** y si está validado. ⚠️ `.claude/plan-manga/` no va en el repositorio.
+
+| Para… | Script |
+|---|---|
+| Comparar la aplicación de anime entera entre dos `src/`, sin red | `gui_anime.sh` y `gui_comparar.sh`: capturas píxel a píxel, y BD, contadores, pósters y peticiones tras 40 gestos |
+| Solo la ficha de anime | `gui_ficha.sh` |
+| El gestor de anime, sin red | `foto_anime.py` (sustituye al script de §4 para comparar dos versiones) |
+| La aplicación en el modo manga, sin red | `gui_manga.py`, `gui_ficha_manga.py`, `gui_lector.py`, `gui_sitios.py`, `gui_puente.py`, `gui_estado.py`, `gui_paginas.py` |
+| Lo mismo contra los sitios de verdad | el modo `real` de cada uno. **Es el que encontró los fallos de identidad** |
+| Una caja de arena con 18 mangas de ejemplo, para usarla con las manos | `probar.py` |
+
+Los de tiempos y los que mueven el ratón, **de uno en uno**. Los demás, de cuatro en cuatro: con ocho se estorban.
+
 ## 6m. Lo que engaña a un script o a una medición *(2026-11-08)*
 
-Cinco trampas que mienten a un **script de verificación** o a una **medición**, no a la aplicación:
-en la app no pasan, o no son lo que parecen. Las cinco hicieron perder tiempo durante el plan de la
-0.5.0; hasta el 2026-11-08 estaban en [10](10-invariantes-y-trampas.md).
+Trampas que mienten a un **script de verificación** o a una **medición**, no a la aplicación: en la app no
+pasan, o no son lo que parecen. Las cinco primeras son del plan de la 0.5.0; las de la tabla del final, del manga.
 
 **`after()` desde un hilo sin `mainloop()` en el principal no avisa** ✅
 
@@ -1027,6 +1042,24 @@ Guarda el método de entrega (`deliver`), y con él `self`: la ficha.
 - **No es una fuga**: dura lo que el *timeout*. Para medir memoria (§6j), usar pósters que no dependan
   de un sitio lento, o esperar a los hilos. Con pósters que no cuelgan: **26 imágenes sin la pestaña
   y 32 con ella**, iguales en 25 vueltas.
+
+**Las del manga** *(2026-12)* ✅
+
+| Qué engaña | Síntoma | Cómo se evita |
+|---|---|---|
+| Un gesto lanzado **fuera** del bucle de Tk | Lo que mande un hilo mientras dura se pierde, de forma intermitente; y **un bloqueo de hilos no puede darse**: 150 fichas sin fallo que no probaban nada | El gesto va con `after(0, …)`, dentro del bucle |
+| El primer `mainloop()` de CustomTkinter hace un `update()` antes de entrar | Un script con `after(ms, quit)` se cuelga para siempre: el `quit` se gasta ahí | Rearmarlo, y `faulthandler.dump_traceback_later()` |
+| Una respuesta guardada no enseña que una imagen es de otra obra | Todo en verde con la carátula de *Shangri-La Frontier* en 13 fichas | Una pasada con red **mirando las capturas** |
+| Una comprobación que se compara consigo misma, o que no puede fallar | «Ninguna para adultos» con cinco delante | Comprobar también el caso contrario |
+| Una vista conservada sigue en el árbol de Tk | El script pulsa la rejilla de otra vista, escondida | Quedarse con lo que tenga `winfo_ismapped()` |
+| Una ventana minimizada no pinta | Un paso de desplazamiento mide 0,1 ms y parece perfecto | Mirar `state()` durante la medida |
+| Un clic antes de que el lienzo esté en pantalla, o la lectura justo después de mover el ratón | Parece que no funciona | 120 ms de bucle antes; hasta 40 ms después |
+| Varias aplicaciones a la vez | Se quitan el foco (las teclas no llegan) y pintan hasta seis veces más despacio | De cuatro en cuatro, y `focus_force()` sobre quien lo tenía |
+| El ratón de verdad encima de la ventana durante una captura | Una fila encendida que parece una regresión | Repetir la pasada de antes |
+| Una caja de arena reutilizada | «Leído · 44 de 89» en vez de 41 | Borrarla al empezar |
+| Una respuesta guardada envejece | Una portada sin «Ayer» | Ver si falla también sin el cambio |
+| Esperar a «que haya panel» | Encuentra el de la ficha anterior | Esperar a que sea **otro** |
+| Medir en un disco que no es el de la aplicación | 5 ms en C:, 125 en D:, que es mecánico | Medir donde vive la aplicación |
 
 ## 7. Checklist de regresión manual por vista
 
@@ -1188,9 +1221,13 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
 ### 7.9 Ficha del anime
 - [ ] Póster de 248 × 372 redondeado, título a 30, sinopsis y fichas de género **con su contorno**.
 - [ ] Sinopsis de AnimeAV1 **con tildes correctas** («título», no «tÃ­tulo»).
-- [ ] 🆕 Los **4 botones de estado se encienden y se apagan**; ya no cambian de texto.
-- [ ] Encender «Viendo» apaga «Finalizado» y «Pendiente» en la propia interfaz.
-- [ ] Encendidos van con el color pastel de su estado; apagados, con borde `LINE`.
+- [ ] 🆕 **Los estados van sobre la carátula** (0.6.0): el corazón se enciende y se apaga; el pie dice la sección, o
+      «Marcar como…», y abre la lista hacia arriba. Pulsar fuera o Esc la cierran sin cambiar nada.
+- [ ] Elegir «Viendo» quita «Finalizado» y «Pendiente», y los contadores de la barra cambian.
+- [ ] Con el teclado: Tab llega al pie, las flechas recorren la lista y Entrar elige.
+- [ ] 🆕 **La información rodea la carátula**: con sinopsis larga, sigue por debajo a todo el ancho; con una corta, géneros
+      y barra de vistos acaban a la altura del pie. Al cambiar el ancho de la ventana, nada se monta.
+- [ ] 🆕 El panel **«El manga»** está a la derecha (debajo, en una ventana estrecha) y **no pide nada** hasta pulsarlo.
 - [ ] 🆕 Las filas de episodio dicen **«Episodio N»**, sin repetir el título del anime.
 - [ ] Aparecen **25** como máximo, y **la lista lo dice** cuando hay más.
 - [ ] 🆕 El botón de orden dice **el orden que llega del proveedor**, no siempre «Mayor a menor».
@@ -1342,6 +1379,25 @@ si el anime está guardado: terminar un episodio escribe ([§6i](#6i-verificar-e
       procesos ni hilos de mpv.
 - [ ] La consola no tiene ni un `Traceback` ni un `invalid command name`.
 
+
+### 7.14 Manga 🆕 *(2026-12-24, versión 0.6.0)*
+
+- [ ] 🔴 **Sin entrar en el modo manga, nada cambia**: ni una petición a sitios de manga, ni `DB_Mangas.db`.
+- [ ] El otro medio, debajo del título de la barra, cambia de modo. Se vuelve a la portada de cada uno, y se arranca en
+      el último. La primera vez de todas, la portada tarda unos 20 s ([14 §1.4](14-manga.md)).
+- [ ] La portada: arriba, por dónde ibas; abajo, lo nuevo por días. «Seguir leyendo» abre **en la página**.
+- [ ] «Buscar»: los sitios llegan de uno en uno y lo que se ve no se mueve. Lo que ya es tuyo lleva su sello.
+- [ ] La ficha: se completa sola con los demás sitios; la lista entera se desplaza sin saltos; el interruptor marca
+      **hasta ahí** y ofrece «Deshacer»; «En N sitios ›» dice dónde está.
+- [ ] 🔴 Abrir la misma obra desde otro sitio **no crea otra fila** al marcar un estado.
+- [ ] El lector: tira, página y doble; **→ avanza en los tres**, y en doble la primera va a la derecha; F, pantalla
+      completa en el monitor de la ventana; H, la ayuda; Esc, salir. Al llegar al final leyendo se marca; saltando, no.
+- [ ] Cerrar la aplicación a mitad de página y volver: «Retomar» abre en la misma.
+- [ ] Sin red: la biblioteca, los contadores y el buscador local siguen; un capítulo dice por qué no abre y ofrece el
+      navegador.
+- [ ] El puente: «Buscar el manga» en la ficha de un anime, y «← Volver a …». Uno original dice que no tiene.
+
+---
 
 ## 8. Limpieza
 
