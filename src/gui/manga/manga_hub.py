@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_hub.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La puerta del modo manga: todo lo suyo se importa, se crea y se conecta desde aquí.
@@ -20,7 +20,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from APIs.common.manga_models import Capability, MangaInfo, MangaProviderId
 from APIs.common.manga_provider_mgr import MangaProviderManager, MangaProviderManagerSingleton
 from APIs.common.manga_rules import ChapterEntry, Evidence, Match, Verdict, merge_chapters, publication_verdict
-from APIs.common.models import MediaType, ProviderInfo
+from APIs.common.models import AnimeInfo, AnimeProviderId, MediaType, ProviderInfo
 from APIs.manga.animebbg.animebbg import AnimeBBGSingleton
 from APIs.manga.heavenmanga.heavenmanga import HeavenMangaSingleton
 from APIs.manga.inmanga.inmanga import InMangaSingleton
@@ -29,14 +29,17 @@ from APIs.manga.mangadex.mangadex import MangaDexSingleton
 from APIs.manga.manhwaweb.manhwaweb import ManhwaWebSingleton
 from dataPersistence.chapter_set import ChapterSet
 from dataPersistence.library_status import LibraryStatus
-from dataPersistence.manga_records import APP, Link
+from dataPersistence.manga_records import APP, Link, MangaRecord
 from dataPersistence.mangasPersistence import MangasPersistence, MangasPersistenceSingleton
 from gui.components.page_pipeline import remove_stale_caches
+from gui.components.counterpart_panel import CounterpartPanel
+from gui.manga.bridge_sides import MangaSide
 from gui.manga.chapter_refresher import ChapterRefresher
 from gui.manga.manga_catalog import Feed, MangaCatalog
 from gui.manga.manga_home import MangaHomeView
 from gui.manga.manga_source import MangaCatalogSource, MangaLibrarySource
 from gui.manga.manga_window import MangaSheet
+from gui.manga.media_bridge import AnimeRef, MediaBridge
 from gui.manga.work import Work
 from gui.manga.work_index import WorkIndex
 from gui.media_mode import DestinationKey, MediaContext
@@ -97,6 +100,7 @@ class MangaHub:
         self.catalog.subscribe(self.__look_for_returned)
         self.library_source: MangaLibrarySource = MangaLibrarySource(self)
         self.catalog_source: MangaCatalogSource = MangaCatalogSource(self)
+        self.bridge: MediaBridge = MediaBridge(self)
         self.__home: Optional[MangaHomeView] = None
 
     def build_context(self) -> MediaContext:
@@ -186,20 +190,30 @@ class MangaHub:
         record = self.persistence.get_work(work_id)
         if record is None:
             return False
-        entries, verdict = self.judge(self.persistence.get_links(work_id), record.main_provider_id, record.publication)
+        entries, verdict = self.judge(self.persistence.get_links(work_id), record.main_provider_id, record.publication,
+                                      self.anilist_vote(record))
         return self.persistence.save_union(work_id, entries, verdict)
 
-    def judge(self, links: List[Link], main: MangaProviderId,
-              previous: Optional[Verdict]) -> Tuple[List[ChapterEntry], Verdict]:
+    @staticmethod
+    def anilist_vote(record: Optional[MangaRecord]) -> Optional[Evidence]:
+        """:return: Lo que dice AniList de si una obra guardada ha acabado, o None si no se sabe."""
+        if record is None or record.anilist_status is None:
+            return None
+        return Evidence("anilist", record.anilist_status, None, record.anilist_checked_at or date.min.isoformat())
+
+    def judge(self, links: List[Link], main: MangaProviderId, previous: Optional[Verdict],
+              vote: Optional[Evidence] = None) -> Tuple[List[ChapterEntry], Verdict]:
         """Junta lo que dan todos los sitios de una obra, esté guardada o no.
 
         :param main: El sitio que sirve su ficha.
         :param previous: Lo que se sabía de si había acabado.
+        :param vote: Lo que dice AniList, que cuenta como un sitio más.
         :return: Una entrada por capítulo, y si ha acabado.
         """
         entries = merge_chapters({link.provider_id: link.info.chapters or [] for link in links}, main)
         keys = [entry.key for entry in entries]
-        return entries, publication_verdict([self.__evidence(link, ChapterSet(keys).last_number()) for link in links], keys, previous)
+        evidence = [self.__evidence(link, ChapterSet(keys).last_number()) for link in links]
+        return entries, publication_verdict(evidence + ([vote] if vote is not None else []), keys, previous)
 
     def __evidence(self, link: Link, last_number: Optional[int]) -> Evidence:
         """Lo que dice un sitio de si la obra ha acabado, sin aquello en lo que no es de fiar.
@@ -222,22 +236,23 @@ class MangaHub:
     # Ficha
     # ------------------------------------------------------------------
     def open_work(self, work_id: int, chapter: Optional[str] = None, ascending: bool = False,
-                  history: Sequence[SheetVisit] = (), read: bool = False) -> None:
+                  history: Sequence[SheetVisit] = (), read: bool = False, tab: Optional[str] = None) -> None:
         """Abre la ficha de una obra de la biblioteca, con lo guardado: sin red también.
 
         :param chapter: Clave del capítulo que tiene que quedar a la vista.
         :param ascending: Empieza la lista por el primer capítulo.
         :param history: Fichas de las que se viene, para «← Volver a …».
         :param read: Abre además ese capítulo en el lector, por donde se dejó.
+        :param tab: Pestaña que se abre, si no es la de capítulos.
         """
         record = self.library().get(work_id)
         if record is None:
             print(f"La obra {work_id} ya no está en la biblioteca")
             return
-        self.__show_sheet(Work(self, record=record), chapter, read, ascending, history)
+        self.__show_sheet(Work(self, record=record), chapter, read, ascending, history, tab)
 
     def open_found(self, infos: Sequence[MangaInfo], chapter: Optional[str] = None, read: bool = False,
-                   history: Sequence[SheetVisit] = ()) -> None:
+                   history: Sequence[SheetVisit] = (), tab: Optional[str] = None) -> None:
         """Abre la ficha de una obra que ha dado un sitio. Si ya está en la biblioteca, abre su fila.
 
         :param infos: La obra en uno o varios sitios, la preferida delante.
@@ -245,7 +260,19 @@ class MangaHub:
         """
         index = self.library()
         record = next((record for record, match in map(index.find, infos) if match is Match.SAME), None)
-        self.__show_sheet(Work(self, infos, record), chapter, read, False, history)
+        self.__show_sheet(Work(self, infos, record), chapter, read, False, history, tab)
+
+    def connect_manga_panel(self, panel: CounterpartPanel, anime_info: AnimeInfo, provider_id: AnimeProviderId,
+                            history: Callable[[], List[SheetVisit]]) -> MangaSide:
+        """Llena el panel «El manga» de la ficha de un anime con lo que se sepa.
+
+        :param history: Devuelve las fichas a las que se podrá volver desde la del manga.
+        :return: Lo que hay detrás del panel, por si hay que ponerse a buscar.
+        """
+        self.library()
+        side = MangaSide(self, panel, AnimeRef.from_info(anime_info, provider_id), history)
+        side.start()
+        return side
 
     # ------------------------------------------------------------------
     # Obras que vuelven
@@ -279,8 +306,8 @@ class MangaHub:
             sheet.reload()
 
     def __show_sheet(self, work: Work, chapter: Optional[str], read: bool, ascending: bool,
-                     history: Sequence[SheetVisit]) -> None:
-        sheet = MangaSheet(self, work, chapter, read, ascending, history)
+                     history: Sequence[SheetVisit], tab: Optional[str]) -> None:
+        sheet = MangaSheet(self, work, chapter, read, ascending, history, tab)
         # after() y no una llamada directa: la ficha destruye o esconde el widget cuyo clic se está atendiendo.
         self.main_window.after(0, sheet.show)
 

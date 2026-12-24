@@ -6,7 +6,7 @@ no como HTML navegable por selectores. Se extraen con regex, con fallback al DOM
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.anime.animeav1"
 __module__ = "animeav1.py"
-__version__ = "0.7"
+__version__ = "0.8"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import json
@@ -219,6 +219,7 @@ class AnimeAV1(AnimeProvider):
                 episodes_count = 0
                 anime_format = None
                 related = None
+                mal_id = year = alt_titles = None
 
                 if payload is not None:
                     title_match = re.search(r'title:\s*"(.+?)",', payload)
@@ -234,6 +235,8 @@ class AnimeAV1(AnimeProvider):
 
                     anime_format = self.__extract_format(payload)
                     related = self.__extract_relations(payload)
+                    mal_id = self.__extract_mal_id(payload, anime_id)
+                    year, alt_titles = self.__extract_year(payload), self.__extract_alt_titles(payload)
 
                 # Fallbacks por si el payload cambia de formato entre despliegues del sitio
                 if title is None:
@@ -266,6 +269,9 @@ class AnimeAV1(AnimeProvider):
                     episodes=episodes,
                     format=anime_format,
                     related=related,
+                    mal_id=mal_id,
+                    year=year,
+                    alt_titles=alt_titles,
                 )
 
             except requests.RequestException as exc:
@@ -381,6 +387,35 @@ class AnimeAV1(AnimeProvider):
         if anime_format is None:
             print(f"Aviso: formato de AnimeAV1 desconocido {match.group(1)!r}; se deja sin formato")
         return anime_format
+
+    @staticmethod
+    def __extract_mal_id(payload: str, anime_id: Union[str, int]) -> Optional[int]:
+        """Lee el id de MyAnimeList del anime.
+
+        En el payload hay varios malId —el de cada género y el del formato—, y el del
+        anime es el que va detrás de su slug, sin nada anidado entre medias.
+
+        :param payload: Payload de SvelteKit de la ficha.
+        :param anime_id: Slug del anime.
+        :return: Su id, o None si el sitio no lo tiene.
+        """
+        match = re.search(rf'slug:"{re.escape(str(anime_id))}"(?:,\w+:(?:{_JS_STRING}|[\w.-]+))*?,malId:(\d+)', payload)
+        return int(match.group(2)) if match is not None else None
+
+    @staticmethod
+    def __extract_year(payload: str) -> Optional[int]:
+        """:return: Año de estreno, o None. Solo mira lo del anime: cada relacionado trae también su fecha."""
+        match = re.search(r'startDate:"(\d{4})', payload.split("relations:")[0])
+        return int(match.group(1)) if match is not None else None
+
+    @staticmethod
+    def __extract_alt_titles(payload: str) -> List[str]:
+        """:return: Los títulos en otros idiomas, sin repetir; vacío si no trae ninguno."""
+        pairs = re.search(rf'aka:\{{((?:(?:"[^"]*"|\w+):{_JS_STRING},?)*)\}}', payload)
+        if pairs is None:
+            return []
+        titles = (_unescape_js(title) for title in re.findall(rf'(?:"[^"]*"|\w+):{_JS_STRING}', pairs.group(1)))
+        return list(dict.fromkeys(title for title in titles if title))
 
     @classmethod
     def __extract_relations(cls, payload: str) -> Optional[List[RelatedAnime]]:

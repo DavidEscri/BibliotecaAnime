@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_window.py"
-__version__ = "0.23"
+__version__ = "0.24"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Ficha de detalle de un anime: la pantalla desde la que se ve un episodio.
@@ -36,6 +36,7 @@ from APIs.common.animeProviderMgr import AnimeProviderManager, AnimeProviderMana
 from APIs.resolvers import registry
 from APIs.resolvers.base import MediaSource
 from dataPersistence.animesPersistence import AnimeStatus, AnimeRecord
+from gui.components.counterpart_panel import CounterpartPanel
 from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, RelatedCard, RelatedGrid, \
     SeasonCarousel, SeasonLink, format_chip
 from gui.components.recommendations_tab import RECOMMENDATION_POSTER, Exclusion, RecommendationsTab
@@ -49,6 +50,7 @@ from gui.components.tab_bar import TabBar
 from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished, player_icon
 from gui.franchise_service import FormatHint, FranchiseLine, closest_related, deduce_format_from_title
 from gui.library_item import statuses_of
+from gui.media_mode import MANGA_ENABLED
 from gui.media_source import CatalogItem
 from gui.sheet_history import SheetVisit
 from gui.theme import Metrics, Theme
@@ -107,6 +109,8 @@ SHEET_PAD_BOTTOM = 24
 #: Separación por encima de lo que va debajo de los géneros en la columna de
 #: información: temporada anterior y siguiente, barra de vistos y botones de estado.
 INFO_GAPS = (16, 18, 18)
+#: Separación mínima entre la temporada anterior y la siguiente, una al lado de otra o debajo.
+SEASON_LINKS_GAP = 8
 #: Ancho máximo del bloque de la barra de vistos.
 SEEN_W = 420
 #: Alto del botón «Actualizar a …» del bloque de proveedor.
@@ -178,9 +182,6 @@ GROUP_OVAS = "OVAs y especiales"
 GROUP_ALTERNATIVES = "Versiones alternativas"
 GROUP_UNKNOWN = "Sin formato"
 RELATION_GROUPS = (GROUP_MOVIES, GROUP_SERIES, GROUP_OVAS, GROUP_ALTERNATIVES, GROUP_UNKNOWN)
-
-
-# TODO: Agregar botón para alternar entre el manga y el anime.
 
 
 def show_anime_info_error(anime_id: Union[str, int]) -> None:
@@ -314,7 +315,8 @@ def library_status(anime_record: Optional[AnimeRecord]) -> Optional[AnimeStatus]
 def open_saved_anime(main_window, anime_id: Union[str, int],
                      focus_episode: Optional[int] = None,
                      force_ascending: bool = False,
-                     history: Optional[List[SheetVisit]] = None) -> None:
+                     history: Optional[List[SheetVisit]] = None,
+                     on_failed: Optional[Callable[[], None]] = None) -> None:
     """Abre la ficha de un anime ya guardado en la biblioteca.
 
     Punto de entrada único de las cuatro vistas de estado. El fallback sigue
@@ -330,6 +332,7 @@ def open_saved_anime(main_window, anime_id: Union[str, int],
         entrada quede primero en vez de al final de la lista.
     :param history: Fichas de las que se viene, para «← Volver a …»; None si se
         abre desde una vista.
+    :param on_failed: Se llama si nadie da la ficha, después de decirlo.
     """
     anime_record: AnimeRecord = main_window.animes_persistence.get_anime_by_anime_id(anime_id)
     provider_id, is_deviation = main_window.provider_for_saved_anime(anime_record.provider_id if anime_record is not None else None)
@@ -360,6 +363,8 @@ def open_saved_anime(main_window, anime_id: Union[str, int],
             return
         if anime_info is None:
             show_anime_info_error(anime_id)
+            if on_failed is not None:
+                on_failed()
             return
         # anime_record va aparte del AnimeInfo y no es redundante: cuando el
         # usuario se ha desviado de proveedor, `anime_info` es la ficha del sitio
@@ -397,6 +402,45 @@ def open_saved_anime(main_window, anime_id: Union[str, int],
         main_window.after(0, _show, anime_info, served_by)
 
     start_thread(_load_and_show)
+
+
+def open_found_anime(main_window, anime_id: Union[str, int], provider_id: AnimeProviderId, history: List[SheetVisit],
+                     anime_info: Optional[AnimeInfo] = None, on_failed: Optional[Callable[[], None]] = None) -> None:
+    """Abre la ficha de un anime que no está en la biblioteca, al que se llega desde su manga.
+
+    :param provider_id: Proveedor del que es el slug. No se pregunta a otro: allí podría ser otro anime.
+    :param history: Fichas de las que se viene.
+    :param anime_info: Su ficha, si ya se había pedido.
+    :param on_failed: Se llama si el proveedor no la da, después de decirlo.
+    """
+    def _show(info: Optional[AnimeInfo]) -> None:
+        if not main_window.winfo_exists():
+            return
+        main_window.configure(cursor="")
+        if main_window.current_media is not MediaType.ANIME:
+            return
+        if info is None:
+            show_anime_info_error(anime_id)
+            if on_failed is not None:
+                on_failed()
+            return
+        AnimeWindowViewer(main_window, info, provider_id, history=history).display_anime_info()
+
+    if anime_info is not None:
+        # Una copia: la ficha reordena sus episodios en el sitio.
+        main_window.after(0, _show, replace(anime_info, episodes=list(anime_info.episodes or [])))
+        return
+
+    main_window.configure(cursor="watch")
+
+    def _load() -> None:
+        info = main_window.anime_provider_mgr.get_anime_info(anime_id, provider_id=provider_id, strict=True)
+        try:
+            main_window.after(0, _show, info)
+        except RuntimeError:
+            pass
+
+    start_thread(_load)
 
 
 class EpisodeRow(ctk.CTkFrame):
@@ -590,7 +634,8 @@ class AnimeWindowViewer:
     def __init__(self, main_window, anime_info: AnimeInfo, provider_id: AnimeProviderId | None = None,
                  anime_record: AnimeRecord | None = None,
                  focus_episode: Optional[int] = None, force_ascending: bool = False,
-                 history: Optional[List[SheetVisit]] = None):
+                 history: Optional[List[SheetVisit]] = None, tab: Optional[str] = None,
+                 rec_pages: Optional[Dict[int, Tuple[List[AnimeInfo], int]]] = None):
         """Construye la ficha. anime_record es obligatorio cuando la ficha puede
         venir de un proveedor distinto al que guardó el anime: sin él se asume
         que anime_info es también lo guardado.
@@ -603,6 +648,8 @@ class AnimeWindowViewer:
         :param force_ascending: Fuerza el orden ascendente pase lo que pase.
         :param history: Fichas de las que se viene abriendo relacionados, la más
             reciente al final. Vive solo en la cadena de fichas: cambiar de vista la olvida.
+        :param tab: Pestaña con la que se abre, si no es la de episodios.
+        :param rec_pages: Lo que ya contestó la búsqueda de «Te puede interesar», por página, para no repetirla.
         """
         if anime_info is None:
             raise ValueError("AnimeWindowViewer requiere un AnimeInfo; se recibió None")
@@ -679,6 +726,9 @@ class AnimeWindowViewer:
         # --- Te puede interesar --------------------------------------------
         #: Géneros por los que se busca: los primeros del anime que tienen equivalente común.
         self.__rec_genres: List[AnimeGenreFilter] = []
+        self.__rec_pages: Dict[int, Tuple[List[AnimeInfo], int]] = rec_pages if rec_pages is not None else {}
+        #: Pestaña con la que se abre la ficha; None para la de episodios.
+        self.__first_tab: Optional[str] = tab
 
         # --- Reproductor acoplado ------------------------------------------
         self.__player: Optional[VideoPlayer] = None
@@ -790,7 +840,8 @@ class AnimeWindowViewer:
 
     def __build_sheet(self, content: ctk.CTkFrame) -> None:
         """«← Volver a …» si se viene de otra ficha, y debajo el póster y la columna de información."""
-        header = SheetHeader(content, self.__history)
+        has_manga_panel = MANGA_ENABLED and self.provider_id is not None
+        header = SheetHeader(content, self.__history, with_side=has_manga_panel)
         self.__build_poster(header.frame)
         info = header.info
         # La fila vacía con peso es la que empuja los botones de estado abajo. Una
@@ -806,6 +857,10 @@ class AnimeWindowViewer:
         self.__build_seen_bar(info)
         self.__status_buttons = StatusButtons(info, self.__toggle_status, self.__active_statuses())
         self.__status_buttons.grid(row=7, column=0, sticky="ew", pady=(INFO_GAPS[2], 0))
+        if has_manga_panel:
+            # Abrir la ficha no pregunta nada: el manga se busca al pulsar, una vez, y se recuerda.
+            self.main_window.fill_manga_panel(CounterpartPanel(header, MediaType.MANGA), self.anime_info, self.provider_id,
+                                              lambda: [*self.__history, self.__visit(keep_tab=True)])
 
     def __build_poster(self, sheet: ctk.CTkFrame) -> None:
         """El póster, del disco o descargado en un hilo.
@@ -1252,15 +1307,21 @@ class AnimeWindowViewer:
     # ------------------------------------------------------------------
     # Navegación entre fichas
     # ------------------------------------------------------------------
-    def __visit(self) -> SheetVisit:
-        """Esta ficha tal como está en pantalla y con su fila guardada, para volver a ella sin red."""
+    def __visit(self, keep_tab: bool = False) -> SheetVisit:
+        """Esta ficha tal como está en pantalla y con su fila guardada, para volver a ella sin red.
+
+        :param keep_tab: Si al volver se abre por la pestaña de ahora, en vez de por la de episodios.
+        """
         # Sin capturar self: el historial retendría la ficha entera, con sus widgets ya destruidos.
         main_window, anime_info = self.main_window, self.anime_info
         provider_id, anime_record = self.provider_id, self.__anime_record
+        tab, rec_pages = (self.__tabs.selected, self.__rec_pages) if keep_tab else (None, None)
 
         def _reopen(history: List[SheetVisit]) -> None:
+            # Se puede haber salido de ella hacia su manga.
+            main_window.enter_media(MediaType.ANIME)
             AnimeWindowViewer(main_window, anime_info, provider_id, anime_record=anime_record,
-                              history=history).display_anime_info()
+                              history=history, tab=tab, rec_pages=rec_pages).display_anime_info()
 
         return SheetVisit(anime_info.title or "", _reopen)
 
@@ -1358,17 +1419,38 @@ class AnimeWindowViewer:
         sequel = closest_related(related, AnimeRelationType.SEQUEL)
         if prequel is None and sequel is None:
             return
-        links = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        links.grid(row=4, column=0, sticky="ew", pady=(INFO_GAPS[0], 0))
-        links.grid_columnconfigure(1, weight=1)
+        frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
+        frame.grid(row=4, column=0, sticky="ew", pady=(INFO_GAPS[0], 0))
+        frame.grid_columnconfigure(1, weight=1)
         records = self.__library_records()
+        links: List[SeasonLink] = []
         for column, related_anime, forward in ((0, prequel, False), (2, sequel, True)):
             if related_anime is None:
                 continue
-            link = SeasonLink(links, related_anime.title, forward,
+            link = SeasonLink(frame, related_anime.title, forward,
                               self.__related_status(related_anime.id, related_anime.title, records),
                               on_click=lambda chosen=related_anime: self.__open_related(chosen.id, chosen.title))
             link.grid(row=0, column=column, sticky="e" if forward else "w")
+            links.append(link)
+        if len(links) == 2:
+            self.__stack_links_if_narrow(frame, links)
+
+    @staticmethod
+    def __stack_links_if_narrow(frame: ctk.CTkFrame, links: List[SeasonLink]) -> None:
+        """Pone una temporada debajo de la otra mientras no quepan las dos en una línea."""
+        is_stacked = False
+
+        def _fit(event) -> None:
+            nonlocal is_stacked
+            # Lo que piden solo se sabe con la fila ya colocada: antes, Tk no lo ha calculado.
+            needed = sum(link.winfo_reqwidth() for link in links) + SEASON_LINKS_GAP
+            if (event.width < needed) is not is_stacked:
+                is_stacked = not is_stacked
+                links[1].grid(row=1 if is_stacked else 0, column=0 if is_stacked else 2, columnspan=3 if is_stacked else 1,
+                              sticky="w" if is_stacked else "e", pady=(SEASON_LINKS_GAP if is_stacked else 0, 0))
+                links[0].grid(columnspan=3 if is_stacked else 1)
+
+        frame.bind("<Configure>", _fit, add="+")
 
     def __build_relations_tab(self, body: ctk.CTkFrame, _tools: ctk.CTkFrame) -> None:
         """Línea principal en carrusel y el resto de relacionados agrupados por formato.
@@ -1635,9 +1717,14 @@ class AnimeWindowViewer:
         genres, provider_id = list(self.__rec_genres), self.provider_id
 
         def _search(page: int) -> Tuple[List[AnimeInfo], int]:
-            # strict=True: los slugs tienen que ser del proveedor de la ficha, que es con el que se abren.
-            return self.anime_provider_mgr.search_animes_by_genres_and_order(
-                genres, AnimeOrderFilter.CALIFICACIÓN.value, page, provider_id=provider_id, strict=True)
+            if page not in self.__rec_pages:
+                # strict=True: los slugs tienen que ser del proveedor de la ficha, que es con el que se abren.
+                found = self.anime_provider_mgr.search_animes_by_genres_and_order(
+                    genres, AnimeOrderFilter.CALIFICACIÓN.value, page, provider_id=provider_id, strict=True)
+                if not found[0]:
+                    return found
+                self.__rec_pages[page] = found
+            return self.__rec_pages[page]
 
         RecommendationsTab(
             body,
@@ -1695,6 +1782,8 @@ class AnimeWindowViewer:
                                                                       self.provider_id)[:RECOMMENDATION_GENRES]
         if self.__rec_genres:
             self.__tabs.add_tab(TAB_RECOMMENDATIONS, "Te puede interesar", self.__build_recommendations_tab)
+        if self.__first_tab is not None:
+            self.__tabs.select(self.__first_tab)
 
     def __build_episodes_tab(self, body: ctk.CTkFrame, tools: ctk.CTkFrame) -> None:
         """Orden y buscador en la zona de herramientas, y las filas de episodio en el cuerpo."""

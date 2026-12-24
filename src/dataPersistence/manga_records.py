@@ -7,7 +7,7 @@ ignora con un aviso: un proveedor retirado o un dato roto no pueden impedir ver 
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "DataPersistence"
 __module__ = "manga_records.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import json
@@ -27,6 +27,8 @@ from dataPersistence.library_status import LibraryStatus
 AUTO = "auto"
 USER = "user"
 APP = "app"
+#: Un cruce entre un anime y un manga que el usuario ha dicho que no es: se guarda para no volver a proponerlo.
+REJECTED = "rejected"
 
 
 # ---------------------------------------------------------------------------
@@ -85,6 +87,8 @@ class MangaField(TableField):
     REJECTED_LINKS         = ("rejected_links",         "JSON")
     CREATED_AT             = ("created_at",             "VARCHAR(30)")
     UPDATED_AT             = ("updated_at",             "VARCHAR(30)")
+    ANILIST_STATUS         = ("anilist_status",         "VARCHAR(20)")
+    ANILIST_CHECKED_AT     = ("anilist_checked_at",     "VARCHAR(30)")
 
 
 class MangaLinkField(TableField):
@@ -142,6 +146,15 @@ class MediaLinkField(TableField):
     IS_PRIMARY        = ("is_primary",        "BOOLEAN")
     ORIGIN            = ("origin",            "VARCHAR(10)")
     CHECKED_AT        = ("checked_at",        "VARCHAR(30)")
+    IS_MAIN_ANIME     = ("is_main_anime",     "BOOLEAN")
+    MANGA_PROVIDER_ID = ("manga_provider_id", "VARCHAR(50)")
+    MANGA_ID          = ("manga_id",          "VARCHAR(200)")
+    COVER_URL         = ("cover_url",         "VARCHAR(300)")
+    DETAIL            = ("detail",            "VARCHAR(100)")
+    ANIME_TITLE       = ("anime_title",       "VARCHAR(200)")
+    ANIME_COVER_URL   = ("anime_cover_url",   "VARCHAR(300)")
+    ANIME_DETAIL      = ("anime_detail",      "VARCHAR(100)")
+    STARTS_AT         = ("starts_at",         "VARCHAR(10)")
 
 
 class ProviderStateField(TableField):
@@ -316,11 +329,20 @@ class Link:
 class MediaLink:
     """Un anime y su manga, o la constancia de que se buscó y no había.
 
-    target es "al:<id de AniList>", "work:<fila de MANGAS>" o NONE. Si lo que no tiene
-    pareja es el manga, anime_provider_id vale None y anime_id, NONE. Un anime conocido
-    solo por AniList también va sin proveedor, con anime_id "al:<id>".
+    target dice qué manga es: "al:<id de AniList>", "work:<fila de MANGAS>", "at:<sitio>:<id>"
+    si solo se sabe dónde se lee, o NONE. Si lo que no tiene pareja es el manga,
+    anime_provider_id vale None y anime_id, NONE. Un anime conocido solo por AniList también
+    va sin proveedor, con anime_id "al:<id>".
+
+    Hay dos «principales» porque son dos preguntas: is_primary es el manga que se enseña en
+    la ficha de ese anime, e is_main_anime, el anime que se enseña en la de ese manga.
+    manga_provider_id y manga_id dicen dónde se lee, si se ha llegado a encontrar.
+    title, cover_url y detail son del manga; los del anime llevan su nombre delante, y
+    starts_at es cuándo se estrena, en AAAA o AAAA-MM.
     """
     NONE: ClassVar[str] = "none"
+    ANILIST: ClassVar[str] = "al:"
+    SITE: ClassVar[str] = "at:"
 
     anime_provider_id: Optional[AnimeProviderId]
     anime_id:          str
@@ -331,6 +353,28 @@ class MediaLink:
     is_primary:        bool          = False
     origin:            str           = AUTO
     checked_at:        Optional[str] = None
+    is_main_anime:     bool          = False
+    manga_provider_id: Optional[MangaProviderId] = None
+    manga_id:          Optional[str] = None
+    cover_url:         Optional[str] = None
+    detail:            Optional[str] = None
+    anime_title:       Optional[str] = None
+    anime_cover_url:   Optional[str] = None
+    anime_detail:      Optional[str] = None
+    starts_at:         Optional[str] = None
+
+    @classmethod
+    def target_of(cls, anilist_id: Optional[int], provider_id: Optional[MangaProviderId] = None, manga_id: str = "",
+                  work_id: Optional[int] = None) -> str:
+        """:return: Cómo se nombra un manga: por AniList si se sabe, y si no por su fila o por el sitio donde se lee."""
+        if anilist_id:
+            return f"{cls.ANILIST}{anilist_id}"
+        return f"work:{work_id}" if work_id is not None else f"{cls.SITE}{to_value(provider_id)}:{manga_id}"
+
+    @property
+    def anilist_manga_id(self) -> Optional[int]:
+        """:return: Id del manga en AniList, o None si no se conoce."""
+        return int(self.target[len(self.ANILIST):]) if self.target.startswith(self.ANILIST) else None
 
     @property
     def is_none(self) -> bool:
@@ -354,6 +398,15 @@ class MediaLink:
             MediaLinkField.IS_PRIMARY:        int(self.is_primary),
             MediaLinkField.ORIGIN:            self.origin,
             MediaLinkField.CHECKED_AT:        self.checked_at or now(),
+            MediaLinkField.IS_MAIN_ANIME:     int(self.is_main_anime),
+            MediaLinkField.MANGA_PROVIDER_ID: to_value(self.manga_provider_id),
+            MediaLinkField.MANGA_ID:          self.manga_id,
+            MediaLinkField.COVER_URL:         self.cover_url,
+            MediaLinkField.DETAIL:            self.detail,
+            MediaLinkField.ANIME_TITLE:       self.anime_title,
+            MediaLinkField.ANIME_COVER_URL:   self.anime_cover_url,
+            MediaLinkField.ANIME_DETAIL:      self.anime_detail,
+            MediaLinkField.STARTS_AT:         self.starts_at,
         }
 
     @classmethod
@@ -373,6 +426,15 @@ class MediaLink:
             is_primary        = bool(data[MediaLinkField.IS_PRIMARY.column]),
             origin            = data[MediaLinkField.ORIGIN.column] or AUTO,
             checked_at        = data[MediaLinkField.CHECKED_AT.column],
+            is_main_anime     = bool(data[MediaLinkField.IS_MAIN_ANIME.column]),
+            manga_provider_id = to_enum(MangaProviderId, data[MediaLinkField.MANGA_PROVIDER_ID.column]),
+            manga_id          = data[MediaLinkField.MANGA_ID.column],
+            cover_url         = data[MediaLinkField.COVER_URL.column],
+            detail            = data[MediaLinkField.DETAIL.column],
+            anime_title       = data[MediaLinkField.ANIME_TITLE.column],
+            anime_cover_url   = data[MediaLinkField.ANIME_COVER_URL.column],
+            anime_detail      = data[MediaLinkField.ANIME_DETAIL.column],
+            starts_at         = data[MediaLinkField.STARTS_AT.column],
         )
 
 
@@ -424,6 +486,9 @@ class MangaRecord:
     rejected_links:         Dict[MangaProviderId, List[str]] = field(default_factory=dict)
     created_at:             Optional[str]                = None
     updated_at:             Optional[str]                = None
+    #: Lo que dice AniList de si ha acabado y cuándo se le preguntó: es un voto más, como el de un sitio.
+    anilist_status:         Optional[PublicationStatus]  = None
+    anilist_checked_at:     Optional[str]                = None
     id:                     Optional[int]                = None
     #: Sitio de last_read_key, si se ha abierto alguno.
     position:               Optional[ChapterProgress]    = None
@@ -491,6 +556,8 @@ class MangaRecord:
             MangaField.REJECTED_LINKS:          dump_json({p.value: ids for p, ids in self.rejected_links.items()}),
             MangaField.CREATED_AT:              self.created_at,
             MangaField.UPDATED_AT:              self.updated_at,
+            MangaField.ANILIST_STATUS:          to_value(self.anilist_status),
+            MangaField.ANILIST_CHECKED_AT:      self.anilist_checked_at,
         }
 
     @classmethod
@@ -540,6 +607,8 @@ class MangaRecord:
             rejected_links         = by_provider(MangaField.REJECTED_LINKS),
             created_at             = data[MangaField.CREATED_AT.column],
             updated_at             = data[MangaField.UPDATED_AT.column],
+            anilist_status         = to_enum(PublicationStatus, data[MangaField.ANILIST_STATUS.column]),
+            anilist_checked_at     = data[MangaField.ANILIST_CHECKED_AT.column],
         )
 
     # ------------------------------------------------------------------

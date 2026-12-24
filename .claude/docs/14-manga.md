@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Qué cubre** | Todo lo propio del manga: los proveedores (§1), el motor del lector (§2), la biblioteca (§3), el modo manga con sus vistas (§4) y la ficha (§5). **El modo está apagado** salvo con `BIBLIOTECA_MANGA=1` |
-| **Última revisión** | 2026-12-24: §1, §2 y §2b, y lo que cambian en §3 a §5. El resto, 2026-12-23 |
+| **Qué cubre** | Todo lo propio del manga: los proveedores (§1), el motor del lector (§2), la biblioteca (§3), el modo manga con sus vistas (§4), la ficha (§5) y el puente con el anime (§6). **El modo está apagado** salvo con `BIBLIOTECA_MANGA=1` |
+| **Última revisión** | 2026-12-24: §1, §2, §2b y §6, y lo que cambian en §3 a §5. El resto, 2026-12-23 |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -381,7 +381,7 @@ usuario, 2026-12-24). Quien ya lee por páginas pasa solo, y si ha leído antes 
 | `MANGA_LINKS` | obra en un sitio, con su lista de capítulos | `provider_id, manga_id` |
 | `CHAPTER_PROGRESS` | capítulo que se ha abierto | `work_id, chapter_key` |
 | `LATEST_SEEN` | obra vista en una portada; se olvida a los 3 días | `provider_id, manga_id` |
-| `MEDIA_LINKS` | pareja anime-manga, o constancia de que no la hay | `anime_provider_id, anime_id, target` |
+| `MEDIA_LINKS` | pareja anime-manga, o constancia de que no la hay (§6.4) | `anime_provider_id, anime_id, target` |
 | `PROVIDER_STATE` | proveedor (§1.4) | `provider_id` |
 
 🔴 **El progreso cuelga de `MANGAS.id` y del número de capítulo**, nunca del id de un sitio. Por eso `relocate_link()`, `save_link()` y `remove_link()` no lo tocan. ✅ Comprobado cambiando ids, sumando sitios y separando el principal.
@@ -402,11 +402,15 @@ Columnas de `MANGAS` que no se explican solas:
 | `resume_hidden` | Quitada de «Retomar». Vuelve sola al leer | `set_resume_hidden()` |
 | `volumes` | El tomo de cada capítulo: `{"10": [[48,49]]}`. Se pide una vez por obra, al abrir su ficha, si está en MangaDex. Es parcial | `save_volumes()` |
 
+| `anilist_status`, `anilist_checked_at` | Si AniList la da por acabada: un voto más del veredicto. Se mira como mucho cada 7 días, al abrir su ficha | `save_anilist_status()` |
+
 `[]` es «no tiene» y `NULL`, «no se sabe», como en §1. Un proveedor retirado del código o un JSON roto se ignoran con un aviso: la obra se sigue viendo.
 
 ### 3.3 · No hay dos filas de la misma obra
 
 `create_work()` busca antes por vínculo y por id externo. Si ya está, devuelve esa y le suma los vínculos. 🔴 **No compara títulos**: `same_work()` contra la biblioteca es cosa de quien llama, y tiene que mirar `rejected_links`.
+
+**Si aun así hay dos**, con títulos que no se parecen, lo descubren los ids de AniList (§6.5): la ficha dice «Es la misma obra que «X»» y ofrece juntarlas. `merge_works()` suma lo leído, los sitios y los cruces, y se queda con la sección y la nota de la que permanece.
 
 `save_link()` devuelve `False` si el vínculo es de otra obra, si esa obra ya está en ese sitio con otro id (para eso, `relocate_link()`) o si el usuario la separó. Lo que llega vacío no borra lo guardado; una lista de
 capítulos **más corta**, sí la sustituye: decidir si es de fiar es de quien llama.
@@ -441,9 +445,7 @@ Al actualizar la aplicación, vale lo de siempre: copiar `resources/`.
 
 ### 3.6 · El puente
 
-`target` es `"al:<id de AniList>"`, `"work:<fila>"` o `"none"`. Si lo que no tiene pareja es el manga, la fila va sin proveedor y con `anime_id = "none"`.
-
-Vacío es «no se ha mirado»; un `none` automático caduca a los 30 días. 🔴 **Lo que decidió el usuario no lo pisa lo automático**, ni un «no tiene» ni una elección entre varios.
+Qué se guarda y quién manda, en §6.4.
 
 ### 3.7 · Preferencias
 
@@ -705,3 +707,100 @@ Las dos ventanas de más son el marco del lector, que se crea la primera vez y s
 `.claude/plan-manga/arnes/gui_ficha_manga.py`, sobre una caja de arena y sin red: `fotos`, `identidad`, `lista`, `leer` y `red` se pueden lanzar a la vez; `tiempos` y `raton`, solos: el segundo mueve el puntero de verdad. `real` sale a los dos sitios.
 
 Los seis sitios juntos, en `gui_sitios.py`: `union`, `relocalizar`, `separar`, `buscar`, `generos`, `tiras`, `completa`, `apagado` y `fugas`, sin red; `real`, con ella.
+
+---
+
+## 6. El puente: del anime a su manga y vuelta
+
+Un panel a la derecha de las dos fichas, «El manga» y «El anime». Abrir una ficha **no pregunta nada**: se busca al pulsar, una vez, y se recuerda.
+
+### 6.1 · Las piezas
+
+| Módulo | Qué es |
+|---|---|
+| `APIs/metadata/anilist.py` | `AniListClient` y `MediaNode`: lo único que sabe hablar con AniList. Una petición cada 2,1 s; si pide esperar, se le hace caso. Lo preguntado no se repite en la sesión |
+| `APIs/metadata/bridge_rules.py` | Las reglas, **puras**: qué manga es el de un anime, qué anime el de un manga, y reconocer una obra por su título |
+| `gui/manga/media_bridge.py` | `MediaBridge`: hilos, sitios y biblioteca. Sin interfaz. Es de `MangaHub` |
+| `gui/manga/bridge_sides.py` | `MangaSide` y `AnimeSide`: traducen lo que sabe el puente a lo que pinta el panel, y los clics |
+| `gui/components/counterpart_panel.py` | `CounterpartPanel`: solo pinta. No importa nada del manga, porque va en la ficha del anime |
+| `gui/components/pick_popup.py` | La tarjeta para elegir otra o buscarla a mano |
+
+`MainWindow.fill_manga_panel()` conecta el de la ficha del anime. 🔴 **No carga nada del manga** hasta que se pulsa «Buscar el manga», o si ese anime ya se cruzó otro día: eso lo mira `is_manga_known()`, que abre `DB_Mangas.db` en modo de solo lectura.
+
+### 6.2 · Cómo se encuentra
+
+🔴 **Por identificador y relaciones, nunca por parecido entre un anime y un manga**: `title_similarity()` da 0 entre «X 2nd Season» y «X» ([regla R19](10-invariantes-y-trampas.md)).
+
+**Del anime al manga**
+
+1. El `malId` que AnimeAV1 ya trae en la ficha → AniList. Si no lo hay (JKAnime), por título, con el año para desempatar.
+2. De lo que cuelga de él: `SOURCE`, si no `ALTERNATIVE`, si no `ADAPTATION`. Fuera novelas y derivados.
+3. Si no cuelga ninguno, se sube a la temporada anterior, tres veces como mucho.
+4. Con varios, el que se llama como el anime sin su temporada. Si no hay uno solo, elige el usuario.
+5. Dónde se lee: primero en la biblioteca y luego sitio a sitio, en el orden de preferencia, **hasta que uno lo tenga**. La ficha se completa sola con los demás (§5.3).
+
+**Del manga al anime**: la serie más antigua que se llame igual y esté estrenada. Las demás, en «Otra temporada». 🔴 Si otra tiene **vez y media más público** que la primera no es una continuación, sino otra versión, y se pregunta: a una segunda temporada siempre la sigue menos gente. ✅ Separa las dos *Fullmetal Alchemist*, *Hunter × Hunter* y *Fruits Basket*, y no *Overlord*, *Kimetsu* ni *Dragon Ball*. Un resultado solo vale si su id de MyAnimeList, o su año, coincide.
+
+✅ 19 de 19 animes con el `malId` y 15 de 15 mangas al revés; por título, 16 de 19, y los otros tres dicen que no se sabe. **Ningún cruce equivocado.** ⚠️ La regla del público se escribió viendo esos casos.
+
+### 6.3 · Cuatro finales
+
+| Final | Qué dice | ¿Se guarda? |
+|---|---|---|
+| Encontrado | La obra, por dónde vas y «Seguir leyendo» / «Leer el manga» | Sí |
+| Varios | «Hay tres. El que elijas será el de siempre» | Sí |
+| No hay | «No tiene manga» · «No está en español» · «Aún no se ha estrenado» · «No está en los proveedores» | Sí. «No tiene», 30 días |
+| No se ha podido saber | Quién no contesta, y «No significa que no haya manga» | 🔴 **No** |
+
+La carátula y el título abren la ficha; el botón sigue donde ibas, en el lector o en el episodio. «← Volver a …» vuelve a la misma pestaña y sin red.
+
+Con menos de 990 px de ficha (`Metrics.SHEET_SIDE_MIN_W`), el panel pasa **debajo, tumbado**. Si las dos temporadas de la ficha del anime no caben en una línea, van una debajo de otra.
+
+### 6.4 · Qué se guarda y cómo se corrige
+
+`MEDIA_LINKS`, una fila por pareja. Un manga se nombra `al:<id de AniList>`, `work:<fila>` o `at:<sitio>:<id>`; `none` es que no hay. Un anime conocido solo por AniList va sin proveedor y con `al:<id>` hasta que se sabe dónde se ve.
+
+- **Hay dos «principales»**: `is_primary`, el manga que enseña la ficha de ese anime, e `is_main_anime`, el anime que enseña la de ese manga. Cada una solo se cambia desde su lado.
+- 🔴 **Lo que elige el usuario (`origin = "user"`) no lo pisa nada.** «No es éste» deja además la pareja mala como `rejected`: ni se enseña ni vuelve sola.
+- Al guardar un manga que ya estaba cruzado no hay que tocar nada: se reconoce por su sitio o por su id.
+
+### 6.5 · La identidad de lo guardado
+
+Al guardar una obra, o al abrir una guardada, `MediaBridge.identify()` la busca en AniList: por id si se sabe, y si no por título, con todos los que le dan sus sitios. **Una petición**, que vale 7 días; si no la reconoce, no se vuelve a buscar en 30. Se hace cuando ya han contestado los sitios, porque MangaDex da el id gratis. ✅ 18 de 18 obras.
+
+### 6.6 · Pasar de un medio a otro
+
+`MainWindow.enter_media()` cambia de medio **sin enseñar ninguna vista ni pedir la portada**; ninguna queda marcada en la barra. La portada de anime que falte se pide al ir a verla. Mientras llega la ficha, la página dice «Abriendo «X»…» y deja volver; si no se puede abrir, vuelve sola.
+
+### 6.7 · Peticiones y medidas
+
+| ✅ Gesto | Peticiones |
+|---|---|
+| Abrir una ficha de anime | Las de siempre |
+| Cruzar un anime cuyo manga no tienes | **3**: AniList, una búsqueda y una ficha. Unos 2 s con red |
+| …si ya lo tienes | 1 |
+| Un manga cuyo anime no tienes | 3; 4 si solo se encuentra por el título inglés |
+| Volver a abrir algo cruzado, también tras reiniciar | 0 |
+| La primera vez de todas, si nunca se ha entrado en el modo manga | 15 más a LeerCapitulo (§1.4): lo dice el panel |
+| ⚠️ Un manga que no tiene ningún sitio | Hasta 11, una vez |
+
+Abrir la ficha de anime: 718 ms en `develop` y 729 con el panel. 31 idas y vueltas: ni una ventana de Tk de más.
+
+### 6.8 · Trampas
+
+| Trampa | Síntoma | Qué se hace |
+|---|---|---|
+| En la ficha de AnimeAV1 hay varios `malId`: los de los géneros y el del formato | Todos los dramas enlazan con el mismo anime, sin un error | El que va detrás de su `slug` |
+| AniList solo da `SOURCE` con `relationType(version: 2)` | La novela llega como `ADAPTATION` | Siempre la versión 2 |
+| AnimeAV1 no encuentra *Fullmetal Alchemist* por su título japonés | «No está en los proveedores» | Segundo intento con el inglés |
+| Casi nadie llama a un manhwa por su nombre romanizado | «Na Honjaman Level Up» no sale | Si el original es coreano, se busca el inglés |
+| El mismo anime se cruza desde su ficha y desde la del manga | La 2.ª temporada, repetida en la lista. **Solo se vio con red** | `animes_of()` enseña cada uno una vez |
+| `place()` recuerda `relwidth` de la vez anterior | La raya del panel no se ve | `place_forget()` antes de volver a colocarla |
+
+### 6.9 · La puerta: capítulo ↔ episodio
+
+No está hecho. **Falta un dato**: en qué capítulo acaba cada temporada. Lo publica MangaUpdates en el campo `anime` de su ficha (`"end": "Vol 8, Chap 40 (S1) / Vol 17, Chap 85 (S2)"`), y su id ya se guarda en `MANGAS.mangaupdates_id` cuando lo da MangaDex. Lo demás está: `MEDIA_LINKS` dice qué anime es, `chapter_key("86")` da la clave y `open_work(chapter="86")` abre la ficha por ahí. ⚠️ Es texto libre, la numeración no siempre casa, y MangaUpdates pide un `User-Agent` con contacto.
+
+### 6.10 · Probarlo
+
+`.claude/plan-manga/arnes/`: `puente13.py informe`, las reglas contra las respuestas guardadas. `gui_puente.py`, la app: `cruces`, `ida`, `vuelta`, `corregir` (y otra vez con `--sigue`, tras reiniciar), `caida`, `identidad`, `pereza` y `fugas`, sin red y a la vez; `real`, con ella.

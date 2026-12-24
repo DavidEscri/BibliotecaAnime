@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "blurred_popup.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Una tarjeta que flota sobre la ventana, con lo de detrás difuminado.
@@ -23,6 +23,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
 from gui.components.media_icons import draw_glyph
 from gui.theme import ColorToken, Theme
+from utils.utils import round_corners
 
 #: Un hueco que se puede pulsar: izquierda, arriba, derecha y abajo, en píxeles, y lo que hace.
 _Hot = Tuple[float, float, float, float, Callable[[], None]]
@@ -108,6 +109,28 @@ class CardPen:
         half = (size / 2 + 8) * self.__scale
         self.hots.append((right - width * self.__scale - reach, middle - half, right + reach, middle + half, on_click))
 
+    def area(self, x: float, y: float, width: float, height: float, on_click: Callable[[], None]) -> None:
+        """Un hueco que se puede pulsar sin dibujar nada. Lo que se dibuje dentro con su propia acción manda si va antes."""
+        left, top = self.__left + x * self.__scale, self.__top + y * self.__scale
+        self.hots.append((left, top, left + width * self.__scale, top + height * self.__scale, on_click))
+
+    def picture(self, x: float, y: float, width: int, height: int, picture: Image.Image, radius: int = 5) -> None:
+        """Una imagen con las esquinas redondeadas, reducida a ese tamaño."""
+        zoom = self.__scale * _SUPERSAMPLE
+        size = (round(width * zoom), round(height * zoom))
+        rounded = round_corners(picture, size, round(radius * zoom))
+        self.__image.paste(rounded, (round(x * zoom), round(y * zoom)), rounded)
+
+    def widget(self, x: float, y: float, widget: tkinter.Misc) -> None:
+        """Coloca un widget de verdad, para lo que no se puede dibujar: un campo de texto."""
+        place = self.__left + x * self.__scale, self.__top + y * self.__scale
+        item = next((item for item in self.__canvas.find_all() if self.__canvas.type(item) == "window"
+                     and self.__canvas.itemcget(item, "window") == str(widget)), None)
+        if item is not None:
+            self.__canvas.coords(item, *place)
+        else:
+            self.__canvas.create_window(*place, anchor="nw", window=widget)
+
     def icon(self, x: float, y: float, name: str, side: int, color: ColorToken, on_click: Callable[[], None]) -> None:
         """Un icono centrado en un punto, que se puede pulsar con holgura."""
         zoom = self.__scale * _SUPERSAMPLE
@@ -145,6 +168,11 @@ class BlurredPopup(tkinter.Canvas):
         self.bind("<Motion>", lambda event: self.configure(cursor="hand2" if self.__hot_at(event) else ""))
         self.place(relx=0, rely=0, relwidth=1, relheight=1)
 
+    def redraw(self) -> None:
+        """Vuelve a dibujar la tarjeta porque ha cambiado lo que cuenta."""
+        size, self.__painted_size = self.__painted_size, (0, 0)
+        self.__paint(*size)
+
     def __hot_at(self, event) -> Optional[Callable[[], None]]:
         """:return: Lo que hace pulsar en ese punto, si hace algo."""
         return next((command for left, top, right, bottom, command in self.__hots
@@ -176,7 +204,8 @@ class BlurredPopup(tkinter.Canvas):
         if (width, height) == self.__painted_size or width <= 1:
             return
         self.__painted_size = (width, height)
-        self.delete("all")
+        # Los widgets no se quitan: el campo en el que se está escribiendo perdería el teclado.
+        self.delete(*(item for item in self.find_all() if self.type(item) != "window"))
         image = self.__blurred.resize((width, height), Image.BILINEAR)
         card_w, card_h = self.__size
         left, top = (width - card_w) // 2, (height - card_h) // 2

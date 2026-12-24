@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_catalog.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Lo que dan los sitios de manga: la portada del elegido, las búsquedas en todos a la vez,
@@ -134,6 +134,10 @@ class MangaCatalog:
         self.__missing: Dict[Tuple[MangaProviderId, str], float] = {}
         #: Las relacionadas que ha dado un sitio con cada ficha. Aparte, porque duran toda la sesión.
         self.__related: Dict[Tuple[MangaProviderId, str], List[RelatedManga]] = {}
+        #: Y sus carátulas, que se piden aparte, por el sitio y los ids por los que se preguntó.
+        self.__related_covers: Dict[Tuple[MangaProviderId, Tuple[str, ...]], List[RelatedManga]] = {}
+        #: Páginas de «Te puede interesar» ya pedidas.
+        self.__by_genres: Dict[tuple, Answer] = {}
         #: Obras de las que ya se ha pedido el reparto en tomos.
         self.__volumes_asked: Set[int] = set()
         #: Lo que ha contestado el usuario de dos resultados parecidos: si son la misma obra.
@@ -396,12 +400,28 @@ class MangaCatalog:
         """:return: Las obras relacionadas que venían en una ficha de esta sesión, sin pedir nada; vacío si no se sabe."""
         return self.__related.get((provider_id, manga_id), [])
 
+    def by_genres(self, provider_id: MangaProviderId, genres: Sequence[MangaGenre], order: MangaOrder, page: int) -> Answer:
+        """Una página de un sitio filtrando por género. Sale a la red en el hilo que llama; la misma, solo la primera vez."""
+        key = (provider_id, tuple(genres), order, page)
+        if key not in self.__by_genres:
+            answer = self.__provider_mgr.ask(provider_id, "search_by_genres_and_order", list(genres), order, page)
+            if not answer.ok:
+                return answer
+            self.__by_genres[key] = answer
+        return self.__by_genres[key]
+
     def related_covers(self, provider_id: MangaProviderId, related: List[RelatedManga],
                        on_ready: Callable[[List[RelatedManga]], None]) -> None:
         """Pide aparte las carátulas de unas relacionadas y vuelve en el acto. Si fallan, no avisa: se ven sin ellas."""
+        known = self.__related_covers.get((provider_id, tuple(one.id for one in related)))
+        if known is not None:
+            self.__post(on_ready, known)
+            return
+
         def _ask() -> None:
             answer = self.__provider_mgr.ask(provider_id, "get_related_covers", related)
             if answer.ok:
+                self.__related_covers[provider_id, tuple(one.id for one in related)] = answer.value
                 self.__post(on_ready, answer.value)
 
         start_thread(_ask)
@@ -420,7 +440,7 @@ class MangaCatalog:
             return Answer(Outcome.EMPTY, None, provider_id)
         if self.is_unprepared(provider_id):
             self.__prepare(provider_id)
-        answer = self.__provider_mgr.ask(provider_id, "search_by_query", self.__search_title(info))
+        answer = self.__provider_mgr.ask(provider_id, "search_by_query", self.search_title(info))
         if answer.outcome not in (Outcome.OK, Outcome.EMPTY):
             return answer
         items = [item for item in answer.value.items if item.id not in rejected] if answer.ok else []
@@ -436,7 +456,7 @@ class MangaCatalog:
         return Answer(Outcome.EMPTY, None, provider_id)
 
     @staticmethod
-    def __search_title(info: MangaInfo) -> str:
+    def search_title(info: MangaInfo) -> str:
         """:return: El título por el que buscarla: el suyo o, si está disfrazado, otro que se pueda escribir."""
         titles = [info.title, *(info.alt_titles or [])]
         return next((title for title in titles if ProviderRegistry.normalize_title(title)

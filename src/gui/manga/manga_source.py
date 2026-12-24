@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_source.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """El manga, tal y como lo reciben las vistas: su biblioteca y su catálogo.
@@ -396,7 +396,7 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
         def _deliver(state: SearchState) -> None:
             on_page(SearchPage(
                 request=request,
-                items=self.__to_items(state.works),
+                items=self.found_items(state.works),
                 last_page=request.page + 1 if state.has_more else request.page,
                 open_ended=True,
                 waiting=tuple(map(self.__waiting_text, state.waiting)),
@@ -423,7 +423,8 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
         return tuple(texts)
 
     @staticmethod
-    def __to_items(works: Iterable[FoundWork]) -> List[CatalogItem]:
+    def found_items(works: Iterable[FoundWork]) -> List[CatalogItem]:
+        """:return: Resultados de una búsqueda como los pintan las vistas, aún sin mirar la biblioteca."""
         works = list(works)
         titles = {work.key: work.infos[0].title for work in works}
         return [CatalogItem(key=work.key, title=titles[work.key], payload=work, doubt=titles.get(work.doubt)) for work in works]
@@ -432,7 +433,7 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
         if self.last_search is None or all(item.key != key for item in self.last_search.items):
             return None
         works = self.__hub.catalog.answer_doubt([item.payload for item in self.last_search.items], key, is_same)
-        return replace(self.last_search, items=self.__to_items(works))
+        return replace(self.last_search, items=self.found_items(works))
 
     def with_library(self, items: Sequence[CatalogItem]) -> List[CatalogItem]:
         index = self.__hub.library()

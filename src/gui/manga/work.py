@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "work.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La obra que se está mirando: quién es, en qué sitios está, sus capítulos y lo que llevas leído.
@@ -50,6 +50,7 @@ class Work:
     :ivar links: La obra en cada sitio, con sus capítulos.
     :ivar entries: Una entrada por capítulo, del primero al último, entre todos los sitios.
     :ivar doubt: Obra guardada que se parece tanto que hay que preguntar si es ésta.
+    :ivar twin: Otra obra guardada que es la misma con otro título: lo dicen sus identificadores.
     :ivar waiting: Sitios a los que se está preguntando.
     :ivar failures: Sitios que no han podido contestar.
     """
@@ -68,6 +69,7 @@ class Work:
         self.publication: Verdict = Verdict()
         self.progress: Dict[str, ChapterProgress] = {}
         self.doubt: Optional[MangaRecord] = None
+        self.twin: Optional[MangaRecord] = None
         self.waiting: Set[MangaProviderId] = set()
         self.failures: Dict[MangaProviderId, Answer] = {}
         self.state = WorkState.LOADING
@@ -199,6 +201,9 @@ class Work:
             answers = []
             for info in infos:
                 answers.append(catalog.full_info(info.provider_id, info.id))
+                if answers[-1].outcome is Outcome.EMPTY and info.title:
+                    # El sitio puede haberle cambiado el id desde que se supo de ella.
+                    answers[-1] = catalog.find_in_site(info.provider_id, info, [info.id])
                 if answers[-1].ok:
                     break
             post(self.__on_first, answers)
@@ -257,6 +262,21 @@ class Work:
             self.waiting.add(provider_id)
             start_thread(_ask, provider_id, manga_id, rejected, link is not None)
         self.__ask_volumes()
+        self.__identify()
+
+    def __identify(self) -> None:
+        """Averigua con certeza qué obra es, si está guardada y no se sabe. Con todos los sitios ya contestados: uno puede decirlo."""
+        if self.record is None or self.waiting:
+            return
+        work_id = self.record.id
+
+        def _on_known(twin_id: Optional[int]) -> None:
+            if self.record is not None and self.record.id == work_id:
+                self.reload()
+                self.twin = self.__hub.library().get(twin_id) if twin_id is not None else None
+                self.__on_change()
+
+        self.__hub.bridge.identify(work_id, _on_known)
 
     def __ask_volumes(self) -> None:
         """Pide en qué tomo va cada capítulo, una vez por obra guardada, si está en algún sitio que lo sepa."""
@@ -302,6 +322,7 @@ class Work:
             self.__recount()
         if provider_id in self.__hub.provider_mgr.providers_with(Capability.VOLUMES):
             self.__ask_volumes()
+        self.__identify()
         self.__on_change()
 
     # ------------------------------------------------------------------
@@ -347,7 +368,8 @@ class Work:
         """Junta los capítulos de todos los sitios."""
         self.state = WorkState.READY
         previous = self.record.publication if self.record is not None else None
-        self.entries, self.publication = self.__hub.judge(list(self.links.values()), self.main_provider_id, previous)
+        self.entries, self.publication = self.__hub.judge(
+            list(self.links.values()), self.main_provider_id, previous, self.__hub.anilist_vote(self.record))
         self.__chapters = ChapterSet(entry.key for entry in self.entries)
 
     def answer_doubt(self, is_same: bool) -> None:
@@ -362,6 +384,26 @@ class Work:
         for link in self.links.values():
             self.__hub.persistence.reject_link(record.id, link.provider_id, link.manga_id)
         self.__hub.library()
+
+    def answer_twin(self, merge: bool) -> None:
+        """Junta esta obra con la otra fila que resulta ser la misma, sin perder lo leído en ninguna, o las deja aparte.
+
+        Si se dejan, se recuerda y no se vuelve a preguntar.
+        """
+        twin, self.twin = self.twin, None
+        persistence = self.__hub.persistence
+        if twin is None or self.record is None:
+            return
+        if not merge:
+            for link in persistence.get_links(twin.id):
+                persistence.reject_link(self.record.id, link.provider_id, link.manga_id)
+            self.__hub.library()
+            return
+        if persistence.merge_works(twin.id, self.record.id):
+            self.__hub.update_union(twin.id)
+            self.links = {}
+            self.__adopt(persistence.get_work(twin.id))
+            self.__hub.library()
 
     def separate(self, provider_id: MangaProviderId) -> bool:
         """Quita un sitio porque lo que tiene no es esta obra. Se recuerda, y lo leído no se toca.
@@ -585,6 +627,7 @@ class Work:
         self.__hub.persistence.mark_seen(work_id)
         self.record = self.__hub.persistence.get_work(work_id)
         self.reload()
+        self.__identify()
         return True
 
     def toggle_status(self, status: LibraryStatus, ask_same: AskSame) -> bool:

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "media_icons.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Iconos de trazo del selector de medio y de las vistas de manga, dibujados con PIL.
@@ -219,24 +219,25 @@ def manga_nav_icon(destination: DestinationKey, size: Tuple[int, int]) -> ctk.CT
     return media_icon(name, size[0], color)
 
 
-def draw_cover_placeholder(size: Tuple[int, int], tone: int) -> Image.Image:
-    """Dibuja una carátula de relleno: un libro sobre un fondo discreto.
+def draw_cover_placeholder(size: Tuple[int, int], tone: int, name: str = "book") -> Image.Image:
+    """Dibuja una carátula de relleno: un icono sobre un fondo discreto.
 
     :param size: Tamaño en píxeles.
     :param tone: 0 para el tema claro y 1 para el oscuro.
+    :param name: El icono; por defecto, un libro.
     """
     image = Image.new("RGBA", size, Theme.LINE[tone])
     side = max(14, min(size) // 5)
-    glyph = draw_glyph("book", side, Theme.TXT_3[tone], 1.5)
+    glyph = draw_glyph(name, side, Theme.TXT_3[tone], 1.5)
     image.alpha_composite(glyph, ((size[0] - side) // 2, (size[1] - side) // 2))
     return image
 
 
-def cover_placeholder(size: Tuple[int, int], radius: int = 0) -> ctk.CTkImage:
+def cover_placeholder(size: Tuple[int, int], radius: int = 0, name: str = "book") -> ctk.CTkImage:
     """:return: Carátula de relleno nueva, al tamaño pedido y con las esquinas redondeadas."""
-    key = ("cover", size, radius)
+    key = ("cover", size, radius, name)
     if key not in _ICON_CACHE:
-        _ICON_CACHE[key] = tuple(round_corners(draw_cover_placeholder(size, tone), size, radius) for tone in (0, 1))
+        _ICON_CACHE[key] = tuple(round_corners(draw_cover_placeholder(size, tone, name), size, radius) for tone in (0, 1))
     light, dark = _ICON_CACHE[key]
     return ctk.CTkImage(light_image=light, dark_image=dark, size=size)
 

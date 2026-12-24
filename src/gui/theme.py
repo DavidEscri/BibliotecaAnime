@@ -156,7 +156,7 @@ class Theme:
     _font_cache: Dict[Tuple[int, bool, bool, bool], ctk.CTkFont] = {}
 
     @staticmethod
-    def font(size: int, bold: bool = False, mono: bool = False, heavy: bool = False) -> ctk.CTkFont:
+    def font(size: int, bold: bool = False, mono: bool = False, heavy: bool = False, underline: bool = False) -> ctk.CTkFont:
         """Devuelve la fuente de un rol tipográfico.
 
         Solo se puede llamar **después** de crear la ventana raíz: ``CTkFont``
@@ -166,15 +166,17 @@ class Theme:
         :param bold: negrita.
         :param mono: usar la monoespaciada (números en columna).
         :param heavy: usar la extranegra, que ya trae su grosor.
+        :param underline: subrayada, para los enlaces que acompañan a un botón.
         """
-        key = (size, bold, mono, heavy)
+        key = (size, bold, mono, heavy, underline)
         cached = Theme._font_cache.get(key)
         if cached is not None:
             return cached
         new_font = ctk.CTkFont(
             family=Theme.FAMILY_MONO if mono else Theme.FAMILY_HEAVY if heavy else Theme.FAMILY,
             size=size,
-            weight="bold" if bold else "normal"
+            weight="bold" if bold else "normal",
+            underline=underline
         )
         Theme._font_cache[key] = new_font
         return new_font
@@ -307,6 +309,9 @@ class Metrics:
     SHEET_POSTER: Tuple[int, int] = (248, 372)
     #: Panel del otro medio, a la derecha de la ficha.
     SHEET_SIDE_W: int = 250
+    #: Ancho por debajo del cual ese panel no cabe al lado y pasa debajo, tumbado: con
+    #: menos, la columna de información no podría ni con la barra de vistos.
+    SHEET_SIDE_MIN_W: int = 990
     STATUS_BUTTON_H: int = 40
     STATUS_BUTTON_RADIUS: int = 9
     #: Hueco entre los cuatro botones de estado.
