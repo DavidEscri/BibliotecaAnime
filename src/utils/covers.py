@@ -26,6 +26,7 @@ import requests
 from PIL import Image, ImageOps
 
 from utils.http_session import thread_session
+from utils.threads import start_thread
 from utils.utils import POSTER_CACHE_SIZE, get_resource_path
 
 
@@ -115,7 +116,7 @@ class CoverStore:
                     self.__in_flight.add(request.path)
                     pending.append(request)
         if pending:
-            threading.Thread(target=self.__download_all, args=(pending, on_ready), daemon=True).start()
+            start_thread(self.__download_all, pending, on_ready)
 
     def get(self, request: CoverRequest) -> bool:
         """Baja una carátula en el hilo que llama, si no estaba ya.

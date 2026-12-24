@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_texts.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Cómo se dicen los capítulos, las fechas, los géneros y los títulos del manga. Sin red, sin disco y sin Tk."""
@@ -39,6 +39,11 @@ _MONTHS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct",
 def plural(number: int, one: str, many: str) -> str:
     """:return: «1 manga» o «N mangas»."""
     return f"{number} {one if number == 1 else many}"
+
+
+def join_names(names: Sequence[str]) -> str:
+    """:return: «A», «A y B» o «A, B y C»."""
+    return " y ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
 
 
 def chapters_text(number: int) -> str:

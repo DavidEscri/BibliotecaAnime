@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_source.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """El manga, tal y como lo reciben las vistas: su biblioteca y su catálogo.
@@ -12,6 +12,7 @@ identidad de una obra es su número en la biblioteca, nunca el id de un sitio.
 
 import os
 
+from dataclasses import replace
 from datetime import datetime
 from enum import Enum
 from typing import Callable, Dict, Hashable, Iterable, List, Optional, Sequence, Tuple
@@ -20,6 +21,7 @@ import customtkinter as ctk
 from PIL import Image
 
 from APIs.common.manga_models import MangaGenre, MangaInfo, MangaOrder, PublicationStatus
+from APIs.common.manga_provider_mgr import Answer, Outcome
 from APIs.common.manga_rules import Match
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
@@ -28,7 +30,7 @@ from gui.components.media_icons import manga_nav_icon
 from gui.library_item import LibraryItem, Progress, ReadingPlace, statuses_of
 from gui.manga.manga_catalog import FeedStatus, FoundWork, SearchState
 from gui.manga.manga_texts import (FORMAT_NAMES, PUBLICATION_NAMES, chapter_name, chapter_number, chapters_text,
-                                   genre_name, left_text, plural, position_text, the_chapter, volume_of)
+                                   genre_name, join_names, left_text, plural, position_text, the_chapter, volume_of)
 from gui.media_mode import MANGA_TITLES, DestinationKey
 from gui.media_source import (CatalogItem, CatalogSource, EmptyTexts, HomeState, LibraryNotice, LibrarySource, MediaFace,
                               MediaTexts, SearchPage, SearchRequest)
@@ -394,11 +396,12 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
         def _deliver(state: SearchState) -> None:
             on_page(SearchPage(
                 request=request,
-                items=[CatalogItem(key=work.key, title=work.infos[0].title, payload=work) for work in state.works],
+                items=self.__to_items(state.works),
                 last_page=request.page + 1 if state.has_more else request.page,
                 open_ended=True,
                 waiting=tuple(map(self.__waiting_text, state.waiting)),
-                notes=tuple(self.__failure_text(answer) for answer in state.failures)
+                notes=self.__failure_texts(state.failures),
+                answered=state.asked - len(state.waiting) - len(state.failures)
             ))
 
         self.__hub.catalog.search(request.text, request.genres, MangaOrder(request.order), request.page, _deliver)
@@ -408,11 +411,28 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
         # La primera vez de todas aparta las obras para adultos, y eso son unos segundos sin decir nada.
         return f"{name}, que la primera vez tarda unos 20 segundos" if self.__hub.catalog.is_unprepared(provider_id) else name
 
-    def __failure_text(self, answer) -> str:
-        """:return: Por qué un sitio no ha contestado, con su nombre delante."""
-        name = self.__hub.provider_mgr.get_provider_name(answer.provider_id)
-        detail = answer.detail.split(" (")[0]
-        return detail if detail.startswith(name) else f"{name} {detail}"
+    def __failure_texts(self, failures: Sequence[Answer]) -> Tuple[str, ...]:
+        """Por qué no han contestado algunos sitios. Los que no saben buscar así se dicen todos juntos."""
+        name_of = self.__hub.provider_mgr.get_provider_name
+        unable = [answer for answer in failures if answer.outcome is Outcome.UNSUPPORTED]
+        texts = [f"{name_of(answer.provider_id)} {answer.detail.split(' (')[0]}" for answer in failures if answer not in unable]
+        if len(unable) == 1:
+            texts.append(unable[0].detail)
+        elif unable:
+            texts.append(f"{join_names([name_of(answer.provider_id) for answer in unable])} no saben buscar así")
+        return tuple(texts)
+
+    @staticmethod
+    def __to_items(works: Iterable[FoundWork]) -> List[CatalogItem]:
+        works = list(works)
+        titles = {work.key: work.infos[0].title for work in works}
+        return [CatalogItem(key=work.key, title=titles[work.key], payload=work, doubt=titles.get(work.doubt)) for work in works]
+
+    def answer_doubt(self, key: str, is_same: bool) -> Optional[SearchPage]:
+        if self.last_search is None or all(item.key != key for item in self.last_search.items):
+            return None
+        works = self.__hub.catalog.answer_doubt([item.payload for item in self.last_search.items], key, is_same)
+        return replace(self.last_search, items=self.__to_items(works))
 
     def with_library(self, items: Sequence[CatalogItem]) -> List[CatalogItem]:
         index = self.__hub.library()
@@ -432,7 +452,8 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
                 footer = chapters_text(record.total_count)
             else:
                 footer = f"Hasta el {chapter_number(work.last_chapter)}" if work.last_chapter else None
-            completed.append(CatalogItem(item.key, record.title if record is not None else item.title, self.cover_of(work.infos, record), seal_of(record), footer, work))
+            completed.append(CatalogItem(item.key, record.title if record is not None else item.title,
+                                         self.cover_of(work.infos, record), seal_of(record), footer, work, item.doubt))
         return completed
 
     def cover_of(self, infos: Sequence[MangaInfo], record: Optional[MangaRecord]) -> Optional[str]:
@@ -471,7 +492,7 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
             if saved:
                 parts.append(f"{plural(saved, 'ya está', 'ya están')} en tu biblioteca")
         if page.waiting:
-            parts.append(f"Esperando a {' y '.join(page.waiting)}…")
+            parts.append(f"Esperando a {join_names(page.waiting)}…")
         elif not items:
             # Sin resultados quien habla es el estado vacío, notas incluidas.
             return ""
@@ -479,8 +500,7 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
 
     @staticmethod
     def __genres_text(request: SearchRequest) -> str:
-        names = [genre_name(genre.value) for genre in request.genres]
-        return " y ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+        return join_names([genre_name(genre.value) for genre in request.genres])
 
     def no_results(self, page: SearchPage) -> EmptyTexts:
         request = page.request
@@ -490,14 +510,13 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
             subject, action = f"obras de {self.__genres_text(request)}", "Quitar los filtros"
         else:
             subject, action = "ninguna obra", None
-        asked = len(self.__hub.provider_mgr.list_providers())
-        if len(page.notes) >= asked:
+        if not page.answered:
             # Nadie ha podido contestar: decir que no lo tienen sería mentir.
             return EmptyTexts("No se ha podido buscar", f"{'. '.join(page.notes)}.", action)
         hint = "Prueba con otra escritura o con el título original." if request.text else "Prueba con menos filtros."
         if page.notes:
             return EmptyTexts(f"No ha aparecido {subject}", f"{'. '.join(page.notes)}. {hint}", action)
-        number = _NUMBERS.get(asked, str(asked))
+        number = _NUMBERS.get(page.answered, str(page.answered))
         return EmptyTexts(f"Ningún sitio tiene {subject}", f"Hemos mirado en los {number}. {hint}", action)
 
     # ------------------------------------------------------------------
@@ -505,7 +524,9 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
     # ------------------------------------------------------------------
     def open(self, item: CatalogItem) -> None:
         """Abre la ficha de un resultado: la de la biblioteca, si ya es tuyo."""
-        self.__hub.open_found(item.payload.infos)
+        # La ficha la sirve el sitio preferido de los que la tienen, no el que contestó antes a la búsqueda.
+        order = self.__hub.provider_mgr.list_providers()
+        self.__hub.open_found(sorted(item.payload.infos, key=lambda info: order.index(info.provider_id)))
 
     def open_chapter(self, info: MangaInfo, chapter_key: str) -> None:
         """Abre un capítulo de una portada en el lector, con su ficha detrás."""

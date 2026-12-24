@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "sidebarButtons"
 __module__ = "searchAnimes.py"
-__version__ = "0.8"
+__version__ = "0.9"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """«Buscar»: la única pestaña que trae cosas de fuera, y la única que puede duplicarte la biblioteca.
@@ -43,6 +43,8 @@ class SearchButton(utilsButtons.SidebarButton):
     QUERY_W: int = 620
     #: Alto del campo de búsqueda.
     QUERY_H: int = 46
+    #: Margen interior de la pregunta de un resultado dudoso.
+    DOUBT_PAD: int = 9
     #: Radio del campo. No es una píldora: el diseño le pone 10.
     QUERY_RADIUS: int = 10
     #: Tamaño de página del paginador. En esta vista **no se usa para cortar
@@ -115,7 +117,8 @@ class SearchButton(utilsButtons.SidebarButton):
         # aquí el contenido de una página lo decide el proveedor, no el ancho,
         # así que la rejilla solo se recoloca con los resultados que ya tiene.
         self.__poster_grid = PosterGrid(content, columns=6, poster_size=Metrics.GRID6_POSTER,
-                                        on_click=self.__on_poster_click, media=self.catalog.media)
+                                        on_click=self.__on_poster_click, extra_builder=self.__build_doubt,
+                                        media=self.catalog.media)
         self.__poster_grid.grid(row=3, column=0, sticky="ew", padx=(PosterGrid.OUTER_PAD_X, 0))
 
         # La fila 4 la ocupa el estado vacío cuando hace falta; el paginador baja
@@ -390,8 +393,34 @@ class SearchButton(utilsButtons.SidebarButton):
             poster_path=item.poster_path,
             badge=self.catalog.texts.statuses[item.status] if item.status is not None else None,
             badge_status=item.status,
-            footer=item.footer
+            footer=item.footer,
+            data=item.doubt
         )
+
+    def __build_doubt(self, cell: ctk.CTkFrame, item: PosterItem) -> Optional[ctk.CTkFrame]:
+        """:return: Bajo un resultado que se parece demasiado a otro, la pregunta de si es la misma obra; None si no hay duda."""
+        if item.data is None:
+            return None
+        width, font = Metrics.GRID6_POSTER[0], Theme.font(Theme.T_META[0], True)
+        box = ctk.CTkFrame(cell, width=width, height=1, corner_radius=Metrics.RADIUS_CONTROL, fg_color=Theme.TRANSPARENT,
+                           border_width=1, border_color=Theme.WARN)
+        inner = width - 2 * self.DOUBT_PAD
+        ctk.CTkLabel(box, text=Theme.ellipsize(f"¿Es la misma que «{item.data}»?", font, inner - 6, 3), font=font,
+                     text_color=Theme.TXT, width=inner, wraplength=inner, justify="left", anchor="w"
+                     ).grid(row=0, column=0, columnspan=2, sticky="w", padx=self.DOUBT_PAD, pady=(8, 6))
+        for column, (text, is_same) in enumerate((("Sí", True), ("No, es otra", False))):
+            ctk.CTkButton(box, text=text, width=1, height=26, corner_radius=Metrics.pill_radius(26), font=Theme.font(*Theme.T_META),
+                          fg_color=Theme.CARD, hover_color=Theme.CARD_HOVER, text_color=Theme.TXT, border_width=1,
+                          border_color=Theme.LINE, command=lambda answer=is_same: self.__answer_doubt(item.key, answer)
+                          ).grid(row=1, column=column, sticky="w", padx=(self.DOUBT_PAD if column == 0 else 6, 0), pady=(0, 9))
+        box.grid_columnconfigure(1, weight=1)
+        return box
+
+    def __answer_doubt(self, key: str, is_same: bool) -> None:
+        # after() porque repintar destruye la celda del botón que se está pulsando.
+        page, generation = self.catalog.answer_doubt(key, is_same), self.__generation
+        if page is not None:
+            self.main_window.after(0, self.__display_results, page, generation)
 
     def __on_poster_click(self, key: str):
         """Abre la ficha de un resultado."""

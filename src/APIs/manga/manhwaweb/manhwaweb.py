@@ -8,6 +8,7 @@ Particularidades del sitio:
 - Mezcla novelas con los mangas: no se enseñan.
 - Lo que es para adultos va marcado y las novedades vienen ya separadas.
 - Una ficha puede existir sin ningún capítulo.
+- A las obras sin carátula les pone un cartel que lo dice.
 - Las fechas de lo antiguo son las de una carga masiva.
 """
 __author__ = "Jose David Escribano Orts"
@@ -75,6 +76,7 @@ _STATUSES = {"publicandose": PublicationStatus.ONGOING, "finalizado": Publicatio
 _FORMATS = {"manga": MangaFormat.MANGA, "manhwa": MangaFormat.MANHWA, "manhua": MangaFormat.MANHUA,
             "one_shot": MangaFormat.ONE_SHOT}
 _NOVEL = "novela"
+_NO_COVER = "sin_portada"
 
 _LATEST_CHAPTERS = 3
 
@@ -111,7 +113,7 @@ class ManhwaWeb(MangaProvider):
             manga_id = entry["id_manhwa"]
             work = works.setdefault(manga_id, MangaInfo(
                 id=manga_id, title=clean_text(entry["name_manhwa"]), web_url=self.__web_url(manga_id),
-                cover_url=entry.get("img"), format=_FORMATS.get(entry.get("_tipo")), latest_chapters=[]))
+                cover_url=self.__cover_url(entry.get("img")), format=_FORMATS.get(entry.get("_tipo")), latest_chapters=[]))
             if len(work.latest_chapters) < _LATEST_CHAPTERS:
                 chapter_id = f"{manga_id}-{entry['chapter']}_01"
                 work.latest_chapters.append(ChapterInfo(
@@ -162,7 +164,7 @@ class ManhwaWeb(MangaProvider):
         # En la ficha los géneros llegan como {"18": "Comedia"}.
         codes = [int(code) for category in data.get("_categoris") or [] for code in category]
         return MangaInfo(
-            id=real_id, title=title, web_url=self.__web_url(real_id), cover_url=data.get("_imagen"),
+            id=real_id, title=title, web_url=self.__web_url(real_id), cover_url=self.__cover_url(data.get("_imagen")),
             alt_titles=[text for text in dict.fromkeys(alternatives) if text and text != title],
             synopsis=(data.get("_sinopsis") or "").strip() or None,
             genres=self.__genres(codes, data.get("_demografi")),
@@ -202,7 +204,7 @@ class ManhwaWeb(MangaProvider):
             "order_item": order_item, "order_dir": order_dir, "page": page - 1})
         items = [MangaInfo(
             id=entry["real_id"], title=clean_text(entry["the_real_name"]), web_url=self.__web_url(entry["real_id"]),
-            cover_url=entry.get("_imagen"),
+            cover_url=self.__cover_url(entry.get("_imagen")),
             alt_titles=[name for name in [clean_text(entry.get("name_esp"))] if name and name != clean_text(entry["the_real_name"])],
             genres=self.__genres(entry.get("_categoris") or [], entry.get("_demografi")),
             format=_FORMATS.get(entry.get("_tipo")), declared_status=_STATUSES.get(entry.get("_status")),
@@ -227,6 +229,11 @@ class ManhwaWeb(MangaProvider):
     def __genres(codes: Iterable[int], demographic: Optional[str]) -> List[str]:
         genres = [_GENRES_FROM_CODE.get(code) for code in codes] + [_GENRES_FROM_DEMOGRAPHIC.get(demographic)]
         return [genre.value for genre in dict.fromkeys(genres) if genre is not None]
+
+    @staticmethod
+    def __cover_url(url: Optional[str]) -> Optional[str]:
+        """:return: La carátula, o None si es el cartel que ponen a las que no la tienen: así se usa la de otro sitio."""
+        return url if url and _NO_COVER not in url else None
 
     @staticmethod
     def __names(people: Optional[List[Dict[str, Any]]]) -> Optional[List[str]]:

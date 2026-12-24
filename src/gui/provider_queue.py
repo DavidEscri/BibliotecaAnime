@@ -18,6 +18,7 @@ from collections import deque
 from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Deque, Dict, Generic, Hashable, Iterable, List, Optional, Set, Tuple, TypeVar
+from utils.threads import start_thread
 
 Result = TypeVar("Result")
 
@@ -99,7 +100,7 @@ class ProviderQueue(Generic[Result]):
                     providers_to_start.append(provider_id)
 
         for provider_id in providers_to_start:
-            threading.Thread(target=self.__work, args=(provider_id,), daemon=True).start()
+            start_thread(self.__work, provider_id)
 
     def result(self, task: ProviderTask) -> Optional[Result]:
         """:return: Lo último que trajo esa tarea si es de ese proveedor y sigue fresco, o None. No es una copia."""

@@ -7,12 +7,12 @@ En todos vale la misma regla: [] es «no tiene» y None es «no lo sé».
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.common"
 __module__ = "manga_models.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 
 class MangaProviderId(Enum):
@@ -26,6 +26,7 @@ class MangaProviderId(Enum):
     HEAVENMANGA = "heavenmanga"
     MANGADEX = "mangadex"
     INMANGA = "inmanga"
+    ANIMEBBG = "animebbg"
     LOCAL = "local"
 
 
@@ -54,12 +55,18 @@ class MangaOrder(Enum):
 
 
 class Capability(Enum):
-    """Lo que un sitio sabe hacer además de buscar por texto y dar una ficha."""
+    """Lo que un sitio sabe hacer además de buscar por texto y dar una ficha.
+
+    VOLUMES es repartir los capítulos en tomos y PAGE_SIZES, decir cuánto mide cada
+    página de un capítulo sin tener que bajarlas.
+    """
     LATEST = "latest"
     GENRES = "genres"
     ORDER_TITLE = "order-title"
     ORDER_POPULARITY = "order-popularity"
     ORDER_RECENT = "order-recent"
+    VOLUMES = "volumes"
+    PAGE_SIZES = "page-sizes"
 
 
 class MangaGenre(Enum):
@@ -159,6 +166,7 @@ class RelatedManga:
     title: str
     relation: str
     cover_url: Optional[str] = None
+    year: Optional[int] = None
 
 
 @dataclass
@@ -212,7 +220,8 @@ class ChapterPages:
 
     Se piden al abrir el capítulo y nunca se guardan: hay direcciones que caducan.
     renew vuelve a pedirlas, report cuenta cómo fue una descarga y fetch sustituye
-    a HTTP; los tres son opcionales.
+    a HTTP; los tres son opcionales. sizes es el ancho y el alto de cada página, si
+    el sitio lo dice antes de bajarlas.
     """
     urls: List[str]
     headers: Dict[str, str]
@@ -223,3 +232,4 @@ class ChapterPages:
     renew: Optional[Callable[[], "ChapterPages"]] = None
     report: Optional[Callable[[PageReport], None]] = None
     fetch: Optional[Callable[[int], bytes]] = None
+    sizes: Optional[List[Tuple[int, int]]] = None

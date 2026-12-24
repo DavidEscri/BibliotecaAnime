@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_hub.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La puerta del modo manga: todo lo suyo se importa, se crea y se conecta desde aquí.
@@ -21,7 +21,11 @@ from APIs.common.manga_models import Capability, MangaInfo, MangaProviderId
 from APIs.common.manga_provider_mgr import MangaProviderManager, MangaProviderManagerSingleton
 from APIs.common.manga_rules import ChapterEntry, Evidence, Match, Verdict, merge_chapters, publication_verdict
 from APIs.common.models import MediaType, ProviderInfo
+from APIs.manga.animebbg.animebbg import AnimeBBGSingleton
+from APIs.manga.heavenmanga.heavenmanga import HeavenMangaSingleton
+from APIs.manga.inmanga.inmanga import InMangaSingleton
 from APIs.manga.leercapitulo.leercapitulo import LeerCapituloSingleton
+from APIs.manga.mangadex.mangadex import MangaDexSingleton
 from APIs.manga.manhwaweb.manhwaweb import ManhwaWebSingleton
 from dataPersistence.chapter_set import ChapterSet
 from dataPersistence.library_status import LibraryStatus
@@ -44,6 +48,7 @@ from gui.sidebarButtons.watchingAnimes.watchingAnimes import WatchingAnimeButton
 from gui.sheet_history import SheetVisit
 from gui.theme import MANGA_ACCENT
 from utils.covers import CoverStore
+from utils.threads import start_thread
 
 
 class MangaHub:
@@ -67,6 +72,10 @@ class MangaHub:
         # El orden de registro es el de preferencia: decide de qué sitio se lee un capítulo que está en varios.
         self.provider_mgr.register(LeerCapituloSingleton(), default=True)
         self.provider_mgr.register(ManhwaWebSingleton())
+        self.provider_mgr.register(HeavenMangaSingleton())
+        self.provider_mgr.register(MangaDexSingleton())
+        self.provider_mgr.register(InMangaSingleton())
+        self.provider_mgr.register(AnimeBBGSingleton())
         for provider_id in self.provider_mgr.list_providers():
             self.provider_mgr.get(provider_id).restore_state(self.persistence.get_provider_state(provider_id))
         self.__pinned_provider_id: Optional[MangaProviderId] = self.__saved_provider_id()
@@ -142,7 +151,7 @@ class MangaHub:
                 save()
 
         # Sin daemon: cerrar justo después de cambiarla no puede dejarla a medias.
-        threading.Thread(target=_save).start()
+        start_thread(_save, daemon=False)
 
     # ------------------------------------------------------------------
     # Biblioteca
@@ -189,16 +198,23 @@ class MangaHub:
         :return: Una entrada por capítulo, y si ha acabado.
         """
         entries = merge_chapters({link.provider_id: link.info.chapters or [] for link in links}, main)
-        return entries, publication_verdict([self.__evidence(link) for link in links], [entry.key for entry in entries], previous)
+        keys = [entry.key for entry in entries]
+        return entries, publication_verdict([self.__evidence(link, ChapterSet(keys).last_number()) for link in links], keys, previous)
 
-    def __evidence(self, link: Link) -> Evidence:
-        """:return: Lo que dice un sitio de si la obra ha acabado, sin aquello en lo que no es de fiar."""
+    def __evidence(self, link: Link, last_number: Optional[int]) -> Evidence:
+        """Lo que dice un sitio de si la obra ha acabado, sin aquello en lo que no es de fiar.
+
+        :param last_number: El último capítulo que tiene alguno. Que lleve meses sin publicar un sitio que se
+            quedó por detrás solo dice que ese sitio la dejó.
+        """
         provider = self.provider_mgr.get(link.provider_id) if link.provider_id in self.provider_mgr.list_providers() else None
-        dates = [chapter.published_at for chapter in link.info.chapters or [] if chapter.published_at]
+        chapters = link.info.chapters or []
+        dates = [chapter.published_at for chapter in chapters if chapter.published_at]
+        is_up_to_date = ChapterSet(chapter.key for chapter in chapters).last_number() == last_number
         return Evidence(
             source=link.provider_id.value,
             status=link.info.declared_status if provider is not None and provider.DECLARES_STATUS else None,
-            last_date=max(dates, default=None) if provider is not None and provider.DATES_ARE_REAL else None,
+            last_date=max(dates, default=None) if provider is not None and provider.DATES_ARE_REAL and is_up_to_date else None,
             checked_at=link.checked_at or date.min.isoformat()
         )
 

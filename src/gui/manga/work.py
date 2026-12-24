@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "work.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La obra que se está mirando: quién es, en qué sitios está, sus capítulos y lo que llevas leído.
@@ -11,21 +11,22 @@ mal: si la obra ya está en la biblioteca. Una guardada trabaja siempre con su f
 de donde venga el clic, y una que no lo está no crea ninguna hasta que hace falta.
 """
 
-import threading
 
 from dataclasses import replace
 from datetime import timedelta
 from enum import Enum
 from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
-from APIs.common.manga_models import MangaInfo, MangaProviderId, PublicationStatus
+from APIs.common.manga_models import Capability, MangaInfo, MangaProviderId, PublicationStatus, RelatedManga
 from APIs.common.manga_provider_mgr import Answer, Outcome
-from APIs.common.manga_rules import ChapterEntry, Match, Verdict, chapter_order, counted_numbers, same_work
+from APIs.common.manga_rules import ChapterEntry, Match, Verdict, chapter_order, counted_numbers
 from dataPersistence.chapter_set import ChapterSet
 from dataPersistence.library_status import LibraryStatus
 from dataPersistence.manga_records import APP, USER, ChapterProgress, Link, MangaRecord, now
 from gui.library_item import statuses_of
+from gui.manga.chapter_refresher import GONE_FRESH
 from gui.manga.manga_texts import volume_of
+from utils.threads import start_thread
 
 #: Tiempo durante el que lo mirado de un sitio vale, y durante el que no se vuelve a buscar donde no estaba.
 _LINK_FRESH = timedelta(minutes=30)
@@ -74,6 +75,8 @@ class Work:
         self.seen_until: Optional[str] = None
         #: Sección de la que ha salido al pasar sola a «Finalizados» en esta visita; None si no ha pasado.
         self.auto_finished_from: Optional[LibraryStatus] = None
+        #: Ids que el usuario ha separado de una obra sin guardar; de una guardada, los sabe su fila.
+        self.__rejected: Dict[MangaProviderId, List[str]] = {}
         self.__on_change: Callable[[], None] = lambda: None
         self.__chapters = ChapterSet()
         if record is not None:
@@ -91,11 +94,15 @@ class Work:
     # ------------------------------------------------------------------
     @property
     def info(self) -> MangaInfo:
-        """:return: Lo que se cuenta de ella: lo guardado o, si no lo está, lo que da su sitio."""
+        """:return: Lo que se cuenta de ella: lo guardado o, si no lo está, lo que da su sitio y, donde calle, los demás."""
         if self.record is not None:
             return self.record.to_manga_info()
         link = self.links.get(self.main_provider_id)
-        return link.info if link is not None else self.__infos[0]
+        if link is None:
+            return self.__infos[0]
+        missing = {name: next((value for other in self.links.values() if (value := getattr(other.info, name))), None)
+                   for name in ("synopsis", "genres", "authors", "artists", "format", "year") if not getattr(link.info, name)}
+        return replace(link.info, **{name: value for name, value in missing.items() if value})
 
     @property
     def main_provider_id(self) -> Optional[MangaProviderId]:
@@ -144,6 +151,25 @@ class Work:
     def entry(self, key: str) -> Optional[ChapterEntry]:
         return next((entry for entry in self.entries if entry.key == key), None)
 
+    @property
+    def rejected(self) -> Dict[MangaProviderId, List[str]]:
+        """:return: Ids de cada sitio que el usuario dijo que no son esta obra."""
+        return self.record.rejected_links if self.record is not None else self.__rejected
+
+    @property
+    def loose_site(self) -> Optional[MangaProviderId]:
+        """:return: El sitio en el que ya se ha leído en páginas sueltas porque el de la ficha la da en tiras; None si no se sabe."""
+        read_loose = {progress.provider_id for progress in self.progress.values() if progress.total_pages and not progress.strips}
+        return next((provider_id for provider_id in self.__hub.provider_mgr.providers_with(Capability.PAGE_SIZES)
+                     if provider_id in read_loose and provider_id in self.links and provider_id is not self.main_provider_id), None)
+
+    @property
+    def related(self) -> List[Tuple[MangaProviderId, RelatedManga]]:
+        """:return: Las obras relacionadas y el sitio que las da; vacío si ninguno las ha dado todavía."""
+        catalog = self.__hub.catalog
+        return next(([(link.provider_id, work) for work in works] for link in self.links.values()
+                     if (works := catalog.related(link.provider_id, link.manga_id))), [])
+
     def full_infos(self) -> List[MangaInfo]:
         """:return: Todo lo que se sabe de ella, para volver a abrirla sin salir a la red."""
         return [link.info for link in self.links.values()] or list(self.__infos)
@@ -177,7 +203,7 @@ class Work:
                     break
             post(self.__on_first, answers)
 
-        threading.Thread(target=_ask, daemon=True).start()
+        start_thread(_ask)
 
     def __on_first(self, answers: List[Answer]) -> None:
         self.failures = {answer.provider_id: answer for answer in answers if not answer.ok}
@@ -198,33 +224,63 @@ class Work:
         reference = replace(self.info, alt_titles=self.titles[1:])
         known = {info.provider_id: info.id for info in reversed(self.__infos)}
         catalog, post = self.__hub.catalog, self.__hub.post
+        infos = list(self.__infos)
 
         def _ask(provider_id: MangaProviderId, manga_id: Optional[str], rejected: List[str], is_linked: bool) -> None:
             if manga_id is None:
                 answer = catalog.find_in_site(provider_id, reference, rejected)
+            elif is_linked:
+                answer = catalog.refresh_in_site(provider_id, manga_id, reference, rejected)
             else:
                 answer = catalog.full_info(provider_id, manga_id)
-                if answer.ok and not is_linked and same_work(reference, answer.value)[0] is not Match.SAME:
+                # Vale también si es la misma que otro de los resultados con los que se ha abierto: puede haberlo dicho el usuario.
+                if answer.ok and all(catalog.compare(known_info, answer.value) is not Match.SAME
+                                     for known_info in (reference, *infos)):
                     # En el listado parecía la misma, pero su ficha la desmiente.
                     answer = Answer(Outcome.EMPTY, None, provider_id)
             post(self.__on_site, provider_id, manga_id, answer)
 
         for provider_id in self.__hub.provider_mgr.list_providers():
             link = self.links.get(provider_id)
-            rejected = self.record.rejected_links.get(provider_id, []) if self.record is not None else []
+            rejected = self.rejected.get(provider_id, [])
+            missing_since = self.record.not_found_in.get(provider_id, "") if self.record is not None else ""
             if link is not None:
-                if (link.checked_at or "") >= now(_LINK_FRESH):
+                if (link.checked_at or "") >= now(_LINK_FRESH) or missing_since >= now(GONE_FRESH):
                     continue
                 manga_id: Optional[str] = link.manga_id
             else:
                 manga_id = known.get(provider_id)
                 if manga_id in rejected:
                     manga_id = None
-                if (manga_id is None and self.record is not None
-                        and self.record.not_found_in.get(provider_id, "") >= now(_MISSING_FRESH)):
+                if manga_id is None and missing_since >= now(_MISSING_FRESH):
                     continue
             self.waiting.add(provider_id)
-            threading.Thread(target=_ask, args=(provider_id, manga_id, rejected, link is not None), daemon=True).start()
+            start_thread(_ask, provider_id, manga_id, rejected, link is not None)
+        self.__ask_volumes()
+
+    def __ask_volumes(self) -> None:
+        """Pide en qué tomo va cada capítulo, una vez por obra guardada, si está en algún sitio que lo sepa."""
+        manager, record = self.__hub.provider_mgr, self.record
+        link = next((self.links[provider_id] for provider_id in manager.providers_with(Capability.VOLUMES)
+                     if provider_id in self.links), None)
+        if record is None or record.volumes or link is None or not self.__hub.catalog.claim_volumes(record.id):
+            return
+        persistence, post = self.__hub.persistence, self.__hub.post
+
+        def _save(volumes: Dict[str, List[str]]) -> None:
+            persistence.save_volumes(record.id, {name: ranges for name, keys in volumes.items()
+                                                 if (ranges := ChapterSet(keys).to_json_value()["n"])})
+            if self.record is not None and self.record.id == record.id:
+                self.reload()
+            self.__hub.library()
+            self.__on_change()
+
+        def _ask() -> None:
+            answer = manager.ask(link.provider_id, "get_volumes", link.manga_id)
+            if answer.ok:
+                post(_save, answer.value)
+
+        start_thread(_ask)
 
     def __on_site(self, provider_id: MangaProviderId, manga_id: Optional[str], answer: Answer) -> None:
         """Suma lo que ha contestado un sitio. Se guarda aunque la ficha ya se haya cerrado: la petición está hecha."""
@@ -244,6 +300,8 @@ class Work:
             self.links[provider_id] = Link.from_info(answer.value)
             self.__recognize()
             self.__recount()
+        if provider_id in self.__hub.provider_mgr.providers_with(Capability.VOLUMES):
+            self.__ask_volumes()
         self.__on_change()
 
     # ------------------------------------------------------------------
@@ -304,6 +362,47 @@ class Work:
         for link in self.links.values():
             self.__hub.persistence.reject_link(record.id, link.provider_id, link.manga_id)
         self.__hub.library()
+
+    def separate(self, provider_id: MangaProviderId) -> bool:
+        """Quita un sitio porque lo que tiene no es esta obra. Se recuerda, y lo leído no se toca.
+
+        :return: False si no se puede: es el que sirve la ficha, o no se ha podido guardar.
+        """
+        link = self.links.get(provider_id)
+        if link is None or provider_id is self.main_provider_id:
+            return False
+        if self.record is None:
+            self.__rejected.setdefault(provider_id, []).append(link.manga_id)
+            del self.links[provider_id]
+            self.__recount()
+            return True
+        if not self.__hub.persistence.remove_link(provider_id, link.manga_id):
+            return False
+        self.__hub.update_union(self.record.id)
+        self.reload()
+        self.__hub.library()
+        return True
+
+    def rejoin(self, provider_id: MangaProviderId) -> None:
+        """Deshace separate(): vuelve a pedir la ficha de ese sitio y la suma otra vez."""
+        manga_id = self.rejected[provider_id][-1]
+        catalog, post = self.__hub.catalog, self.__hub.post
+        self.waiting.add(provider_id)
+
+        def _on_answer(answer: Answer) -> None:
+            self.waiting.discard(provider_id)
+            if not answer.ok:
+                self.failures[provider_id] = answer
+            elif self.record is not None:
+                self.__hub.refresher.add_link(self.record.id, answer.value, USER)
+                self.reload()
+            else:
+                self.__rejected[provider_id].remove(manga_id)
+                self.links[provider_id] = Link.from_info(answer.value, USER)
+                self.__recount()
+            self.__on_change()
+
+        start_thread(lambda: post(_on_answer, catalog.full_info(provider_id, manga_id)))
 
     # ------------------------------------------------------------------
     # Orden de lectura
@@ -372,7 +471,9 @@ class Work:
 
     def volume_of(self, key: str) -> str:
         """:return: El tomo en el que está un capítulo, o vacío si no se sabe."""
-        return volume_of(self.record.volumes, key) if self.record is not None else ""
+        known = volume_of(self.record.volumes, key) if self.record is not None else ""
+        entry = self.entry(key)
+        return known or next((version.volume for version in (entry.versions if entry is not None else ()) if version.volume), "")
 
     # ------------------------------------------------------------------
     # Leer
@@ -476,6 +577,10 @@ class Work:
         for link in links:
             self.__hub.covers.adopt(work_id, link.provider_id.value, link.manga_id)
             self.__hub.persistence.fill_details(work_id, link.info)
+            self.__hub.refresher.save_ids(work_id, link.info.external_ids)
+        for provider_id, manga_ids in self.__rejected.items():
+            for manga_id in manga_ids:
+                self.__hub.persistence.reject_link(work_id, provider_id, manga_id)
         self.__hub.update_union(work_id)
         self.__hub.persistence.mark_seen(work_id)
         self.record = self.__hub.persistence.get_work(work_id)

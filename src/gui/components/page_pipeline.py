@@ -30,6 +30,7 @@ from PIL import Image
 
 from APIs.common.manga_models import ChapterPages, PageReport
 from utils.http_session import thread_session
+from utils.threads import start_thread
 
 #: Alto de un mosaico, en píxeles de pantalla.
 TILE_H = 512
@@ -190,9 +191,9 @@ class PagePipeline:
         self.__reports: Optional["queue.Queue[Optional[PageReport]]"] = None
         if pages.report is not None:
             self.__reports = queue.Queue()
-            threading.Thread(target=self.__report_loop, args=(pages.report, self.__reports), daemon=True).start()
+            start_thread(self.__report_loop, pages.report, self.__reports)
         for target in targets:
-            threading.Thread(target=self.__run, args=(target,), daemon=True, name="lector").start()
+            start_thread(self.__run, target, name="lector")
 
     # ------------------------------------------------------------------
     # Lo que usa el lector, desde el hilo de la interfaz

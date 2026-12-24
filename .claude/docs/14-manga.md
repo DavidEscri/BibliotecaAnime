@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Qué cubre** | Todo lo propio del manga: los proveedores (§1), el motor del lector (§2), la biblioteca (§3), el modo manga con sus vistas (§4) y la ficha (§5). **El modo está apagado** salvo con `BIBLIOTECA_MANGA=1` |
-| **Última revisión** | 2026-12-24: §2 y §2b, y lo que cambian en §3 a §5. El resto, 2026-12-23 |
+| **Última revisión** | 2026-12-24: §1, §2 y §2b, y lo que cambian en §3 a §5. El resto, 2026-12-23 |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -20,13 +20,14 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 | `APIs/common/manga_rules.py` | Reglas puras: qué capítulo es cuál, qué obra es cuál y si ha acabado |
 | `APIs/common/manga_provider_mgr.py` | El contrato `MangaProvider` y `MangaProviderManager.ask()` |
 | `utils/site_client.py` | `SiteClient`: turno, espacio entre peticiones, `timeout` y fallos con nombre |
-| `APIs/manga/leercapitulo/`, `APIs/manga/manhwaweb/` | Los dos proveedores |
+| `APIs/manga/<sitio>/` | Los seis proveedores, en su orden de preferencia: `leercapitulo`, `manhwaweb`, `heavenmanga`, `mangadex`, `inmanga` y `animebbg` |
+| `utils/threads.py` | `start_thread()`: lanzar un hilo desde el de Tk sin que se congelen los dos (§1.9) |
 
 **No hay *fallback***, al revés que en el anime. Una obra se busca en todos los sitios y se junta, así que `ask()` pregunta a uno y devuelve un `Answer`:
 
 | `Outcome` | Cuándo |
 |---|---|
-| `OK` · `EMPTY` | Contestó: hay, o no hay. Un 404 y una obra para adultos son `EMPTY`, con su `detail` |
+| `OK` · `EMPTY` | Contestó: hay, o no hay. Un 404, una obra para adultos y una novela son `EMPTY`, con su `detail` |
 | `FAILED` | Sin red, error del servidor, o una respuesta que no se entiende |
 | `BLOCKED` | 403, 429, reto o veto. **El sitio queda en pausa 30 minutos**: nadie lo vuelve a tocar |
 | `UNSUPPORTED` | No sabe hacerlo: ese género, esa combinación, ese orden |
@@ -40,31 +41,31 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 4. Sin red al importar ni al construirse. Toda petición pasa por su `SiteClient`.
 5. Cabeceras: las de ese sitio y ninguna más ([05 §9](05-proveedores-y-scraping.md)).
 6. Traduce sus géneros a `MangaGenre`. Un género entra en el catálogo si al menos dos sitios saben filtrar por él. `can_combine()` dice, sin red, si sabe buscar por varios a la vez.
-7. Una clase intermedia tiene que listar `ABC` entre sus bases ([trampa 8](10-invariantes-y-trampas.md)).
+7. Lo que el sitio tiene y la aplicación no enseña lanza `NotShownError` (`AdultContentError` es una de ellas); el texto sigue al nombre del sitio.
+8. Una clase intermedia tiene que listar `ABC` entre sus bases ([trampa 8](10-invariantes-y-trampas.md)).
 
-### 1.3 · Los dos sitios
+### 1.3 · Los seis sitios
 
-✅ Los dos, recorridos de punta a punta el 2026-12-23.
+✅ Todos, recorridos de punta a punta: los dos primeros, el 2026-12-23; los demás, el 2026-12-24.
 
-| | **LeerCapitulo** | **ManhwaWeb** |
-|---|---|---|
-| Id (lo que se guardará) | `leercapitulo` | `manhwaweb` |
-| Técnica | HTML con clases `lc-*` | API JSON, `api.manhwaweb.com` |
-| Id de obra | `código/slug` 🔴 ya cambiaron una vez | `real_id` |
-| Id de capítulo | el número | `<real_id>-<número>_<versión>` |
-| Portada | 90 obras, sin página 2, con antigüedad («2 weeks») en vez de fecha | 35 capítulos sueltos, que se agrupan; sin página 2 |
-| Búsqueda | `/manga/?q=`, de 30 en 30. Devuelve ruido | `/manhwa/library?buscar=`, páginas desde 0 |
-| Géneros | un género **más** un tema **más** una demografía. Dos géneros, no | varios, unidos con `a`: cumplen **todos**. Una demografía |
-| Orden | A-Z | A-Z y popularidad |
-| Ficha con todos sus capítulos | **1** petición | **1** |
-| Páginas de un capítulo | **1** (2 si no lo tiene: redirige) | **1** (404 si no lo tiene) |
-| Tomo, título de capítulo, ids externos | no | no |
-| Grupo | no | casi solo en lo reciente |
-| Fechas | reales solo en lo nuevo; lo demás es una carga masiva | igual |
-| `Referer` en las imágenes | da igual | 🔴 obligatorio, también en las carátulas |
-| Carátulas | 200 × 300 | hasta 579 × 900 |
+| | **LeerCapitulo** | **ManhwaWeb** | **HeavenManga** | **MangaDex** | **InManga** | **AnimeBBG** |
+|---|---|---|---|---|---|---|
+| Id (lo que se guarda) | `leercapitulo` | `manhwaweb` | `heavenmanga` | `mangadex` | `inmanga` | `animebbg` |
+| Técnica | HTML, clases `lc-*` | API JSON | HTML; capítulos, JSON | API JSON pública | HTML; capítulos, JSON dentro de otro | HTML (XenForo) |
+| Id de obra | `código/slug` 🔴 ya cambiaron | `real_id` | *slug* | UUID | UUID | `slug.número` |
+| Id de capítulo | el número | `<real_id>-<n>_<v>` | número interno | UUID | UUID en minúsculas | número |
+| Portada | 90 obras, con antigüedad | 35 capítulos | **no**: sin fechas ni carátulas | 100 capítulos, unas 50 obras: **2** peticiones | **no**: parada desde 2025 | 9 obras, con hora |
+| Géneros | uno, un tema y una demografía | varios, todos a la vez | **no**: sus listados no dicen qué es para adultos | varios y una demografía | **no**: su filtro no filtra | uno |
+| Orden | A-Z | A-Z, popularidad | — | A-Z, popularidad, reciente | — | A-Z, popularidad |
+| Ficha y capítulos | **1** | **1** | 1 + 1 (hasta 12 s) | 1 + 1 cada 500 | 1 + 1 | 1 cada 100 |
+| Grupo | no | a veces | sí | sí | no | casi nunca |
+| Autores · ids externos | sí · no | sí · no | no · no | sí · **sí** | no · no | sí · no |
+| Estado declarado | sí | sí | 🔴 «Ongoing» en todas | sí | 🔴 sin actualizar | sí |
+| Fechas reales | no | no | no | **sí** | no | no |
+| Cabeceras de imagen | da igual | 🔴 `Referer` | sin `Referer`: son servidores ajenos | `User-Agent` propio | `Referer` | `Referer` |
+| Además | — | — | varias versiones por capítulo | tomo, relacionados, calidad reducida | — | tamaño de cada página, sin bajarla |
 
-✅ **Se completan**: en One Piece, Kusuriya no Hitorigoto, Frieren y Berserk, a LeerCapitulo le faltan capítulos y ManhwaWeb los tiene. Juntos no queda ningún hueco.
+**Para qué está cada uno**: los dos primeros tienen casi todo; HeavenManga tapa huecos; MangaDex pone identidad, tomos y relacionados; InManga y AnimeBBG, cobertura. ✅ Juntos completan las 20 obras de la prueba **salvo Kingdom, del 679 al 711**: HeavenManga los anuncia, pero sus imágenes ya no existen.
 
 ### 1.4 · Obras para adultos en LeerCapitulo
 
@@ -77,6 +78,8 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 - `mature` y `smut` no cuentan: el primero lo llevan Berserk y 20th Century Boys; el segundo, romances corrientes.
 - Lo que el sitio no marca **se enseña**, aunque el título haga sospechar. Es a propósito.
 
+En los demás: ManhwaWeb y AnimeBBG los apartan ellos; HeavenManga lo dice en la búsqueda y en la ficha, con sus géneros; InManga no dice nada. 🔴 En **MangaDex** la marca es `pornographic`; `erotica` no lo es, porque la llevan obras como Berserk: se encuentran buscándolas por su nombre y **no salen en portada ni en listados**.
+
 ### 1.5 · Reglas de identidad
 
 | Función | Qué decide |
@@ -88,6 +91,8 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 | `publication_verdict()` | Acabada, con dos votos y ninguno en contra. Un número mayor la reabre |
 
 🔴 **Dos obras que comparten el título en japonés no son la misma**: *Jujutsu Kaisen Módulo* lleva también el de *Jujutsu Kaisen*. Por eso, si solo coincide ese, es `DOUBTFUL`.
+
+🔴 **Un título que mezcla alfabetos no se compara por sus letras latinas.** `normalize_title()` pierde las demás, y «ONE PIECE学園» (*One Piece Academy*) sería *One Piece*. ✅ 492 obras de cinco sitios cruzadas: 185 parejas, ninguna falsa a la vista, y 2 dudas.
 
 🔴 **`title_similarity()` no vale entre un anime y su manga**: da 0 a cualquier segunda temporada ([regla R19](10-invariantes-y-trampas.md)).
 
@@ -104,10 +109,20 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 | 🔴 Un anuncio de LeerCapitulo imita un «No soy un robot» | Sale al abrir el capítulo en un navegador, encima de la página | ⚠️ No es del sitio: el HTML trae las páginas y no lo menciona. A la aplicación no le afecta; a quien abra el navegador, sí |
 | En ManhwaWeb, el enlace de un capítulo puede llevar otro id que la obra | *Solo Leveling*: `comic-el-chetado_…` | Se pide con el id de la obra, que contesta igual |
 | ManhwaWeb tiene fichas sin capítulos | *Nana* | `chapters == []`: está, pero no se puede leer |
+| ManhwaWeb pone un cartel de «SIN PORTADA» a las obras que no la tienen | *Yotsuba* lo enseñaba como si fuera su carátula | `sin_portada` en la dirección: cuenta como que no hay |
 | ManhwaWeb mezcla novelas | Salen en la búsqueda con `_tipo` «novela» | Se quitan |
 | 🔴 La ficha de LeerCapitulo lleva antes que la suya las carátulas de una lista de populares | Toda obra abierta sale con la carátula de otra (*Shangri-La Frontier* en Kusuriya) | `.lc-cover-lg`. Si no está, ninguna |
 | LeerCapitulo sirve las páginas desde otro dominio | Un arnés que solo deja salir a los dos sitios cree que falla | Dejar salir todo lo que no sea de anime |
 | ManhwaWeb disfraza títulos | «Solo L3vel1ng», «Torre de Di0s» | Los alternativos llevan el bueno, pero solo en la ficha |
+| 🔴 HeavenManga mezcla novelas, y solo lo dice su ficha | *Los Diarios de la Boticaria* salía con 185 capítulos: era la novela | `NotShownError` si el tipo es «Novela» |
+| HeavenManga enlaza imágenes de servidores que ya no existen | 7 de 19 capítulos, todos en tres dominios | `_DEAD_HOSTS`: contesta vacío y se pasa al siguiente sitio sin esperar |
+| HeavenManga lista capítulos en inglés | `1202-en` | Se quitan. ✅ En One Piece no se pierde ningún número |
+| La búsqueda de HeavenManga envuelve todos los resultados en el primero | El primero sale repetido | Saltar el bloque que contiene a otros |
+| MangaDex anuncia en español obras a las que ha retirado los capítulos | Sale la ficha, sin ninguno | Es lo que hay: aporta ids, tomos y relacionados |
+| MangaDex lista capítulos que solo están en la web oficial | One Piece: 46, y ninguno se lee | Llevan `external_url` y van siempre los últimos |
+| El aviso a MangaDex@Home no contesta | «No se ha podido avisar del resultado…» en la consola, una vez por página | ⚠️ Nunca ha contestado en 3 s. Va en su hilo y no frena nada |
+| InManga da los ids en mayúsculas y sus imágenes los quieren en minúsculas | 404 en todas | Se guardan en minúsculas |
+| AnimeBBG cobra los adelantos con créditos | Enlaces que llevan a una página de pago | `data-abbg-unlock`: no se enseñan |
 
 ### 1.7 · Si un sitio deja de funcionar
 
@@ -115,6 +130,25 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 2. **Si ha cambiado de dominio**, está en un solo punto: `BASE_URL` (y `API_URL` en ManhwaWeb). LeerCapitulo lo ha hecho tres veces.
 3. Si ha cambiado de forma, comparar una página de hoy con lo que busca su módulo.
 4. 🔴 **Si pone un reto, se retira.** No se resuelve ni se suplanta a un navegador.
+5. **Si ha cambiado los ids**, no hay que hacer nada: §1.8.
+
+### 1.8 · Un sitio que cambia los ids
+
+Si dice que un id ya no existe, `MangaCatalog.refresh_in_site()` busca la obra por su título en ese mismo sitio y `ChapterRefresher.update_link()` cambia el id **del vínculo**. Lo hacen la ficha y el refresco. El progreso cuelga de la obra y del número: no se entera. Si tampoco aparece, se deja lo que había y no se le vuelve a preguntar en un día (`GONE_FRESH`).
+
+### 1.9 · Lanzar hilos
+
+🔴 **Desde el hilo de Tk, los hilos se lanzan con `start_thread()`**, no con `Thread().start()`. Todo widget de CustomTkinter con imagen queda en un ciclo al destruirse, y su `PhotoImage` la libera el recolector en el hilo donde le toque. Si es uno que está arrancando, esa imagen espera a Tk y Tk espera a que el hilo arranque: **la aplicación se congela para siempre**. ✅ Con seis hilos por
+búsqueda, 2 de cada 5 veces tras cambiar de portada; con `start_thread()`, 0 de 10. Es la misma familia que la [regla R20](10-invariantes-y-trampas.md). ⚠️ El código que es solo del anime sigue lanzándolos como siempre: **puede pasarle** (`arnes/congelar_anime.py` lo provoca en la 0.5.2), pero es muy raro: 0 veces en 111 fichas sin forzarlo.
+
+### 1.10 · Añadir un sitio
+
+1. Su miembro en `MangaProviderId`, en el puesto en que se prefiere. El `value` no se cambia nunca.
+2. `APIs/manga/<sitio>/<sitio>.py`, con los tres métodos obligatorios y su `SiteClient`. `chapters` va en la ficha solo si llega en la misma petición; si no, `get_chapters()`.
+3. `CAPABILITIES`: `LATEST` lo pone en el desplegable, `GENRES` en la búsqueda por género, `VOLUMES` y `PAGE_SIZES` son de §5.4 y §2b.6. Con `GENRES`, también `can_combine()`.
+4. Lo que no sea de fiar: `DECLARES_STATUS`, `DATES_ARE_REAL`, `CLEAN_WEBSITE`, `LARGE_CATALOGUE`.
+5. Una línea en `MangaHub.__init__` y otra en `hiddenimports`.
+6. Probarlo con `arnes/proveedores2.py` (`guardado`, `fallos`, `pares` y `red`), y **mirar los títulos y las páginas**: los dos fallos de identidad de esta fase salieron así.
 
 ---
 
@@ -290,6 +324,9 @@ A pantalla completa los mandos van en los márgenes y nunca tapan la página; un
 2. Fallan tres o más a mitad: lo que ha llegado se sigue leyendo, cada hueco tiene su «Reintentar» y se **ofrece** seguir en otro sitio por la misma altura.
 3. No queda ninguno: el motivo, «Reintentar» y el navegador, que abre en un sitio sin anuncios que engañen si puede (`CLEAN_WEBSITE`).
 
+**Un capítulo en tiras pegadas** no se puede leer por páginas, pero puede que otro sitio lo tenga en páginas sueltas. Se mira solo, una vez por visita y preguntando únicamente a los que dicen cuánto mide cada página (`Capability.PAGE_SIZES`): una petición y ninguna imagen. Si lo hay, **«Página» y «Doble» se activan sin decir nada**, y al pulsarlas se sigue en ese sitio por la misma altura (decisión del
+usuario, 2026-12-24). Quien ya lee por páginas pasa solo, y si ha leído antes allí (`Work.loose_site`) entra directo. En tira se lee siempre del sitio de la ficha. Si el otro falla, se queda en tira.
+
 ### 2b.7 · Medidas
 
 ✅ 2026-12-24, 4 núcleos, con la aplicación entera alrededor. «Tiras», las 80 de §2.6; «tomo», 45 páginas a doble.
@@ -363,7 +400,7 @@ Columnas de `MANGAS` que no se explican solas:
 | `not_found_in` | Dónde se buscó y no estaba, con la fecha | `mark_not_found()` |
 | `rejected_links` | Lo que el usuario dijo que no es esta obra | `remove_link()` |
 | `resume_hidden` | Quitada de «Retomar». Vuelve sola al leer | `set_resume_hidden()` |
-| `volumes` | El tomo de cada capítulo: `{"10": [[48,49]]}` | `save_volumes()` |
+| `volumes` | El tomo de cada capítulo: `{"10": [[48,49]]}`. Se pide una vez por obra, al abrir su ficha, si está en MangaDex. Es parcial | `save_volumes()` |
 
 `[]` es «no tiene» y `NULL`, «no se sabe», como en §1. Un proveedor retirado del código o un JSON roto se ignoran con un aviso: la obra se sigue viendo.
 
@@ -478,7 +515,9 @@ Primera entrada: la barra cambia ya y la página dice «Abriendo tu biblioteca d
 - Se pregunta **a todos los sitios a la vez** y se pinta según llegan. Lo que se ve no cambia de sitio: `PosterGrid.extend()` solo añade. Una obra que está en dos sitios es una tarjeta (`same_work()`); si ya la tienes, también se juntan las que cada sitio llama de una forma.
 - 🔴 **No se filtra por parecido con el texto**, solo se pone delante lo que coincide. ✅ Con búsquedas reales, filtrar escondía aciertos: «Tower of God» da *Torre de Dios*; «Oshi no Ko», *【My Star】*; y «kusuriya», *Los Diarios de la Boticaria*. El sitio conoce sus otros títulos, pero el listado no los trae.
 - No se promete un total de páginas: `SearchPage.open_ended`. En la segunda solo se pregunta a los sitios que tenían más.
-- Que un sitio no sepa (dos géneros en LeerCapitulo) o no conteste **se dice** junto al recuento. Si no contesta ninguno, no se dice «no lo tienen».
+- Que un sitio no sepa (dos géneros en LeerCapitulo) o no conteste **se dice** junto al recuento. Si no contesta ninguno, no se dice «no lo tienen». Al que no filtra nunca por género no se le pregunta.
+- **«¿Es la misma que «X»?»** sale bajo un resultado que se parece demasiado a otro de otro sitio (`FoundWork.doubt`). «Sí» los junta; lo contestado vale toda la sesión y manda también al abrir la ficha.
+- La ficha la sirve el sitio **preferido** de los que la tienen, no el que contestó antes.
 
 ### 4.7 · Reconocer una obra
 
@@ -499,7 +538,7 @@ Al entrar en la portada, «Leyendo» o «Pendientes». «Finalizados», no.
 
 `resources/images/manga/library/<obra>.jpg` y `catalog/<sitio>_<huella del id>.jpg`. 🔴 **Nunca con las funciones de `utils.py`**: `one-piece.jpg` es del anime, y sus purgas borran lo que no está en la lista. `library/` no se borra sola; `catalog/`, a los 14 días sin usarse.
 
-Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403 o un 429 deja de pedirlas a ese sitio 30 minutos. A una obra guardada sin carátula se le busca una al enseñarla, y se ve en la visita siguiente.
+Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403 o un 429 deja de pedirlas a ese sitio 30 minutos. A una obra guardada sin carátula se le busca una al enseñarla, y se ve en la visita siguiente. Si su sitio no la da, vale la de cualquiera de los demás (`ChapterRefresher`), y en la ficha sale en cuanto llega.
 
 ### 4.10 · Hilos
 
@@ -579,7 +618,7 @@ La primera ficha que contesta se pinta ya; las demás llegan detrás y solo aña
 
 | Al abrir | Peticiones |
 |---|---|
-| Una que no conocíamos | 1 a su sitio (2 si da los capítulos aparte) y, en cada uno de los demás, una búsqueda y, si aparece, su ficha |
+| Una que no conocíamos | 1 a su sitio (2 si da los capítulos aparte) y, en cada uno de los demás, una búsqueda y, si aparece, su ficha. ✅ Con los seis, entre 12 y 14 |
 | Una guardada | 1 por sitio que lleve más de 30 minutos sin mirarse, y la búsqueda donde no se sepa si está. Donde no estaba no se repite en 7 días |
 | Volver a abrirla, o «← Volver a …» | Ninguna: `MangaCatalog` recuerda las 12 últimas fichas durante 30 minutos |
 
@@ -587,6 +626,12 @@ La primera ficha que contesta se pinta ya; las demás llegan detrás y solo aña
 - Un título disfrazado («Solo L3vel1ng») no se busca: se usa el primer alternativo que se pueda escribir.
 - Lo que llega se guarda aunque la ficha ya se haya cerrado: la petición está hecha.
 - `ChapterRefresher.update_link()` y `add_link()` son los únicos caminos por los que se escribe un vínculo desde la red. Avisan a las vistas y a la ficha abierta.
+
+**«En 5 sitios ›»**, junto al proveedor, abre «Dónde está» (`site_list.py`): qué tiene cada sitio, cómo la llama y, si se ha confundido con otra, **«No es la misma»**. Separa ese vínculo, lo recuerda (`rejected_links`) y no toca lo leído; se puede volver a juntar. El que sirve la ficha no se separa. No sirve para elegir de dónde se lee.
+
+**«Relacionados»** sale si MangaDex dice qué obras tienen que ver. Solo las que anuncia en español, sin las de aficionados. Abrir la ficha no cuesta nada más; la pestaña, una petición, por las carátulas. ⚠️ No se guardan: en una obra mirada hace menos de 30 minutos y tras reiniciar la aplicación, la pestaña no sale.
+
+Si el sitio de la ficha no dice la sinopsis, los géneros o los autores, se ponen los de otro.
 
 ### 5.4 · La lista de capítulos
 
@@ -634,7 +679,7 @@ Lo demás, en §2b.
 
 | Medida | Objetivo | 100 % | 125 % |
 |---|---|---|---|
-| Abrir la ficha guardada: Kusuriya · One Piece (1 280 filas) | — (en el anime, ~745 ms) | 388 · 428 ms | 457 · 528 ms |
+| Abrir la ficha guardada: Kusuriya · One Piece (1 280 filas) | — (en el anime, ~745 ms) | 388 · 428 ms. ✅ En cinco sitios (5 078 capítulos): 398 · 432 | 457 · 528 ms |
 | De eso, la lista de One Piece | ≤ 150 ms | ~65 ms | — |
 | Paso de dos filas: p95 (máx) | ≤ 16 ms | 6,5 (8,5) | 7,5 (14,1) |
 | Saltar a cualquier capítulo (máx) | — | 8,6 (17) | 9,9 (18) |
@@ -658,3 +703,5 @@ Las dos ventanas de más son el marco del lector, que se crea la primera vez y s
 ### 5.9 · Probarlo
 
 `.claude/plan-manga/arnes/gui_ficha_manga.py`, sobre una caja de arena y sin red: `fotos`, `identidad`, `lista`, `leer` y `red` se pueden lanzar a la vez; `tiempos` y `raton`, solos: el segundo mueve el puntero de verdad. `real` sale a los dos sitios.
+
+Los seis sitios juntos, en `gui_sitios.py`: `union`, `relocalizar`, `separar`, `buscar`, `generos`, `tiras`, `completa`, `apagado` y `fugas`, sin red; `real`, con ella.

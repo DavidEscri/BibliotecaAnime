@@ -11,7 +11,6 @@ tarde. Qué se busca, qué se aparta y qué hace un clic lo pone la ficha, que e
 sabe de proveedores y de la biblioteca.
 """
 
-import threading
 from collections import Counter
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
@@ -25,6 +24,7 @@ from gui.components.poster_grid import PosterGrid, PosterItem
 from gui.components.status_pill import StatusPill
 from gui.media_source import CatalogItem
 from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
+from utils.threads import start_thread
 
 #: Cuántas se enseñan a la vez y a qué tamaño.
 RECOMMENDATIONS_SHOWN = 4
@@ -146,7 +146,7 @@ class RecommendationsTab:
             except RuntimeError:
                 pass
 
-        threading.Thread(target=_search, daemon=True).start()
+        start_thread(_search)
 
     def __on_found(self, request: int, page: int, found: List[Any], last_page: int, view: int,
                    may_continue: bool) -> None:
