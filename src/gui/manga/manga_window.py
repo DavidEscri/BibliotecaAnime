@@ -264,8 +264,8 @@ class MangaSheet:
                                       lambda: [*self.__history, self.__visit(keep_tab=True)])
         self.__anime_side.start()
 
-        self.__seen_bar = SeenBar(column, SEEN_W, MANGA_ACCENT)
-        self.__seen_bar.grid(row=7, column=0, sticky="w", pady=(16, 0))
+        self.__seen_bar = SeenBar(column, SEEN_W, MANGA_ACCENT, Metrics.SHEET_CAPTION_H)
+        self.__seen_bar.grid(row=7, column=0, sticky="w", pady=(21, 0))
         self.__read_button = ctk.CTkButton(
             column, text="", width=1, height=READ_BUTTON_H, corner_radius=Metrics.STATUS_BUTTON_RADIUS,
             font=Theme.font(14, True), image=media_icon("book", 17, MANGA_ACCENT.ink), compound="left",
@@ -371,7 +371,7 @@ class MangaSheet:
             self.__read_button.configure(text=f"  {self.__read_text(upcoming)}  ")
             if not self.__read_button.winfo_manager():
                 # Solo al aparecer: volver a colocarlo le quitaría el sitio que le ha dado el reparto.
-                self.__read_button.grid(row=8, column=0, sticky="w", pady=(16, 0))
+                self.__read_button.grid(row=8, column=0, sticky="w", pady=(21, 0))
         self.__status_buttons.show(work.statuses)
         self.__refresh_note()
         # El botón y la nota aparecen y desaparecen: lo de detrás puede cambiar de sitio.

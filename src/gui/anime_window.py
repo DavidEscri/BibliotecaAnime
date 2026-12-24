@@ -109,7 +109,7 @@ EPISODES_SHOWN = 25
 SHEET_PAD_BOTTOM = 24
 #: Separación por encima de lo que va debajo de los géneros en la columna de
 #: información: temporada anterior y siguiente, y barra de vistos.
-INFO_GAPS = (16, 18)
+INFO_GAPS = (16, 23)
 #: Separación mínima entre la temporada anterior y la siguiente, una al lado de otra o debajo.
 SEASON_LINKS_GAP = 8
 #: Ancho máximo del bloque de la barra de vistos.
@@ -881,7 +881,7 @@ class AnimeWindowViewer:
     # ------------------------------------------------------------------
     def __build_seen_bar(self, info: ctk.CTkFrame) -> None:
         """«N de M vistos», calculado sin tocar la persistencia."""
-        self.__seen_bar = SeenBar(info, SEEN_W)
+        self.__seen_bar = SeenBar(info, SEEN_W, caption_height=Metrics.SHEET_CAPTION_H)
         self.__seen_bar.grid(row=6, column=0, sticky="w", pady=(INFO_GAPS[1], 0))
         self.__refresh_seen_bar()
 

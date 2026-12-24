@@ -354,6 +354,8 @@ class Metrics:
     SHEET_ART_H: int = SHEET_POSTER[1] + STATUS_FOOT_H // 2
     #: Radio de los botones grandes de la ficha.
     STATUS_BUTTON_RADIUS: int = 9
+    #: Alto de «12 de 24 vistos» en la ficha: justo el del texto, para que acabe donde la carátula.
+    SHEET_CAPTION_H: int = 18
     EPISODE_ROW_H: int = 52
 
     #: Reproductor acoplado encima de la ficha: columna de información, hueco
