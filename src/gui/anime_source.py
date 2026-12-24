@@ -12,7 +12,6 @@ que pasar su fila a la ficha: el slug de otro proveedor crearía una duplicada.
 """
 
 import os
-import threading
 
 from dataclasses import dataclass, replace
 from enum import Enum
@@ -32,6 +31,7 @@ from gui.media_mode import DestinationKey
 from gui.media_source import (CatalogItem, CatalogSource, EmptyTexts, HomeState, LibrarySource, MediaFace,
                               MediaTexts, SearchPage, SearchRequest)
 from gui.theme import ANIME_ACCENT
+from utils.threads import start_thread
 from utils.utils import (download_animes_poster, find_cached_poster_path, find_cached_poster_paths,
                          get_resource_path, load_dual_image, refactor_genre_text)
 
@@ -373,7 +373,7 @@ class AnimeLibrarySource(_AnimeFace, LibrarySource):
             matches = match_animes_from_search(anime_records, search_results)
             self.__main_window.after(0, on_found, [str(record.anime_id) for record in matches])
 
-        threading.Thread(target=_search, daemon=True).start()
+        start_thread(_search)
 
 
 @dataclass(frozen=True)
@@ -455,7 +455,7 @@ class AnimeCatalogSource(_AnimeFace, CatalogSource):
             items = [CatalogItem(key=str(anime.id), title=anime.title, payload=_FoundAnime(anime)) for anime in animes]
             self.__main_window.after(0, on_page, SearchPage(request, items, last_page))
 
-        threading.Thread(target=_search, daemon=True).start()
+        start_thread(_search)
 
     def with_library(self, items: Sequence[CatalogItem]) -> List[CatalogItem]:
         saved_records = self.__persistence.get_all_animes()
@@ -588,4 +588,4 @@ class AnimeCatalogSource(_AnimeFace, CatalogSource):
                 anime.id, provider_id=anime.provider_id)
             self.__main_window.after(0, _show, anime_info, provider_id)
 
-        threading.Thread(target=_load, daemon=True).start()
+        start_thread(_load)

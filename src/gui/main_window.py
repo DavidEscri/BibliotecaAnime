@@ -870,11 +870,7 @@ class MainWindow(ctk.CTk):
         self.__reloading_recent_animes = True
         self.__recent_animes_generation += 1
         self.configure(cursor="watch")
-        threading.Thread(
-            target=self.__reload_recent_animes_worker,
-            args=(self.__recent_animes_generation,),
-            daemon=True
-        ).start()
+        start_thread(self.__reload_recent_animes_worker, self.__recent_animes_generation)
 
     def __reload_recent_animes_worker(self, generation: int) -> None:
         """Parte de red de la recarga. Corre en un hilo daemon: no toca widgets.
@@ -925,11 +921,7 @@ class MainWindow(ctk.CTk):
         if not was_waiting or self.is_view_shown(self.__recent_animes_button):
             self.set_active_sidebar_destination(self.__recent_animes_button)
             self.__recent_animes_button.show_frame()
-        threading.Thread(
-            target=self.__preload_recent_animes_info,
-            args=(generation,),
-            daemon=True
-        ).start()
+        start_thread(self.__preload_recent_animes_info, generation)
 
     def change_appearance_mode_event(self, new_appearance_mode):
         """Cambia el tema claro/oscuro; CustomTkinter repinta todos los widgets."""
@@ -992,8 +984,7 @@ class MainWindow(ctk.CTk):
             # Llega desde el hilo de arranque y desde los de descarga: la barra se pinta en el de Tk.
             self.after(0, paint_progress, fraction)
 
-        threading.Thread(target=self.download_images_and_show_animes, args=(set_progress, loading_frame),
-                         daemon=True).start()
+        start_thread(self.download_images_and_show_animes, set_progress, loading_frame)
 
     def download_images_and_show_animes(self, on_progress: Callable[[float], None],
                                         loading_frame: ctk.CTkFrame):
@@ -1048,11 +1039,7 @@ class MainWindow(ctk.CTk):
 
         # Precarga el detalle de cada anime en segundo plano para que el clic
         # del usuario sea instantáneo en vez de bloquear la UI.
-        threading.Thread(
-            target=self.__preload_recent_animes_info,
-            args=(self.__recent_animes_generation,),
-            daemon=True
-        ).start()
+        start_thread(self.__preload_recent_animes_info, self.__recent_animes_generation)
         # Con la portada ya pintada no retrasa el arranque, y así «Viendo» y
         # «Pendientes» encuentran el recuento al día cuando el usuario entra.
         self.episode_refresher.refresh(self.watching_animes + self.pending_animes)

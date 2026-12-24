@@ -30,6 +30,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from APIs.resolvers.base import MediaSource
 from gui.theme import ColorToken, Metrics, Theme
+from utils.threads import collector_paused
 from utils.utils import get_resource_path
 
 #: Factor de supermuestreo de los glifos.
@@ -804,23 +805,25 @@ class VideoPlayer(ctk.CTkFrame):
         self.__surface.grid()
         self.update_idletasks()
         try:
-            player = mpv_module.MPV(
-                wid=str(self.__surface.winfo_id()),
-                idle=True,
-                force_window="yes",
-                osc=False,
-                input_default_bindings=False,
-                input_vo_keyboard=False,
-                cursor_autohide="no",
-                hwdec="auto-safe",
-                # Al final se queda en pausa sobre el último fotograma en vez de
-                # descargar el medio: es lo que se ve al cerrar el aviso de fin.
-                keep_open="yes",
-                ytdl=False,
-                network_timeout=NETWORK_TIMEOUT_S,
-                volume=self.volume,
-                mute=self.__muted,
-            )
+            # Al crearse lanza su hilo de eventos: el recolector no puede actuar mientras arranca.
+            with collector_paused():
+                player = mpv_module.MPV(
+                    wid=str(self.__surface.winfo_id()),
+                    idle=True,
+                    force_window="yes",
+                    osc=False,
+                    input_default_bindings=False,
+                    input_vo_keyboard=False,
+                    cursor_autohide="no",
+                    hwdec="auto-safe",
+                    # Al final se queda en pausa sobre el último fotograma en vez de
+                    # descargar el medio: es lo que se ve al cerrar el aviso de fin.
+                    keep_open="yes",
+                    ytdl=False,
+                    network_timeout=NETWORK_TIMEOUT_S,
+                    volume=self.volume,
+                    mute=self.__muted,
+                )
         except Exception as exc:
             print(f"No se pudo crear el reproductor mpv: {exc}")
             return False

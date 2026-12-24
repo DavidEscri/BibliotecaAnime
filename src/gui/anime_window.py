@@ -52,6 +52,7 @@ from gui.library_item import statuses_of
 from gui.media_source import CatalogItem
 from gui.sheet_history import SheetVisit
 from gui.theme import Metrics, Theme
+from utils.threads import start_thread
 from utils.utils import refactor_genre_text, download_poster, find_cached_poster_path, \
     load_rounded_image, download_anime_poster_by_status, move_anime_poster_by_status, \
     sync_status_posters
@@ -253,7 +254,7 @@ def sync_saved_posters_async(animes_persistence, anime_info: AnimeInfo) -> None:
             except Exception as e:
                 print(f"No se pudieron poner al día los pósters de {anime_info.id}: {e}")
 
-    threading.Thread(target=_sync, daemon=True).start()
+    start_thread(_sync)
 
 
 def _related_poster(url: Optional[str], disk_id: Optional[str],
@@ -395,7 +396,7 @@ def open_saved_anime(main_window, anime_id: Union[str, int],
 
         main_window.after(0, _show, anime_info, served_by)
 
-    threading.Thread(target=_load_and_show, daemon=True).start()
+    start_thread(_load_and_show)
 
 
 class EpisodeRow(ctk.CTkFrame):
@@ -993,7 +994,7 @@ class AnimeWindowViewer:
             resolved_anime_info = self.anime_provider_mgr.resolve_anime_in_provider(reference, target_provider_id)
             self.main_window.after(0, _resolved, resolved_anime_info)
 
-        threading.Thread(target=_resolve, daemon=True).start()
+        start_thread(_resolve)
 
     def __confirm_and_migrate(self, anime_info: AnimeInfo, target_provider_id: AnimeProviderId):
         """Reescribe la fila guardada para que sea la de ``target_provider_id``.
@@ -1076,7 +1077,7 @@ class AnimeWindowViewer:
             self.main_window.after(0, _done, migrated)
 
         # En hilo aparte porque, si el póster no estaba cacheado, hay que bajarlo.
-        threading.Thread(target=_migrate, daemon=True).start()
+        start_thread(_migrate)
 
     def __move_posters(self, anime_record: AnimeRecord, old_anime_id: str, new_anime_id: str,
                        anime_info: AnimeInfo):
@@ -1320,7 +1321,7 @@ class AnimeWindowViewer:
             except RuntimeError:
                 pass
 
-        threading.Thread(target=_load, daemon=True).start()
+        start_thread(_load)
 
     # ------------------------------------------------------------------
     # Temporadas y relacionados
@@ -1624,7 +1625,7 @@ class AnimeWindowViewer:
                 except RuntimeError:
                     return
 
-        threading.Thread(target=_work, daemon=True).start()
+        start_thread(_work)
 
     # ------------------------------------------------------------------
     # Te puede interesar
@@ -2080,7 +2081,7 @@ class AnimeWindowViewer:
             self.main_window.after(0, self.__show_servers, episode_info, request, servers_info,
                                    scroll_into_view)
 
-        threading.Thread(target=_fetch, daemon=True).start()
+        start_thread(_fetch)
 
     def __open_servers_frame(self, episode_info: EpisodeInfo) -> int:
         """Abre bajo la fila el hueco de servidores con «Buscando servidores…», sin salir a la red.
@@ -2286,7 +2287,7 @@ class AnimeWindowViewer:
                 source = None
             self.main_window.after(0, self.__on_media_resolved, request, source)
 
-        threading.Thread(target=_resolve, daemon=True).start()
+        start_thread(_resolve)
 
     def __load_player_library(self, request: int, title: str, subtitle: str) -> None:
         """Carga libmpv desde un hilo daemon y, al acabar, pasa a la tarjeta del episodio.
@@ -2390,7 +2391,7 @@ class AnimeWindowViewer:
             self.main_window.after(0, self.__on_episode_resolved, request, servers, ordered, candidates,
                                    chosen, source)
 
-        threading.Thread(target=_load, daemon=True).start()
+        start_thread(_load)
 
     def __on_episode_resolved(self, request: int, servers: Dict[str, str], ordered: List[str],
                               tried: List[str], chosen: Optional[str], source: Optional[MediaSource]) -> None:

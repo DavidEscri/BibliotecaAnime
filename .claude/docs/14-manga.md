@@ -139,7 +139,7 @@ Si dice que un id ya no existe, `MangaCatalog.refresh_in_site()` busca la obra p
 ### 1.9 · Lanzar hilos
 
 🔴 **Desde el hilo de Tk, los hilos se lanzan con `start_thread()`**, no con `Thread().start()`. Todo widget de CustomTkinter con imagen queda en un ciclo al destruirse, y su `PhotoImage` la libera el recolector en el hilo donde le toque. Si es uno que está arrancando, esa imagen espera a Tk y Tk espera a que el hilo arranque: **la aplicación se congela para siempre**. ✅ Con seis hilos por
-búsqueda, 2 de cada 5 veces tras cambiar de portada; con `start_thread()`, 0 de 10. Es la misma familia que la [regla R20](10-invariantes-y-trampas.md). ⚠️ El código que es solo del anime sigue lanzándolos como siempre: **puede pasarle** (`arnes/congelar_anime.py` lo provoca en la 0.5.2), pero es muy raro: 0 veces en 111 fichas sin forzarlo.
+búsqueda, 2 de cada 5 veces tras cambiar de portada; con `start_thread()`, 0 de 10. Es la [regla R28](10-invariantes-y-trampas.md). ✅ Desde la 0.5.3, el anime también; antes podía pasarle, muy rara vez.
 
 ### 1.10 · Añadir un sitio
 

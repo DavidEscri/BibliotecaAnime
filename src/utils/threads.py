@@ -9,12 +9,28 @@ arranque: la aplicación se queda congelada para siempre.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "utils"
 __module__ = "threads.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import gc
 import threading
-from typing import Any, Callable, Optional
+from contextlib import contextmanager
+from typing import Any, Callable, Iterator, Optional
+
+
+@contextmanager
+def collector_paused() -> Iterator[None]:
+    """Impide que el recolector de basura actúe por su cuenta mientras dura el bloque.
+
+    Es para envolver código ajeno que lanza un hilo por dentro; lo nuestro usa start_thread().
+    """
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if was_enabled:
+            gc.enable()
 
 
 def start_thread(target: Callable[..., None], *args: Any, daemon: bool = True, name: Optional[str] = None) -> threading.Thread:
@@ -25,11 +41,6 @@ def start_thread(target: Callable[..., None], *args: Any, daemon: bool = True, n
     :return: El hilo, ya en marcha.
     """
     thread = threading.Thread(target=target, args=args, daemon=daemon, name=name)
-    was_enabled = gc.isenabled()
-    gc.disable()
-    try:
+    with collector_paused():
         thread.start()
-    finally:
-        if was_enabled:
-            gc.enable()
     return thread

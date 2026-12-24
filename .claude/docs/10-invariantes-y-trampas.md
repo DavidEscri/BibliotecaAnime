@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Fecha** | 2026-11-08 · rama `feature/reorganizar-trampas` · sobre **`936213f`** |
-| **Cubre** | los **43** módulos con contenido de `src/` (42 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
-| **Última revisión** | 2026-12-23 (**escalado de Windows**): reglas nuevas **R25** (píxeles físicos y lógicos) y **R26** (nada pesado antes del bucle), que R12 y R13 citan, y **R27** (toda ficha empieza arriba): **27 reglas**. Antes, 2026-11-08 (**reorganización**): las 17 trampas que no eran del código pasan a su documento temático —las 12 de comportamiento de los sitios a [05](05-proveedores-y-scraping.md) (§3, §3b, §5b y §9) y las 5 que engañan a un script o a una medición a [09 §6m](09-verificacion-y-pruebas.md)— y las que quedan se renumeran: **37 trampas**; las reglas R1-R24 no cambian. La numeración de 54 está en `936213f`. Antes, el mismo día (**depuración**): se borran las trampas que ya no pueden darse con el código actual, las resueltas cuya causa sigue viva —la librería, Windows o los sitios— pasan a **reglas** condensadas (R1-R24) y todo se renumera: **54 trampas y 24 reglas**. La numeración anterior (1-84) está en el historial de git, en `2578546`; los planes de `.claude/plan-*` la siguen usando |
+| **Cubre** | los **44** módulos con contenido de `src/` (43 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
+| **Última revisión** | 2026-12-24 (**hilos que congelan**): regla nueva **R28**. Antes, 2026-12-23 (**escalado de Windows**): reglas nuevas **R25** (píxeles físicos y lógicos) y **R26** (nada pesado antes del bucle), que R12 y R13 citan, y **R27** (toda ficha empieza arriba): **27 reglas**. Antes, 2026-11-08 (**reorganización**): las 17 trampas que no eran del código pasan a su documento temático —las 12 de comportamiento de los sitios a [05](05-proveedores-y-scraping.md) (§3, §3b, §5b y §9) y las 5 que engañan a un script o a una medición a [09 §6m](09-verificacion-y-pruebas.md)— y las que quedan se renumeran: **37 trampas**; las reglas R1-R24 no cambian. La numeración de 54 está en `936213f`. Antes, el mismo día (**depuración**): se borran las trampas que ya no pueden darse con el código actual, las resueltas cuya causa sigue viva —la librería, Windows o los sitios— pasan a **reglas** condensadas (R1-R24) y todo se renumera: **54 trampas y 24 reglas**. La numeración anterior (1-84) está en el historial de git, en `2578546`; los planes de `.claude/plan-*` la siguen usando |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -248,7 +248,7 @@ directorio que no corresponda a un anime de la lista recibida.
 **a) Todo módulo nuevo bajo `src/` va en `hiddenimports`** 📖
 
 Un módulo de `src/` sin declarar compila sin error y revienta con `ModuleNotFoundError` **al
-arrancar el `.exe`**, no al compilar. Hoy son 43 nombres: los 42 módulos de `src/` —todos salvo
+arrancar el `.exe`**, no al compilar. Hoy son 44 nombres: los 43 módulos de `src/` —todos salvo
 `app.py`, que es el script de entrada— y `mpv`, que `load_mpv()` importa dentro de la función.
 
 **b) `console=False` en el `.spec`** 📖: todos los `print` desaparecen en el `.exe`. Para
@@ -1077,6 +1077,16 @@ El desplazamiento es del lienzo de `content_frame`, no de lo que lleva dentro, a
 recalcula el alto de lo que no se ve: la ficha salía **en blanco** hasta subir a mano (✅ al abrir un
 relacionado desde el final de «One Piece»). `show_view()` y `display_anime_info()` hacen
 `yview_moveto(0)` antes de construir; quien abre por un episodio se desplaza después.
+
+### R28. Desde el hilo de Tk, los hilos se lanzan con `start_thread()`
+
+La misma causa que R20, y `font=` no la evita: **todo widget de CustomTkinter con imagen** queda en un
+ciclo al destruirse. Si el recolector suelta su `PhotoImage` en el hilo que está arrancando, ese hilo
+espera a Tk y Tk, dentro de `Thread.start()`, a que arranque: la aplicación se congela sin error.
+`start_thread()` (`utils/threads.py`) no deja actuar al recolector ese instante; `collector_paused()`
+es para código ajeno que lanza un hilo por dentro, como `mpv.MPV()`. ✅ Provocada la coincidencia, la
+0.5.2 se congelaba al abrir la segunda o la tercera ficha; sin provocarla, 0 veces en 111. Se comprueba
+con `git grep "threading.Thread(" -- src`: solo debe salir `threads.py`.
 
 ---
 
