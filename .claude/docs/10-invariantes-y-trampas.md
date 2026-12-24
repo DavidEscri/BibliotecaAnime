@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-11-08 · rama `feature/reorganizar-trampas` · sobre **`936213f`** |
-| **Cubre** | los **44** módulos con contenido de `src/` (43 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
-| **Última revisión** | 2026-12-24 (**hilos que congelan**): regla nueva **R28**. Antes, 2026-12-23 (**escalado de Windows**): reglas nuevas **R25** (píxeles físicos y lógicos) y **R26** (nada pesado antes del bucle), que R12 y R13 citan, y **R27** (toda ficha empieza arriba): **27 reglas**. Antes, 2026-11-08 (**reorganización**): las 17 trampas que no eran del código pasan a su documento temático —las 12 de comportamiento de los sitios a [05](05-proveedores-y-scraping.md) (§3, §3b, §5b y §9) y las 5 que engañan a un script o a una medición a [09 §6m](09-verificacion-y-pruebas.md)— y las que quedan se renumeran: **37 trampas**; las reglas R1-R24 no cambian. La numeración de 54 está en `936213f`. Antes, el mismo día (**depuración**): se borran las trampas que ya no pueden darse con el código actual, las resueltas cuya causa sigue viva —la librería, Windows o los sitios— pasan a **reglas** condensadas (R1-R24) y todo se renumera: **54 trampas y 24 reglas**. La numeración anterior (1-84) está en el historial de git, en `2578546`; los planes de `.claude/plan-*` la siguen usando |
+| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
+| **Cubre** | los **102** módulos con contenido de `src/` (101 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
+| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): ocho trampas nuevas de Tk y CustomTkinter, de la **38** a la **45**, y las reglas **R29** (lo que llega tarde no se pinta en otro medio) y **R30** (las carátulas de manga, aparte). Se amplían la 8, la 11, la 12, la 21 y la 37. **45 trampas y 30 reglas.** Las trampas de los sitios de manga y del lector, en [14](14-manga.md) |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -14,7 +14,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 > tenerlos en cuenta.
 >
 > **Lo que no es del código está en su documento**, con su síntoma y su invariante: el comportamiento
-> de los sitios y de los hosters, en [05](05-proveedores-y-scraping.md) (§3, §3b, §5b y §9), y lo
+> de los sitios y de los hosters, en [05](05-proveedores-y-scraping.md) (§3, §3b, §5b y §9) y, si son de manga, en [14 §1.6](14-manga.md); y lo
 > que engaña a un script de verificación o a una medición, en [09 §6m](09-verificacion-y-pruebas.md).
 
 ---
@@ -23,10 +23,10 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ### 1. El orden de `AnimeField` debe coincidir con el de las columnas físicas 📖
 
-**Por qué**: todas las consultas son `SELECT *` y `SqlUtils.query_sql` (`utils/db/sqlite.py:122-144`)
+**Por qué**: todas las consultas son `SELECT *` y `SqlUtils.query_sql` (`utils/db/sqlite.py:137-169`)
 empareja `fila[i] → FIELDS[i]` **por posición**, no por nombre.
 
-**Si lo rompes**: reordenar `AnimeField` (`animesPersistence.py:28-57`), o insertar un miembro en
+**Si lo rompes**: reordenar `AnimeField` (`animesPersistence.py:22-52`), o insertar un miembro en
 medio, desplaza todos los valores posteriores.
 
 **Síntoma**: ningún error. Títulos donde deberían ir sinopsis, `is_favourite` con el valor de
@@ -51,7 +51,7 @@ medio, desplaza todos los valores posteriores.
 
 **Síntoma**: episodios vistos que desaparecen sin error al recargar la ficha.
 
-**Además**: `last_watched_episode` se recalcula siempre como `max(watched)` (`:409`); si escribes uno
+**Además**: `last_watched_episode` se recalcula siempre como `max(watched)`; si escribes uno
 a mano, el siguiente `update_watched_episodes` lo pisa.
 
 **Y es lo único irrecuperable de la biblioteca**: título, póster, sinopsis, géneros y episodios se
@@ -68,7 +68,7 @@ vuelven a bajar de la red; esto no. Por eso `migrate_anime_identity` lo conserva
 ✅ Verificado: entrada `[1..10]` → BD `[10..1]` → leído `[10..1]`.
 
 **Agravante**: el orden depende del **proveedor**. AnimeAV1 devuelve episodios **ascendentes**
-(`animeav1.py:227`), AnimeFLV **descendentes** (`animeflv.py:222-223`). Es decir, el mismo anime
+(`animeav1.py:227`), AnimeFLV **descendentes** (`animeflv.py`). Es decir, el mismo anime
 guardado desde un proveedor u otro queda **al revés** en BD.
 
 **Síntoma**: `anime_record.episodes[0]` es el último episodio, no el primero. Lógicas de «por dónde
@@ -82,7 +82,7 @@ para la lista de episodios y **solo uno de ellos debe invertirse**:
 | `anime_info.episodes` (recién bajado de la red) | **sí** | Es el sentido normal de `to_db_dict` |
 | `record.episodes` (releído de la BD) | **no** | **Ya viene invertido**; invertirlo otra vez lo deja al derecho, que aquí es «al revés» |
 
-`migrate_anime_identity` (`animesPersistence.py:487-488`) es el primer sitio que mezcla los dos, y por
+`migrate_anime_identity` (`animesPersistence.py:508-509`) es el primer sitio que mezcla los dos, y por
 eso lo hace explícito: `new_episode_ids[::-1] if new_episode_ids else record.episodes`. Cualquier
 método nuevo que caiga a «lo que ya había» tiene el mismo problema.
 
@@ -93,7 +93,7 @@ respecto a antes**, y la ficha muestra el episodio 1 arriba donde antes estaba e
 
 ### 4. `update_*` devuelve `True` aunque no modifique ninguna fila ✅
 
-`SqlUtils.update_sql` (`sqlite.py:106-120`) **nunca consulta `cursor.rowcount`**. `True` significa «el
+`SqlUtils.update_sql` (`sqlite.py:115-135`) **nunca consulta `cursor.rowcount`**. `True` significa «el
 SQL se ejecutó sin excepción».
 
 | Método | Anime inexistente |
@@ -171,12 +171,12 @@ interruptor lo pone en «Viendo» antes de llamarlo; el reproductor nunca crea u
 
 ### 8. `__init_subclass__` exige los 4 atributos a **toda** subclase ✅
 
-La condición es `if ABC not in cls.__bases__` (`animeProviderMgr.py:52`), y solo `AnimeProvider`
-lista `ABC` entre sus bases directas. Desde el 2026-10-28 (0.5.0) son **cuatro**: `PROVIDER_ID`,
+La condición es `if ABC not in cls.__bases__` (`ProviderBase`, en `provider_base.py`): vale para los proveedores de los
+dos medios. Desde el 2026-10-28 (0.5.0) son **cuatro**: `PROVIDER_ID`,
 `PROVIDER_NAME`, **`PROVIDER_SHORT_NAME`** (las siglas, `AV1`/`JK`/`FLV`) y `BASE_URL`.
 
 **Si lo rompes**: crear una base intermedia (`class ProveedorHTMLBase(AnimeProvider)`) sin esos
-atributos, o un proveedor nuevo sin `PROVIDER_SHORT_NAME`, **impide importar el módulo**.
+atributos **ni `ABC` entre sus bases** —con `ABC` sí se puede—, o un proveedor nuevo sin `PROVIDER_SHORT_NAME`, **impide importar el módulo**.
 
 **Síntoma**: `NotImplementedError: ProveedorHTMLBase debe definir el atributo de clase 'PROVIDER_ID'`
 (o `'PROVIDER_SHORT_NAME'`) **al importar**, no al usar.
@@ -188,7 +188,7 @@ atributos, o un proveedor nuevo sin `PROVIDER_SHORT_NAME`, **impide importar el 
 
 ### 9. El fallback trata «vacío» igual que «error» ✅
 
-`__is_empty_result` (`:231-240`): `None`, `[]` y `([], N)` cuentan como vacío → se prueba el siguiente
+`__is_empty_result`: `None`, `[]` y `([], N)` cuentan como vacío → se prueba el siguiente
 proveedor.
 
 **Consecuencias**:
@@ -196,21 +196,21 @@ proveedor.
 - Una búsqueda **legítimamente sin resultados** desencadena una petición extra a cada proveedor.
 - La GUI **no distingue** «sitio caído» de «no hay resultados»: en ambos casos recibe `[]`.
 - El `last_page` de una tupla vacía se **descarta** (`([], 7)` → se ignora el 7).
-- Los wrappers devuelven `([], 1)` con **`1` constante** (`:314`, `:320`) → la paginación se colapsa.
+- Los wrappers devuelven `([], 1)` con **`1` constante** → la paginación se colapsa.
 
 ---
 
 ### 10. `provider_id` desconocido + `strict=True` usa el primer proveedor registrado ✅
 
-`_ordered_providers` (`:249-259`) no valida el `provider_id`: si no está registrado, simplemente no
+`_ordered_providers` no valida el `provider_id`: si no está registrado, simplemente no
 antepone a nadie. Con `strict=True` se toma `[:1]` → **el primero por orden de registro**.
 
 **Síntoma**: pides datos «solo de JKAnime», JKAnime no está registrado, y recibes datos de AnimeAV1
-sin ningún aviso. `get()` sí lanza `UnknownProviderError` (`:196-203`) — pero los wrappers no usan
+sin ningún aviso. `get()` sí lanza `UnknownProviderError` — pero los wrappers no usan
 `get()`.
 
 ✅ **Mitigada en parte desde 2026-08-16**, no resuelta. Al pasar `PROVIDER_ID` de cadena a
-`AnimeProviderId` (`models.py:18`), el error frecuente —una errata (`"animeflb"`), o un id que nunca
+`AnimeProviderId` (`models.py:16`), el error frecuente —una errata (`"animeflb"`), o un id que nunca
 existió— ya no llega hasta aquí: `AnimeProviderId("animeflb")` lanza `ValueError` en el sitio donde se
 escribió. Lo que **sigue vivo** es el caso real: un miembro del enum que existe pero **no está
 registrado** en este arranque. Eso pasa el tipado y cae otra vez en el primer proveedor, en silencio.
@@ -231,15 +231,15 @@ directorio que no corresponda a un anime de la lista recibida.
 
 **Consecuencias verificadas**:
 
-- ✅ `resources/images/search` se **vacía en cada búsqueda** (`searchAnimes.py:236`).
-- ✅ `load_image` (`utils.py:181`) deja el fichero **abierto** (PIL perezoso) → `os.remove` lanza
+- ✅ `resources/images/search` se **vacía en cada búsqueda** (`searchAnimes.py`).
+- ✅ `load_image` (`utils.py`) deja el fichero **abierto** (PIL perezoso) → `os.remove` lanza
   `PermissionError` en Windows mientras el `CTkImage` viva. Está capturado, así que solo imprime.
 - ✅ En la caché real del usuario hay un huérfano `Chi.` (0 bytes) que `os.listdir` lista pero
   `os.remove` no puede borrar → **aviso en cada arranque**:
   `No se pudo borrar la imagen Chi.: [WinError 2]…`
   ⚠️ El origen exacto de ese fichero no está verificado.
 
-**Si llamas a estas funciones con una lista parcial, borras el resto de la caché.**
+**Si llamas a estas funciones con una lista parcial, borras el resto de la caché.** Y nunca con mangas (R30).
 
 ---
 
@@ -248,8 +248,10 @@ directorio que no corresponda a un anime de la lista recibida.
 **a) Todo módulo nuevo bajo `src/` va en `hiddenimports`** 📖
 
 Un módulo de `src/` sin declarar compila sin error y revienta con `ModuleNotFoundError` **al
-arrancar el `.exe`**, no al compilar. Hoy son 44 nombres: los 43 módulos de `src/` —todos salvo
-`app.py`, que es el script de entrada— y `mpv`, que `load_mpv()` importa dentro de la función.
+arrancar el `.exe`**, no al compilar. Hoy son 102 nombres: los 101 módulos de `src/` —todos salvo
+`app.py`, que es el script de entrada— y `mpv`, que `load_mpv()` importa dentro de la función. 🔴 **Con el manga el
+síntoma engaña más**: `gui.manga` se importa dentro de una función, así que el `.exe` arrancaría perfecto y fallaría al
+**entrar en el modo manga** o al pulsar «Buscar el manga».
 
 **b) `console=False` en el `.spec`** 📖: todos los `print` desaparecen en el `.exe`. Para
 depurar el empaquetado, cambia temporalmente a `console=True`.
@@ -343,14 +345,14 @@ Con la columna `provider_id` hay **tres** formas de partir la identidad, no una:
 | **Migración a medias** | — | imposible hoy: `__confirm_and_migrate` reconstruye la ficha entera al terminar |
 
 La segunda es nueva y es la peligrosa: `open_saved_anime()` **re-localiza el anime por título** en el
-proveedor elegido (`anime_window.py:212-234`), así que `anime_info.id` es directamente el slug de otro
+proveedor elegido (`anime_window.py`), así que `anime_info.id` es directamente el slug de otro
 sitio.
 
 > 🔴 **Esto reintrodujo el bug una vez, durante la propia fase 4.** `open_saved_anime()` construía el
 > viewer con el `AnimeInfo` resuelto y **sin** pasar la fila, así que la identidad de persistencia
 > pasaba a ser el slug desviado: la ficha mostraba el anime como no guardado y cualquier botón de
 > estado insertaba una **fila duplicada**. Se detectó al implementar la fase 6 y se arregló añadiendo
-> el parámetro `anime_record` al constructor (`:232-233`). ✅ Reproducido en `test_fase6.py` §6b: con
+> el parámetro `anime_record` al constructor. ✅ Reproducido en `test_fase6.py` §6b: con
 > el constructor antiguo, **un solo clic** crea la fila duplicada.
 
 **La regla nueva**: quien abra una ficha de un anime que **puede venir de otro proveedor** está
@@ -403,8 +405,8 @@ AnimeAV1 (`one-piece`) porque en su día lo añadiste dos veces; migras el prime
 
 | Capa | Línea | Qué hace |
 |---|---|---|
-| GUI | `anime_window.py:670-680` | Comprueba antes y lo **explica** con un diálogo: «ya hay otra entrada de este anime en X» |
-| Persistencia | `animesPersistence.py:478-481` | Vuelve a comprobarlo y devuelve `False` |
+| GUI | `anime_window.py` | Comprueba antes y lo **explica** con un diálogo: «ya hay otra entrada de este anime en X» |
+| Persistencia | `animesPersistence.py` | Vuelve a comprobarlo y devuelve `False` |
 
 La segunda no es redundante: `migrate_anime_identity` es pública y no puede fiarse de que quien la
 llame haya mirado. La primera existe porque un `False` a secas no le dice nada al usuario.
@@ -543,6 +545,9 @@ sobre una fila, «pasa» sin que ocurra nada, y se da por verificado algo que no
 **Invariante**: para ejercitar un gesto sin ratón, emitir sobre el **hijo interno**
 (`entry._entry.event_generate(...)`) o —mejor— invocar directamente el `command` o el manejador.
 
+**Y con el teclado**: `CTkFrame.bind()` ata las teclas a su `_canvas`, así que con el foco en el marco no llegan. Hay que
+atarlas con `tkinter.Misc.bind(marco, …)`.
+
 **Tres más de CustomTkinter**, de la misma familia:
 
 - Un `CTkFrame` con `fg_color="transparent"` **no pinta su borde**: no dibuja su rectángulo, y con él
@@ -610,7 +615,7 @@ medido es que `after(0)` **funciona** mientras nadie cierre (24 repintados/s sin
 
 **Invariante**: los callbacks de mpv **solo asignan atributos** (posición, duración, pausa) **o
 meten en una `queue.Queue`** (`start-file`, `playback-restart`, `end-file`, `eof`). El hilo de Tk los
-recoge con un sondeo cada `POLL_MS` = 100 ms (`VideoPlayer.__poll`, `video_player.py:816`). Si
+recoge con un sondeo cada `POLL_MS` = 100 ms (`VideoPlayer.__poll`, `video_player.py:868`). Si
 añades un observador, sigue ese patrón. Los callbacks hacia el dueño (`on_started`, `on_end`,
 `on_error`) ya llegan en el hilo de Tk.
 
@@ -633,7 +638,7 @@ añades un observador, sigue ese patrón. Los callbacks hacia el dueño (`on_sta
 al volver a la ficha o al cambiar de servidor, **y el episodio se marca como visto en la
 biblioteca**. Si se espera solo `reason == 0`, la tarjeta no sale nunca y no se marca nada.
 
-**Invariante** (`__handle_event`, `video_player.py:832`): el fin es `eof-reached`, con
+**Invariante** (`__handle_event`, `video_player.py:884`): el fin es `eof-reached`, con
 `end-file` / `reason 0` de respaldo, y **solo** si el medio había empezado (`playback-restart`). Un
 `end-file` que llega antes del `start-file` del medio nuevo es del anterior y se ignora
 (`__awaiting_start`). `reason 4` es error → navegador.
@@ -649,7 +654,7 @@ visto, con la semántica acumulativa ([trampa 7](#7-el-marcado-de-episodios-es-a
 **Síntoma** (si se quita la guarda): un episodio que se corta en el minuto 8 queda marcado como visto,
 **y con él todos los anteriores**.
 
-**Invariante**: `__reach_end()` (`video_player.py:860`) compara posición y duración. Si faltan más
+**Invariante**: `__reach_end()` (`video_player.py:913`) compara posición y duración. Si faltan más
 de `END_TOLERANCE_S` = 15 s, lo trata como error (`on_error` → navegador) y **no marca nada**.
 📖 Rama leída, **no ejecutada**: en las pruebas ningún servidor cortó.
 
@@ -669,7 +674,7 @@ puesta para crear su salida de vídeo. Las tarjetas finales sí quitan la superf
 (`grid_remove()`).
 
 Por la misma razón el panel **no vive dentro del `CTkScrollableFrame`**. `player_frame`
-(`main_window.py:127`) es hermano de `content_frame`: fila 0 y fila 1 de la columna de contenido.
+(`main_window.py`) es hermano de `content_frame`: fila 0 y fila 1 de la columna de contenido.
 ⚠️ El síntoma que se temía allí —el vídeo pintándose fuera del área visible— **no aparece** (✅
 fase 0: la superficie se recorta y se desplaza con el lienzo), pero el vídeo se iría con el scroll de
 la ficha, que no es lo que pide el diseño.
@@ -874,6 +879,59 @@ a «Favoritos» **no reordenaría**.
 **Invariante**: `MainWindow.show_view()` hace `deepcopy` de la firma al guardarla, y solo cuando
 reconstruye. Comparar la lectura nueva no copia nada.
 
+⚠️ `deepcopy` de un método copia también su objeto: una firma con *callbacks* intentaría copiar la aplicación entera. En la
+firma, solo datos: por eso `LibraryNotice` no lleva funciones.
+
+---
+
+## Lo que Tk y CustomTkinter hacen sin avisar
+
+Salieron con el manga (0.6.0), pero ninguna es suya: valen para cualquier widget.
+
+### 38. `CTkLabel.configure(image=None)` no suelta la imagen anterior 🔴 ✅
+
+**Síntoma**: `image "pyimageN" doesn't exist` en el repintado siguiente, solo a veces: cuando el recolector ya ha borrado
+la imagen que la etiqueta seguía citando. **Invariante**: para quitar una imagen se pone un punto transparente
+(`status_buttons.py`).
+
+### 39. `update_idletasks()` entrega los `<Configure>` pendientes 🔴 ✅
+
+Puede volver a entrar en la función que lo llama. **Síntoma**: un reparto hecho con un ancho viejo pisa el bueno y no se
+repara; en la ficha, el título a una letra por línea y la cabecera de más de mil píxeles. **Invariante**: las medidas se
+leen **después** de llamarlo, nunca antes (`SheetFlow.layout()`).
+
+### 40. `place()` recuerda `relwidth` y `relheight` de la vez anterior ✅
+
+**Síntoma**: una raya que desaparece al cambiar de sitio, porque conserva un ancho relativo que ya no se le ha pedido.
+**Invariante**: `place_forget()` antes de recolocar con otras opciones.
+
+### 41. `winfo_reqwidth()` de un marco recién creado no es su tamaño ✅
+
+Dice el de fábrica hasta que Tk lo coloca. **Síntoma**: se decide mal si algo cabe, y la primera vez sale apilado.
+**Invariante**: preguntarlo en el `<Configure>`. Es la misma familia que la trampa 35.
+
+### 42. `unbind(secuencia, id)` borra **todos** los manejadores en Python 3.10 🔴 ✅
+
+El `id` solo libera el comando; la secuencia se queda vacía. **Síntoma**: la página deja de ajustarse a su contenido
+porque se ha ido también el `<Configure>` de CustomTkinter. **Invariante**: una etiqueta propia en `bindtags()`, que se
+quita entera (`_PageScroll`, en `chapter_list.py`).
+
+### 43. Una ventana de Windows no pasa de 32 767 px 🔴 ✅
+
+**Síntoma**: una lista larga hecha en un solo widget se corta sin error. One Piece son 66 000 px. **Invariante**: el
+lienzo mide lo que se ve y se une su desplazamiento al de la página ([14 §5.4](14-manga.md)).
+
+### 44. Windows repite `<KeyPress>` mientras no se suelta la tecla ✅
+
+**Síntoma**: dejar pulsada → salta el final de un capítulo y encadena los siguientes. Y como `overrideredirect()` recrea la
+ventana y **se pierde el `<KeyRelease>`**, una F un poco larga entra y sale de la pantalla completa. **Invariante**:
+comparar con la última tecla sin soltar y no atender la misma orden en 0,6 s (`reader_host.py`).
+
+### 45. Una rejilla de Tk vacía conserva el último alto que pidió ✅
+
+**Síntoma**: lo de debajo sale cientos de píxeles más abajo, a veces fuera de la ventana, y parece que no está. Le pasaba a
+«Reintentar» de «Te puede interesar». **Invariante**: `grid_remove()` a la rejilla cuando no hay nada que enseñar.
+
 ---
 
 ## Reglas que sostienen arreglos
@@ -916,8 +974,8 @@ encuentran.
 ### R6. Los filtros de la biblioteca son locales
 
 El `anime_id` guardado es el slug de quien guardó la fila, distinto en cada sitio: filtrar la biblioteca
-preguntando al proveedor seleccionado hace desaparecer animes que sí tienes. `filter_animes_by_title()`
-compara títulos guardados, sin red; la búsqueda web (`SavedAnimeSearch`) solo suma, nunca quita.
+preguntando al proveedor seleccionado hace desaparecer animes que sí tienes. `filter_items_by_title()`
+compara títulos guardados, sin red; la búsqueda web (`SavedSearch`) solo suma, nunca quita.
 Cualquier filtro nuevo sobre la biblioteca tiene que funcionar sin conexión.
 
 ### R7. Todo marco de fondo lleva `fg_color` explícito
@@ -1006,7 +1064,7 @@ llama a `deletecommand()` después de `unbind_all()`, como `VideoPlayer.set_full
 Dos temporadas se parecen más que cualquier umbral («… 3rd Season» / «… 2nd Season»: 0,939).
 `AnimeProviderManager.title_similarity()` da 0 si no coinciden los números del título («2nd»,
 «Season 2» y «II» cuentan igual). La usan `find_saved_duplicate()`, `match_animes_from_search()` y
-`resolve_anime_in_provider()`; `filter_animes_by_title()` no, a propósito, porque eso es buscar.
+`resolve_anime_in_provider()`; `filter_items_by_title()` no, a propósito, porque eso es buscar.
 Nunca un `SequenceMatcher` suelto.
 
 ### R20. Todo widget de CustomTkinter lleva `font=`, aunque no tenga texto
@@ -1030,9 +1088,9 @@ conservada nueva con hover propio, igual.
 
 ### R23. Una celda nueva de `PosterGrid` pide 200 px un instante
 
-Al repintar, el contenido encoge y el lienzo recorta el desplazamiento a 0. `__show_rec_items()` fija
-el `minsize` de la fila de la rejilla mientras repinta. ⚠️ El paginador de las vistas no lo hace:
-allí cambiar de página puede devolverte arriba.
+Al repintar, el contenido encoge y el lienzo recorta el desplazamiento a 0. `RecommendationsTab` fija
+el `minsize` de la fila de la rejilla mientras repinta. «Buscar» hace lo contrario a propósito: con cada
+página vuelve arriba.
 
 ### R24. `load_mpv()` solo desde un hilo daemon
 
@@ -1052,7 +1110,8 @@ las carátulas, y la sinopsis se salía por la derecha.
 - Toda medida pasa por **`Metrics.to_logical(widget, px)`** antes de compararla o de reenviarla.
 - `geometry()` de CTk escala el **tamaño** pero no la **posición**. Con medidas físicas de los dos, la
   de `tkinter.Tk` (trampa 28).
-- `grid_columnconfigure(minsize=…)` no lo escala nadie: va en físicos.
+- `grid_columnconfigure(minsize=…)` no lo escala nadie: va en físicos. Para dar ancho a una columna,
+  `Metrics.strut()`, un marco invisible.
 - La fuente escalada se redondea a píxeles enteros y puede salir **más ancha** que en proporción (19 px
   al 125 % son 24, no 23,75). Por eso `Theme.ellipsize()` mide con la fuente que se va a pintar.
 
@@ -1087,6 +1146,18 @@ espera a Tk y Tk, dentro de `Thread.start()`, a que arranque: la aplicación se 
 es para código ajeno que lanza un hilo por dentro, como `mpv.MPV()`. ✅ Provocada la coincidencia, la
 0.5.2 se congelaba al abrir la segunda o la tercera ficha; sin provocarla, 0 veces en 111. Se comprueba
 con `git grep "threading.Thread(" -- src`: solo debe salir `threads.py`.
+
+### R29. Lo que llega de un hilo no se pinta en el otro medio
+
+Entre pedir una ficha y que llegue, el usuario puede haberse pasado del anime al manga. Quien vaya a abrir una ficha o a
+cambiar de vista desde un hilo mira antes `main_window.current_media`: si no, un anime se pintaría encima de la portada de
+manga. Lo que solo repinta su propia página conservada no lo necesita.
+
+### R30. Las carátulas de manga no pasan por `utils.py`
+
+El mismo *slug* es un anime y un manga: `one-piece.jpg` ya es del anime. Las de manga van en `resources/images/manga/` con
+`CoverStore` (`utils/covers.py`), por número de obra. Con las funciones de siempre, la purga de un medio borraría las del
+otro (trampa 11) y cada ficha enseñaría la carátula ajena.
 
 ---
 

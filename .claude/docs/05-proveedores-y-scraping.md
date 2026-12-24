@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-10-28 · rama `release/0.5.0` · último commit de código **`7bbbb3c`** |
-| **Última revisión** | 2026-12-24 (**0.5.4**): §3b gana «La ficha nueva», que JKAnime publicó ese día a medio hacer. Antes, 2026-11-08 (**trampas de los sitios**): llegan desde [10](10-invariantes-y-trampas.md) las 12 trampas que son comportamiento de los sitios, no del código, con su síntoma y su invariante: §3 gana «Historia principal» y «Predecesor» no son precuelas, el array de relaciones con `]` y los géneros del catálogo con **O**; §3b, las seis de JKAnime (las dos imágenes de la portada, las rejillas vacías del directorio, el slug frente al id numérico, los `<h5>` con el mismo `id`, el paréntesis que no es formato y el 429 del directorio), fundidas con los apartados que ya las explicaban; §5b, el mismo slug que en el otro proveedor es otro anime; y §9 estrena **«Cabeceras: cada hoster quiere las suyas»** (zilla y su `Sec-Fetch-Site`, y lo que un hoster exige y otro rechaza). Antes, 2026-10-28 (**versión 0.5.0**): §1 gana el **cuarto atributo obligatorio** (`PROVIDER_SHORT_NAME`), el atributo opcional `RELATIONS_CARRY_FORMAT` y **dos métodos no abstractos** (`get_anime_relations` y `genre_filters`, con su gancho `_genre_from_slug`); §3 gana **«Relaciones, formato y géneros»** (los códigos de `relations`, `category.malId`, el recorte del array y el *fallback* al DOM; el catálogo y sus géneros con **O**); §3b gana **«Temporadas y relacionados»** (la sección con `id` repetidos, el paréntesis que no siempre es formato, la ficha ligera de **una** petición y el 429 del directorio). Antes, 2026-10-20 (**reproductor in-app**): **§9 nuevo**, los **hosters**: qué entrega cada uno, con qué cabeceras y con qué caducidad, por qué la resolución **no** es un método de `AnimeProvider` y cómo se diagnostica uno que dejó de resolver. §6 gana la fila que remite allí. JKAnime convierte en absolutas las URLs de servidor relativas (Okru, `urljoin`). Antes, 2026-08-16: `PROVIDER_ID` deja de ser una cadena y pasa a ser **`AnimeProviderId`** (§1); `provider_info()` nuevo; el fallback ahora **estampa** quién respondió (§5) |
-| **Cubre** | `src/APIs/common/animeProviderMgr.py`, `src/APIs/common/models.py`, `src/APIs/animeav1/animeav1.py`, `src/APIs/animeflv/animeflv.py`, `src/APIs/jkanime/jkanime.py`, `src/APIs/resolvers/` |
+| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
+| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): los proveedores de anime están en `APIs/anime/`, la identidad se comprueba en `provider_base.py`, la ficha da tres datos más para el puente y AnimeFLV consta como cerrado. **Los sitios de manga, en [14 §1](14-manga.md)** |
+| **Cubre** | `src/APIs/common/provider_base.py`, `src/APIs/common/animeProviderMgr.py`, `src/APIs/common/models.py`, `src/APIs/anime/animeav1/animeav1.py`, `src/APIs/anime/animeflv/animeflv.py`, `src/APIs/anime/jkanime/jkanime.py`, `src/APIs/resolvers/` |
 
 Procedencia: ✅ verificado en ejecución contra los sitios reales el 2026-07-28 · 📖 leído en código ·
 ⚠️ sin verificar.
@@ -13,7 +13,8 @@ Procedencia: ✅ verificado en ejecución contra los sitios reales el 2026-07-28
 
 ## 1. El contrato `AnimeProvider`
 
-📖 `animeProviderMgr.py:26-176`.
+📖 `animeProviderMgr.py`. 🆕 *(0.6.0)* La identidad —los cuatro atributos, su validación, `provider_info()` e
+`is_available()`— está en `ProviderBase` (`provider_base.py`), que comparte con los proveedores de manga.
 
 ```python
 class MiProveedor(AnimeProvider):
@@ -33,7 +34,7 @@ class MiProveedor(AnimeProvider):
     def get_anime_info(self, anime_id) -> AnimeInfo | None: ...
 ```
 
-**Cinco métodos abstractos**, ni uno más. `is_available(timeout=5.0)` (`:165-175`) tiene
+**Cinco métodos abstractos**, ni uno más. `is_available(timeout=5.0)` tiene
 implementación por defecto (un `GET BASE_URL`) y es opcional sobrescribirla.
 
 🆕 **Y desde el 2026-10-28, dos métodos no abstractos más**, que un proveedor sobrescribe solo si le
@@ -41,8 +42,8 @@ compensa:
 
 | Método | Por defecto | Quién lo sobrescribe |
 |---|---|---|
-| `get_anime_relations(anime_id)` (`:122-132`) | `get_anime_info(anime_id)` | **JKAnime**: su ficha completa cuesta dos peticiones (la página y el POST de episodios) y para leer relaciones basta la primera ([§3b](#3b-jkanime--las-dos-técnicas-a-la-vez-2026-08-06)) |
-| `genre_filters(genres)` (`:134-152`), **sin red** | traduce cada slug con `_genre_from_slug()` (`:154-163`), que es `AnimeGenreFilter(slug)`; lo que no tenga equivalente se descarta con **un** aviso por (proveedor, slug) y sesión | **JKAnime** sobrescribe solo el gancho `_genre_from_slug` con `_GENRES_FROM_SLUG`, la inversa de su tabla de traducción |
+| `get_anime_relations(anime_id)` | `get_anime_info(anime_id)` | **JKAnime**: su ficha completa cuesta dos peticiones (la página y el POST de episodios) y para leer relaciones basta la primera ([§3b](#3b-jkanime--las-dos-técnicas-a-la-vez-2026-08-06)) |
+| `genre_filters(genres)`, **sin red** | traduce cada slug con `_genre_from_slug()`, que es `AnimeGenreFilter(slug)`; lo que no tenga equivalente se descarta con **un** aviso por (proveedor, slug) y sesión | **JKAnime** sobrescribe solo el gancho `_genre_from_slug` con `_GENRES_FROM_SLUG`, la inversa de su tabla de traducción |
 
 `get_anime_relations` devuelve una ficha **sin garantía de episodios**: sirve para título, formato,
 póster y relacionados. Lo usa el recorrido de la franquicia (`gui/franchise_service.py`,
@@ -51,11 +52,11 @@ la ficha **traen su propio formato** (hoy solo JKAnime): es lo que permite al se
 ficha a ese sitio para completar los formatos que no sabe otro.
 
 En el manager, sus dos wrappers **validan el proveedor** antes de nada (trampa 10): 
-`get_anime_relations(anime_id, provider_id)` (`:396-411`) va **siempre** con `strict=True` y sin
+`get_anime_relations(anime_id, provider_id)` va **siempre** con `strict=True` y sin
 parámetro `strict` —un slug solo significa algo en el sitio que lo dio— y `genre_filters(genres,
-provider_id)` (`:427-438`) devuelve `[]` si el proveedor no está registrado.
+provider_id)` devuelve `[]` si el proveedor no está registrado.
 
-🆕 `provider_info()` (`:65-72`) es un `classmethod` **ya implementado**: devuelve un `ProviderInfo`
+🆕 `provider_info()` es un `classmethod` **ya implementado**: devuelve un `ProviderInfo`
 construido desde los 4 atributos de clase. No hay que escribirlo, y es lo que consume la GUI para
 poblar el desplegable — así no existe en ningún sitio una lista paralela de nombres que mantener.
 
@@ -68,38 +69,38 @@ que **elegirlo bien es una decisión permanente**.
 
 ### Validación en `__init_subclass__`
 
-✅ Verificado. `:50-63`. Dos comprobaciones, las dos **en el momento del import**, no al usar la clase:
+✅ Verificado. Dos comprobaciones, las dos **en el momento del import**, no al usar la clase:
 
 1. Falta cualquiera de los **4** atributos de clase (`PROVIDER_SHORT_NAME` desde el 2026-10-28) →
    `NotImplementedError: Incompleto debe definir el atributo de clase 'PROVIDER_ID'`
-2. 🆕 `PROVIDER_ID` no es un miembro de `AnimeProviderId` (`:71-75`) →
+2. 🆕 `PROVIDER_ID` no es un miembro de `AnimeProviderId` →
    `NotImplementedError: MiProveedor.PROVIDER_ID debe ser un miembro de AnimeProviderId, no str`
 
 La segunda existe porque el registro **indexa por enum**: dejar ahí la cadena `"misitio"` registraría
 el proveedor bajo una clave que nadie busca, y el fallo no aparecería hasta el primer `get()` fallido
 —probablemente en otra sesión, y sin relación aparente con la causa—.
 
-> ✅ **Trampa poco intuitiva**: la condición es `if ABC not in cls.__bases__` (`:52`). Solo
-> `AnimeProvider` lista `ABC` entre sus bases directas. Por tanto **cualquier** subclase —incluida una
-> clase base intermedia que quieras dejar abstracta— está obligada a definir los 4 atributos.
-> No puedes hacer `class ProveedorHTMLBase(AnimeProvider): ...` sin darle valores de relleno.
+> ✅ **Trampa poco intuitiva**: la condición es `if ABC not in cls.__bases__`. Una clase base intermedia está obligada a
+> definir los 4 atributos **salvo que liste `ABC` entre sus bases**: `class ProveedorHTMLBase(AnimeProvider, ABC)`.
 
 ### Reglas que toda implementación debe cumplir
 
-1. 📖 Devolver **siempre** tipos de `APIs.common.models`, nunca tipos propios del sitio (`:27-30`).
+1. 📖 Devolver **siempre** tipos de `APIs.common.models`, nunca tipos propios del sitio.
 2. 📖 Las búsquedas devuelven **`Tuple[List[AnimeInfo], int]`** = (resultados, última página).
 3. 📖 Si el sitio usa slugs de género distintos a `AnimeGenreFilter`, **traducirlos dentro del
-   proveedor** (`:31-35`). Quien llama siempre pasa el enum común.
+   proveedor**. Quien llama siempre pasa el enum común.
 4. ⚠️ *No escrito en el contrato, pero asumido por la GUI*: en los **listados**, `synopsis`, `genres`
    y `episodes` valen `None`; solo `get_anime_info` los rellena. La precarga de recientes
-   (`main_window.py:296`) y `recentAnimes.py:87` dependen de ello.
+   (`main_window.py`) y `recentAnimes.py` dependen de ello.
 5. 🆕 *(2026-10-28)* En la **ficha** (`get_anime_info` / `get_anime_relations`), `related` es una
    lista —`[]` si el anime no tiene relacionados— y `format` el formato, o `None` si no se reconoce.
    **`related = None` significa «este proveedor no sabe dar relaciones»** (AnimeFLV, y todos los
    listados): la ficha distingue «no tiene» de «no lo sé» y en el segundo caso **no pinta la pestaña**.
    Lo que no sea precuela, secuela o versión alternativa se traduce a `OTHER` **dentro del proveedor**
    (§3: «Historia principal» y «Predecesor» **no** son precuelas).
-6. 🆕 **No rellenes `AnimeInfo.provider_id`.** Lo estampa el manager al responder (§5), que es el único
+6. 🆕 *(0.6.0)* Si el sitio los da, la **ficha** rellena también `mal_id`, `year` y `alt_titles`: con ellos se encuentra el
+   manga de ese anime ([14 §6.2](14-manga.md)). AnimeAV1 da los tres; JKAnime, los dos últimos y solo con su ficha antigua.
+7. 🆕 **No rellenes `AnimeInfo.provider_id`.** Lo estampa el manager al responder (§5), que es el único
    que sabe cuál de los proveedores acabó contestando cuando entra el fallback. Un proveedor que lo
    rellenara a mano mentiría en cuanto alguien llamara a su método directamente.
 
@@ -114,23 +115,23 @@ el proveedor bajo una clave que nadie busca, y el fallo no aparecería hasta el 
 |---|---|---|---|
 | `PROVIDER_ID` | `AnimeProviderId.ANIMEAV1` | `AnimeProviderId.JKANIME` | `AnimeProviderId.ANIMEFLV` |
 | `PROVIDER_ID.value` (lo que se persiste) | `animeav1` | `jkanime` | `animeflv` |
-| `BASE_URL` | `https://animeav1.com` | `https://jkanime.net` | `https://www3.animeflv.net` |
+| `BASE_URL` | `https://animeav1.com` | `https://jkanime.net` | `https://www3.animeflv.net` · ⚠️ **cerrado** según el usuario (2026-12-24); no contesta |
 | 🆕 `PROVIDER_SHORT_NAME` | `AV1` | `JK` | `FLV` |
 | Tecnología del sitio | **SvelteKit** | **Laravel** | HTML clásico |
 | Técnica de parseo | regex sobre payload JS + DOM | **las dos**: CSS en portada/búsqueda/ficha, payload JS en directorio y episodios | selectores CSS |
 | Formato de `anime_id` | slug: `one-piece` | slug: `one-piece` | slug: `one-piece-tv` |
 | `get_recent_animes` | ✅ 20 resultados | ✅ 49 resultados | ✅ 24 resultados |
 | `get_anime_info` | ✅ 1171 eps, 4 géneros | ✅ 1172 eps (One Piece); 148 eps y 4 géneros en Hunter x Hunter | ✅ 1167 eps, 7 géneros |
-| **Orden de `episodes`** | ✅ **ascendente** 1…N (`:227`) | ✅ **ascendente** 1…N | ✅ **descendente** N…1 (`:222-223`) |
+| **Orden de `episodes`** | ✅ **ascendente** 1…N | ✅ **ascendente** 1…N | ✅ **descendente** N…1 |
 | `search_animes_by_query` | ✅ 19 res., `last_page=1` | ✅ 22 res. («one piece»), `last_page=1`, **tope 30** | ✅ 12 res., `last_page=1` |
 | ¿La búsqueda pagina? | ⚠️ no en la práctica | ❌ **no, por diseño** (rejilla 6×5) | ⚠️ no en la práctica |
 | `search_..._by_genres_and_order` | ✅ 20 res., `last_page=50` | ✅ 30 res., `last_page=58` (acción); catálogo de 4864 en 163 págs. | ✅ 24 res., `last_page=79` |
 | `get_anime_episode_servers` | ✅ 5 servidores | ✅ 3 servidores (varía por episodio) | ❌ **`[]`** |
-| Orden `ALFABÉTICAMENTE` | cliente, `sorted(title.lower())` (`:350-351`) | servidor, `filtro=nombre&orden=asc` | servidor, `&order=title` |
-| Orden `CALIFICACIÓN` | ⚠️ **no soportado**, avisa y devuelve el orden del sitio (`:352-357`) | ⚠️ se sirve con **popularidad**, que no es lo mismo | servidor, `&order=rating` |
+| Orden `ALFABÉTICAMENTE` | cliente, `sorted(title.lower())` | servidor, `filtro=nombre&orden=asc` | servidor, `&order=title` |
+| Orden `CALIFICACIÓN` | ⚠️ **no soportado**, avisa y devuelve el orden del sitio | ⚠️ se sirve con **popularidad**, que no es lo mismo | servidor, `&order=rating` |
 | Filtrar por varios géneros | ✅ sí, repite `genre=` | ❌ **solo el primero** (el `<select>` del sitio es de selección única) | ✅ sí |
 | Traducción de géneros | ❌ no la necesita | ✅ **10 de 40** | ❌ no la necesita |
-| Reintentos en `get_anime_info` | 3, timeout 5 s, `sleep(1)` (`:201-276`) | ninguno (1 intento) | 3, timeout 2 s, `sleep(1)` (`:186-233`) |
+| Reintentos en `get_anime_info` | 3, timeout 5 s, `sleep(1)` | ninguno (1 intento) | 3, timeout 2 s, `sleep(1)` |
 | 🆕 `related` / `format` de la ficha | payload `relations` + `category.malId`; **sin formato** en la relación, **con** año y póster | sección «Temporadas y relacionados» + `li[rel='tipo']`; **con** formato en la relación, sin año ni póster | ❌ `None` (no sabe darlas) |
 | 🆕 `get_anime_relations` | = `get_anime_info` (1 GET, **3 reintentos**) | **1 GET**, sin el POST | = `get_anime_info` |
 | 🆕 Varios géneros en el catálogo | se combinan con **O** | solo el primero | ⚠️ sin comprobar |
@@ -148,7 +149,7 @@ el proveedor bajo una clave que nadie busca, y el fallo no aparecería hasta el 
 
 ## 3. AnimeAV1 — el payload de hidratación
 
-📖 `animeav1.py:1-8` y `:34`. El sitio no sirve HTML navegable por selectores estables: SvelteKit
+📖 `animeav1.py`. El sitio no sirve HTML navegable por selectores estables: SvelteKit
 inyecta los datos como **objeto JS (no JSON estricto)** dentro de un `<script>` que contiene
 `kit.start(app, element, {`.
 
@@ -201,13 +202,13 @@ downloads:{SUB…
 
 | Campo de `AnimeInfo` | Origen | Línea | Verificado |
 |---|---|---|---|
-| `title` | **payload** `re.search(r'title:\s*"(.+?)",')` | `:199,203-204` | ✅ `"One Piece"` |
-| `synopsis` | **payload** `r'synopsis:\s*"(.*?)",'` + des-escape `\n` y `\"` | `:200,205-206` | ✅ |
-| `episodes` | **payload** `r'episodesCount:\s*(\d+),'` → `[1..N]` | `:201,207-208,227` | ✅ 1171 |
-| `poster` | **DOM** `main figure img` → `src` | `:219-220` | ✅ (en el payload es `poster:null`) |
-| `genres` | **DOM** `main a[href*='genre=']` → `?genre=` | `:222`, `:314-331` | ✅ `['accion','aventura','fantasia','shounen']` |
-| `id` | el `anime_id` que se pasó | `:230` | ✅ |
-| servidores | **payload** `r"embeds:\s*.*?SUB:\s*(\[.*?\])"` | `:148` | ✅ 5 servidores |
+| `title` | **payload** `re.search(r'title:\s*"(.+?)",')` | `:225` | ✅ `"One Piece"` |
+| `synopsis` | **payload** `r'synopsis:\s*"(.*?)",'` + des-escape `\n` y `\"` | `:226` | ⚠️ se corta en la primera comilla escapada seguida de coma (*Fool Night*): **B21**, [12 §4](12-deuda-tecnica-y-roadmap.md) |
+| `episodes` | **payload** `r'episodesCount:\s*(\d+),'` → `[1..N]` | `:227` | ✅ 1171 |
+| `poster` | **DOM** `main figure img` → `src` | `:250-251` | ✅ (en el payload es `poster:null`) |
+| `genres` | **DOM** `main a[href*='genre=']` → `?genre=` | `:253`, `:315` | ✅ `['accion','aventura','fantasia','shounen']` |
+| `id` | el `anime_id` que se pasó | `:264` | ✅ |
+| servidores | **payload** `r"embeds:\s*.*?SUB:\s*(\[.*?\])"` | `:176` | ✅ 5 servidores |
 
 > ⚠️ **Nota**: los géneros **están en el payload** (`genres:[{…,slug:"accion",…}]`) pero el código los
 > saca del **DOM**. Si algún día el DOM cambia y el payload no, hay un origen alternativo ya
@@ -215,27 +216,27 @@ downloads:{SUB…
 
 ### Fallbacks al DOM
 
-📖 `:210-222`. Si el payload no da un campo:
+📖 Si el payload no da un campo:
 
 | Campo | Fallback | Línea |
 |---|---|---|
-| `title` | `main h1`; si tampoco, `str(anime_id)` | `:189-191` |
-| `synopsis` | `main div.entry p` → `main article p`; si no, `None` | `:193-195` |
-| `episodesCount` | `__count_episodes_from_dom`: `max` de los `/media/{id}/{n}` del DOM | `:202-203`, `:311-324` |
+| `title` | `main h1`; si tampoco, `str(anime_id)` | `:242-244` |
+| `synopsis` | `main div.entry p` → `main article p`; si no, `None` | `:246-248` |
+| `episodesCount` | `__count_episodes_from_dom`: `max` de los `/media/{id}/{n}` del DOM | `:363-374` |
 
 ### Parseo de tarjetas de listado
 
-📖 `__parse_anime_cards` (`:242-276`): `main article` → `a[href*='/media/']` → `h3` (título) →
+📖 `__parse_anime_cards` (`:301-334`): `main article` → `a[href*='/media/']` → `h3` (título) →
 `figure img` (póster). **Descarta** los enlaces a episodio concreto: si tras quitar `/media/` el
-resto contiene `/`, se salta (`:259`). Deduplica con `seen_ids`.
+resto contiene `/`, se salta (`:317`). Deduplica con `seen_ids`.
 
-📖 `__get_last_page` (`:278-290`): `max` de todos los `?page=N` de la página, sin depender del
+📖 `__get_last_page` (`:337-344`): `max` de todos los `?page=N` de la página, sin depender del
 paginador. ✅ Devolvió 50 para acción+aventura.
 
 ### Relaciones, formato y géneros 🆕 *(2026-10-28, versión 0.5.0)*
 
 ✅ Inventariado el 2026-10-28 contra 9 fichas reales y cotejado con la etiqueta del DOM de cada
-tarjeta. 📖 `animeav1.py:39-63` (tablas) y `:371-497` (extracción).
+tarjeta. 📖 `animeav1.py:39-63` (tablas) (extracción).
 
 **Relacionados** — el payload que `get_anime_info` **ya descarga** trae al final un array:
 
@@ -265,7 +266,7 @@ cuatro tipos), y un código de AnimeAV1 que no esté en la tabla cae en `OTHER` 
 en excepción.
 
 - **El array se recorta contando corchetes y respetando las cadenas** (`__extract_js_array`,
-  `:464-497`). 🔴 **Trampa** ✅: `relations` es JavaScript, no JSON, y sus títulos pueden llevar `]`
+  `animeav1.py`). 🔴 **Trampa** ✅: `relations` es JavaScript, no JSON, y sus títulos pueden llevar `]`
   («[Oshi no Ko]») y `\"`. **Síntoma con una regex perezosa hasta `]`**: el array se corta en el
   primer título con corchete y se pierden **en silencio** todos los relacionados siguientes.
   **Invariante**: recortar contando corchetes y respetando las cadenas, y des-escapar cada cadena con
@@ -276,14 +277,14 @@ en excepción.
   con el `id` de `destination` (`COVER_URL`, `:30`), gratis y sin petición extra.
 - **La relación no trae formato**: el de cada relacionado solo se sabe abriendo su ficha, o
   preguntando a otro sitio (`RELATIONS_CARRY_FORMAT` queda en `False`).
-- **Fallback**: si el payload no trae `relations`, `__extract_relations_from_dom` (`:430-462`) lee la
+- **Fallback**: si el payload no trae `relations`, `__extract_relations_from_dom` (`:465-497`) lee la
   sección «Relacionados» del DOM (`main h2` → `section` → `article`, con `header h3`, `header span`,
   `a[href^='/media/']` e `img`). ✅ Probado offline: da **exactamente** lo mismo que el payload en 3
   fichas (29 relacionados en One Piece). ⚠️ No se ha visto actuar en vivo.
 - Sin sección, `related = []` (no `None`): AnimeAV1 **sí sabe** dar relaciones.
 
 **Formato del propio anime** — `category:{id:…,name:"TV Anime",slug:"tv-anime",malId:"TV"}`, leído
-de **`malId`**, que es un código estable (`__extract_format`, `:371-384`):
+de **`malId`**, que es un código estable (`__extract_format`, `:377-419`):
 
 | `malId` | `AnimeFormat` |
 |---|---|
@@ -318,7 +319,7 @@ no se investigaron. Ningún resultado de búsqueda trae sus géneros (la tarjeta
 
 ## 3b. JKAnime — las dos técnicas a la vez *(2026-08-06)*
 
-✅ Verificado contra el sitio real. `jkanime.py:1-19` explica el porqué en el propio módulo.
+✅ Verificado contra el sitio real. `jkanime.py` explica el porqué en el propio módulo.
 
 **Lo que hay que entender antes de tocarlo**: jkanime.net **no se parsea de una sola manera**.
 Es la primera vez en el proyecto que un proveedor mezcla las dos técnicas, y confundirlas es
@@ -448,7 +449,7 @@ devuelve de la Z a la A:
 
 ### Temporadas y relacionados 🆕 *(2026-10-28, versión 0.5.0)*
 
-✅ Inventariado el 2026-10-28. 📖 `jkanime.py:69-87` (tablas) y `:482-553` (extracción).
+✅ Inventariado el 2026-10-28. 📖 `jkanime.py` (tablas) (extracción).
 
 La ficha trae una sección `<h3>Temporadas y relacionados</h3>` con bloques
 `<h5 id="aditional">Secuela</h5>` seguidos de `<a href="https://jkanime.net/<slug>/">Título (Serie)</a><br>`.
@@ -473,11 +474,11 @@ La ficha trae una sección `<h3>Temporadas y relacionados</h3>` con bloques
 - **Formato del propio anime**: `<li rel="tipo"><span>Tipo:</span> Serie</li>`, el primero de los
   dos (`__extract_format`).
 
-**La ficha ligera es una petición.** `get_anime_info` = `__get_anime_page()` (`:317-359`, la página)
-**+** el POST de episodios con CSRF; `get_anime_relations` (`:303-310`) se queda en la primera. ✅
+**La ficha ligera es una petición.** `get_anime_info` = `__get_anime_page()` (`:323-371`, la página)
+**+** el POST de episodios con CSRF; `get_anime_relations` (`:309-316`) se queda en la primera. ✅
 Medido: el recorrido de SnK (7 temporadas) son **6 GET y ningún POST**.
 
-**Géneros al enum común**: `_genre_from_slug` (`:365-372`) usa `_GENRES_FROM_SLUG` (`:56`), la inversa
+**Géneros al enum común**: `_genre_from_slug` (`:377-384`) usa `_GENRES_FROM_SLUG` (`:62`), la inversa
 de `_GENRE_TRANSLATIONS`: `colegial` → `ESCOLARES`, `sci-fi` → `CIENCIA_FICCIÓN`, `autos` → `CARRERAS`,
 `nios` → `INFANTIL`. El directorio admite **un solo** género, así que «Te puede interesar» busca por el
 primero.
@@ -519,26 +520,26 @@ sé») y la ficha no enseña la pestaña de temporadas; solo ganó `PROVIDER_SHO
 
 | Uso | Selector | Línea |
 |---|---|---|
-| Tarjetas (búsqueda/browse) | `div.Container ul.ListAnimes li article` | `:46`, `:96` |
-| Tarjetas (portada) | `ul.ListAnimes li article` | `:163` |
-| Paginación | `div.Container div.NvCnAnm ul.pagination li` | `:45`, `:95` |
-| `id` de la tarjeta | `div.Description a.Button` → `href[1:]` sin prefijo `anime/` | `:63`, `:112`, `:172` |
-| Título de la tarjeta | `div.Title` (`.string`) | `:64`, `:113`, `:173` |
-| Póster de la tarjeta | `div.Image figure img` → `src` | `:65`, `:114`, `:174` |
-| Título de la ficha | `div.Container h1.Title` | `:196` |
-| Póster de la ficha | `div.Image figure img` | `:197` |
-| Sinopsis | `div.Description p` | `:198` |
-| Géneros | `main.Main section.WdgtCn nav.Nvgnrs a` → `href.split("=")[1]` | `:201-205` |
-| Episodios | `<script>` con `var anime_info = [` y `var episodes = [` | `:214-219` |
-| Servidores | `<script>` con `var videos = {` → `json["SUB"]` | `:136-138` |
+| Tarjetas (búsqueda/browse) | `div.Container ul.ListAnimes li article` | `:52`, `:101` |
+| Tarjetas (portada) | `ul.ListAnimes li article` | `:162` |
+| Paginación | `div.Container div.NvCnAnm ul.pagination li` | `:51`, `:100` |
+| `id` de la tarjeta | `div.Description a.Button` → `href[1:]` sin prefijo `anime/` | — |
+| Título de la tarjeta | `div.Title` (`.string`) | `:70`, `:118`, `:172` |
+| Póster de la tarjeta | `div.Image figure img` → `src` | `:71`, `:119`, `:173` |
+| Título de la ficha | `div.Container h1.Title` | `:194` |
+| Póster de la ficha | `div.Image figure img` | `:195` |
+| Sinopsis | `div.Description p` | `:196` |
+| Géneros | `main.Main section.WdgtCn nav.Nvgnrs a` → `href.split("=")[1]` | — |
+| Episodios | `<script>` con `var anime_info = [` y `var episodes = [` | `:212-217` |
+| Servidores | `<script>` con `var videos = {` → `json["SUB"]` | `:139-141` |
 
-> ✅ **Asimetría intencionada del póster**: `get_recent_animes` (`:174`) y `get_anime_info` (`:197`)
-> **prefijan** `BASE_URL`; las dos búsquedas (`:65`, `:114`) **no**. Es correcto: verificado que en la
+> ✅ **Asimetría intencionada del póster**: `get_recent_animes` (`:173`) y `get_anime_info` (`:195`)
+> **prefijan** `BASE_URL`; las dos búsquedas **no**. Es correcto: verificado que en la
 > portada el `src` es relativo (`/uploads/animes/covers/4388.jpg`) y en `/browse` es absoluto
 > (`https://animeflv.net/uploads/…`). **No "arregles" esta inconsistencia sin comprobarlo.**
 
 > ✅ **Rotura activa**: `get_anime_episode_servers` devuelve `[]` porque el marcador `var videos = {`
-> (`:136`) ya no aparece en `/ver/{slug}-{n}`. El usuario confirma que **el sitio está caído / en
+> ya no aparece en `/ver/{slug}-{n}`. El usuario confirma que **el sitio está caído / en
 > desuso**; no se invierte más esfuerzo en diagnosticarlo. Los otros 4 métodos seguían respondiendo
 > el 2026-07-28.
 
@@ -546,12 +547,12 @@ sé») y la ficha no enseña la pestaña de temporadas; solo ganó `PROVIDER_SHO
 
 ## 5. Semántica exacta del fallback
 
-📖 `call_with_fallback` (`:293-334`). ✅ **Todos los casos de esta sección verificados** con
+📖 `call_with_fallback`. ✅ **Todos los casos de esta sección verificados** con
 proveedores falsos (`Boom` lanza excepción, `Empty` devuelve vacío, `Good` devuelve datos).
 
 ### Qué cuenta como «resultado vacío»
 
-📖 `__is_empty_result` (`:285-291`):
+📖 `__is_empty_result`:
 
 | Valor devuelto | ¿Vacío? |
 |---|---|
@@ -563,7 +564,7 @@ proveedores falsos (`Boom` lanza excepción, `Empty` devuelve vacío, `Good` dev
 
 ### Orden de intento
 
-📖 `_ordered_providers` (`:249-259`): primero el `provider_id` pedido (o el por defecto), luego
+📖 `_ordered_providers`: primero el `provider_id` pedido (o el por defecto), luego
 **todos los demás por orden de registro**.
 
 ✅ Orden de registro actual (`main_window.py`), verificado el 2026-08-06:
@@ -585,23 +586,23 @@ estaba muerta, así que en la práctica no había fallback. Ahora la primera par
 
 | Wrapper | Línea | Si todos fallan |
 |---|---|---|
-| `get_recent_animes` | `:340-342` | **`[]`** |
-| `get_anime_info` | `:344-348` | **`None`** |
-| `search_animes_by_query` | `:363-368` | **`([], 1)`** ⚠️ el `1` es constante, no la página real |
-| `search_animes_by_genres_and_order` | `:370-375` | **`([], 1)`** ⚠️ ídem |
-| `get_anime_episode_servers` | `:377-382` | **`[]`** |
-| `call_with_fallback` directo | `:334` | **`(None, None)`** |
+| `get_recent_animes` | — | **`[]`** |
+| `get_anime_info` | — | **`None`** |
+| `search_animes_by_query` | — | **`([], 1)`** ⚠️ el `1` es constante, no la página real |
+| `search_animes_by_genres_and_order` | — | **`([], 1)`** ⚠️ ídem |
+| `get_anime_episode_servers` | — | **`[]`** |
+| `call_with_fallback` directo | — | **`(None, None)`** |
 
 **El manager nunca lanza excepciones** desde estos wrappers. `UnknownProviderError` solo sale de
-`get()` (`:196-203`) y `set_default()` (`:188-191`), que la GUI no usa.
+`get()` y `set_default()`, que la GUI no usa.
 
 ⚠️ Ojo: `set_default()` **sí** la lanza, y `__apply_saved_provider_preference` la captura a propósito
-(`main_window.py:270-275`) — una preferencia guardada que apunte a un proveedor retirado del código no
+(`main_window.py`) — una preferencia guardada que apunte a un proveedor retirado del código no
 puede impedir arrancar.
 
 ### 🆕 El sello del proveedor *(2026-08-16)*
 
-📖 `__stamp_provider` (`:262-283`), llamado desde `call_with_fallback` en `:325`, **justo antes de
+📖 `__stamp_provider`, llamado desde `call_with_fallback`, **justo antes de
 devolver**. Escribe el `AnimeProviderId` de quien realmente respondió sobre cada `AnimeInfo` del
 resultado.
 
@@ -617,12 +618,12 @@ respondiendo cuando entra el fallback, y así los proveedores no tienen que acor
 
 *Consecuencia útil*: un `AnimeInfo` ya sabe de dónde viene, así que quien lo abra no tiene que
 arrastrar el `provider_id` por parámetro. Es lo que permite que `AnimeWindowViewer` caiga a
-`anime_info.provider_id` (`anime_window.py:303`) en vez de asumir el predeterminado — que era lo que
+`anime_info.provider_id` (`anime_window.py`) en vez de asumir el predeterminado — que era lo que
 hacía antes al abrir un anime **precargado**, y mentía si lo había servido otro.
 
 ### `strict=True`
 
-📖 `:308-309` → `providers_to_try = providers_to_try[:1]`. Desactiva el fallback: solo se intenta el
+📖 `providers_to_try = providers_to_try[:1]`. Desactiva el fallback: solo se intenta el
 primer proveedor de la lista ordenada. ✅ Verificado que con `strict=True` sobre un proveedor que
 explota, el wrapper devuelve el valor vacío correspondiente sin probar a nadie más.
 
@@ -670,7 +671,7 @@ en un anime guardado dejaría de resolver. Con fallback degrada a una petición 
 >
 > ✅ **El orden de prioridad ya está implementado** (2026-08-16): desviación del desplegable >
 > `provider_id` en BD > pin > registro. Vive en `MainWindow.provider_for_saved_anime()`
-> (`main_window.py:345-372`) y lo consume `open_saved_anime()`. Detalle en
+> (`main_window.py`) y lo consume `open_saved_anime()`. Detalle en
 > [13 §8](13-selector-de-proveedor.md).
 
 ### Identidad de un anime entre proveedores
@@ -738,7 +739,7 @@ queda por debajo de `TITLE_MATCH_THRESHOLD`: es la [regla R19](10-invariantes-y-
 un slug.
 
 > 📌 `resolve_anime_in_provider` **valida** que el proveedor esté registrado y devuelve `None` con un
-> aviso (`:418-420`). Es la excepción entre los métodos del manager, y conviene copiar el patrón:
+> aviso. Es la excepción entre los métodos del manager, y conviene copiar el patrón:
 > los wrappers de `call_with_fallback` no validan y caen en la [trampa 10](10-invariantes-y-trampas.md).
 
 ---
@@ -748,7 +749,7 @@ un slug.
 | Síntoma en la app | Causa probable | Cómo confirmarlo |
 |---|---|---|
 | «No se pudo obtener la lista de animes recientes» | ambos proveedores devuelven `[]` | ejecutar el script de [09 §2](09-verificacion-y-pruebas.md) y mirar `len()` |
-| Ficha con **título = el slug** y sin sinopsis | el payload de SvelteKit cambió; entró el fallback DOM (`:189-191`) | comprobar si `__extract_svelte_payload` devuelve `None` |
+| Ficha con **título = el slug** y sin sinopsis | el payload de SvelteKit cambió; entró el fallback DOM | comprobar si `__extract_svelte_payload` devuelve `None` |
 | Ficha con **0 episodios** | falló `episodesCount:` **y** el conteo por DOM | buscar `episodesCount` en el HTML crudo |
 | Lista de episodios correcta pero **sin servidores** | regex `embeds:…SUB:` no casa, o el sitio está caído | buscar `embeds:` en el payload de `/media/{slug}/{n}` |
 | Sinopsis y géneros **vacíos solo en AnimeAV1** | el sospechoso es **el payload**, no los selectores | ver §3 |
@@ -820,7 +821,7 @@ puede acertar mal, mientras que aquí el encoding real del sitio es un hecho ver
 ([§2](#2-tabla-comparativa)), así que no se ha diagnosticado.
 
 > **Invariante**: debe haber **exactamente una** petición en `animeav1.py`, la de dentro de `_fetch`.
-> Comprobable con `git grep -nE "requests\.(get|post)|\.get\(url" -- src/APIs/animeav1/` → solo
+> Comprobable con `git grep -nE "requests\.(get|post)|\.get\(url" -- src/APIs/anime/animeav1/` → solo
 > la línea de `thread_session().get(url, **kwargs)`. *(Hasta el 2026-10-27 era `requests.get`.)*
 >
 > **Y el código no repara lo ya guardado**: al arreglarlo había 3 filas con la sinopsis rota en la BD
@@ -832,10 +833,10 @@ puede acertar mal, mientras que aquí el encoding real del sitio es un hecho ver
 
 Pasos detallados con checklist en [11 §3](11-playbooks.md). Resumen:
 
-0. 🆕 **Añadir su miembro a `AnimeProviderId`** (`models.py:18-31`). Su `value` es lo que quedará
+0. 🆕 **Añadir su miembro a `AnimeProviderId`** (`models.py:16-24`). Su `value` es lo que quedará
    escrito en la biblioteca de los usuarios: **elígelo bien, porque no se puede cambiar** sin dejar
    filas huérfanas.
-1. Crear `src/APIs/<sitio>/__init__.py` (vacío) y `src/APIs/<sitio>/<sitio>.py`.
+1. Crear `src/APIs/anime/<sitio>/__init__.py` (vacío) y `src/APIs/anime/<sitio>/<sitio>.py`.
 2. Cabecera de módulo obligatoria ([08 §1](08-convenciones-y-estilo.md)).
 3. `class MiSitio(AnimeProvider)` con `PROVIDER_ID` (**el miembro del enum**), `PROVIDER_NAME`,
    `BASE_URL` **y los 5 métodos**. `provider_info()` ya viene implementado.
@@ -844,7 +845,7 @@ Pasos detallados con checklist en [11 §3](11-playbooks.md). Resumen:
 6. Crear `MiSitioSingleton` siguiendo el patrón de `animeav1.py:361-367`.
 7. Registrarlo en `gui/main_window.py` (bloque de `register`), **decidiendo dónde**: el orden de
    registro es el orden del fallback.
-8. Añadir `APIs.<sitio>.<sitio>` a `hiddenimports` de `MiBibliotecaAnime.spec` ([trampa 12](10-invariantes-y-trampas.md)).
+8. Añadir `APIs.anime.<sitio>.<sitio>` a `hiddenimports` de `MiBibliotecaAnime.spec` ([trampa 12](10-invariantes-y-trampas.md)).
 9. Verificar con el script de [09 §2](09-verificacion-y-pruebas.md), incluido el **orden de
    `episodes`** (afecta al corte `[:25]` y a lo que se guarda en BD).
 
@@ -935,7 +936,7 @@ tarda **~20 s**. **Instantáneo → cabecera; ~20 s → origen caído.** Y si re
 cae a los **30 s**, por el tope propio del reproductor ([regla R15](10-invariantes-y-trampas.md)).
 
 **Invariante**: las cabeceras viajan en `MediaSource.headers` y `VideoPlayer.play()`
-(`video_player.py:680`) las pasa a mpv como `http_header_fields` —todas salvo `User-Agent`, que va a
+(`video_player.py`) las pasa a mpv como `http_header_fields` —todas salvo `User-Agent`, que va a
 su propiedad—. El cliente `curl` de mpv las aplica a **cada** petición, playlist y segmentos. Nunca se
 ponen solo en la petición del playlist.
 

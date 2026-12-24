@@ -12,15 +12,16 @@ internamente lo pedido usando [`.claude/COMO-PEDIR-TAREAS.md`](COMO-PEDIR-TAREAS
 
 1. **Tipo de tarea** — refactor · funcionalidad · bug · investigación · documentación · release.
    Determina el resto del encuadre.
-2. **¿Persiste algo?** Si roza `AnimeField`, `AnimeRecord` o la serialización: las migraciones son
+2. **¿Persiste algo?** Si roza `AnimeField`, `AnimeRecord`, las tablas de manga o la serialización: las migraciones son
    automáticas desde el 2026-07-30 (`validate_db_integrity()`, `docs/11 §2`), pero la BD del usuario
    tiene datos reales — hay que declarar el esquema bien y probar sobre una **copia**. Sigue siendo lo
    primero que hay que aclarar, y lo que más cambia el tamaño del trabajo.
 3. **Ficheros exactos y frontera de alcance.** Las 4 vistas de estado son casi idénticas línea por
-   línea: decide si la tarea afecta a una o a las cuatro.
-4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (**37** trampas y **28** reglas con su
+   línea: decide si la tarea afecta a una o a las cuatro. Y **¿anime, manga o los dos?**: las vistas y
+   las piezas de la ficha son las mismas.
+4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (**45** trampas y **30** reglas con su
    síntoma) **antes** de investigar desde cero; si lo que falla es un sitio o un hoster, también con
-   `docs/05`, y si es un script de verificación o una medición, con `docs/09 §6m`.
+   `docs/05` (o `docs/14`, si es de manga), y si es un script de verificación o una medición, con `docs/09 §6m`.
 5. **Nivel de verificación** — ejecutar la GUI · script en el scratchpad · solo lectura. No hay
    tests: si no se ejecuta, se entrega marcado como no verificado.
 6. **Diagnosticar vs. arreglar.** Ante un bug, por defecto ambas cosas; parar y consultar si el
@@ -44,7 +45,7 @@ el trabajo inservible. El protocolo existe para acertar a la primera, no para pe
 ## Descripción
 
 **BibliotecaAnime** es una aplicación de escritorio para Windows (Python 3.10+, `customtkinter`) que gestiona una
-biblioteca personal de anime. Obtiene los datos por *web scraping* de varios sitios de anime, los persiste en SQLite y
+biblioteca personal de anime **y de manga**. Obtiene los datos por *web scraping* de varios sitios, los persiste en SQLite y
 cachea los pósters en disco. Todo el estado es local; no hay backend propio.
 
 Desde el 2026-10-20 **reproduce los episodios dentro de la propia ventana**, con mpv incrustado
@@ -54,6 +55,9 @@ fallo— **siguen abriendo el navegador**, que es lo que hacía antes.
 Desde la **0.5.0** (2026-10-28) la ficha sabe de la **franquicia**: temporada anterior y siguiente en
 la cabecera, y pestañas —Episodios · Temporadas y relacionados · Te puede interesar— que **no salen a
 la red hasta que se abren**. Y cambiar de vista **conserva** la vista en vez de rehacerla (B13).
+
+Desde la **0.6.0** (2026-12-24) **se lee manga dentro de la aplicación**: se cambia de medio en el título de la barra
+lateral. Está resumido en *Manga*, más abajo; todo lo demás de este fichero es del anime o común.
 
 ---
 
@@ -97,7 +101,8 @@ El código de la GUI **nunca** habla con un sitio concreto. Todo pasa por tres p
 |---|---|
 | `APIs/common/models.py` | **Única fuente de verdad** de los tipos de dominio: `AnimeInfo`, `EpisodeInfo`, `ServerInfo`, `ProviderInfo` (dataclasses) y `AnimeProviderId`, `AnimeGenreFilter`, `AnimeOrderFilter` (enums). Ningún proveedor redefine estos tipos. |
 | `APIs/common/animeProviderMgr.py` | `AnimeProvider` (ABC con el contrato) + `AnimeProviderManager` (registro, selección y *fallback*). |
-| `APIs/animeav1/`, `APIs/jkanime/`, `APIs/animeflv/` | Implementaciones concretas. |
+| `APIs/common/provider_base.py` | `ProviderBase` y `ProviderRegistry`: identidad, registro y parecido de títulos, **comunes con el manga** (0.6.0). |
+| `APIs/anime/<sitio>/` | Las implementaciones: `animeav1`, `jkanime` y `animeflv`. |
 
 **Contrato de `AnimeProvider`** — cinco métodos abstractos: `get_recent_animes`, `get_anime_info`,
 `search_animes_by_query`, `search_animes_by_genres_and_order`, `get_anime_episode_servers`. Toda subclase concreta debe
@@ -166,7 +171,7 @@ otro sitio: ahí es donde vuelve a usarse `resolve_anime_in_provider()`. Y cuand
 proveedor de tu fila, la ficha lo marca con **⚠ en ámbar** y ofrece **«Actualizar a X»**, que reapunta la fila
 conservando los episodios vistos. Detalle y decisiones: [`docs/13 §8 y §14`](docs/13-selector-de-proveedor.md).
 
-**Añadir un proveedor nuevo**: heredar de `AnimeProvider` en `APIs/<sitio>/`, implementar los 5 métodos devolviendo
+**Añadir un proveedor nuevo**: heredar de `AnimeProvider` en `APIs/anime/<sitio>/`, implementar los 5 métodos devolviendo
 tipos de `APIs.common.models`, crear su `...Singleton` y registrarlo en `MainWindow`. El recorrido completo, con el
 caso real de JKAnime, en [`docs/11 §3`](docs/11-playbooks.md).
 
@@ -216,13 +221,14 @@ VidHide, StreamTape y Okru (deuda **B14**). Añadir uno: [`docs/11 §9`](docs/11
 
 ### 2. Persistencia (`src/dataPersistence/animesPersistence.py` + `src/utils/db/sqlite.py`)
 
-Dos bases de datos SQLite en `resources/DB/`, cada una con su clase derivada de `ServiceDB` y su propio
+Tres bases de datos SQLite en `resources/DB/`, cada una con su clase derivada de `ServiceDB` y su propio
 `SCHEMA` declarativo:
 
 | BD | Clase | Contenido | Reemplazable |
 |---|---|---|---|
 | `DB_Animes.db` | `AnimesPersistence` | Tabla `ANIMES`: la **biblioteca real del usuario** (28 filas) | ❌ irrecuperable |
-| `DB_user.db` | `UserPersistence` | Tabla `USER_SETTINGS` (clave/valor): preferencias, hoy el proveedor predeterminado | ✅ se regenera |
+| `DB_Mangas.db` | `MangasPersistence` | Seis tablas: la **biblioteca de manga** ([`docs/14 §3`](docs/14-manga.md)). No existe hasta entrar en el modo manga | ❌ irrecuperable |
+| `DB_user.db` | `UserPersistence` | Tabla `USER_SETTINGS` (clave/valor): las preferencias de los dos medios | ✅ se regenera |
 
 Detalle de `DB_user.db` y de por qué está separada: [`docs/13`](docs/13-selector-de-proveedor.md).
 
@@ -282,7 +288,7 @@ Para añadir una columna o una tabla → `docs/11 §2` y `§2b`. **La migración
 `.claude/plan-rediseno/`). La GUI pasó de 1 800 a **6 800** líneas y ganó
 dos piezas que antes no existían:
 
-- **`gui/theme.py`** — `Theme` (**24** tokens de color en tuplas `(claro, oscuro)` + tipografía) y
+- **`gui/theme.py`** — `Theme` (los tokens de color en tuplas `(claro, oscuro)` + tipografía) y
   `Metrics` (medidas). 🔴 **Ningún color literal fuera de este módulo**; si hace falta uno que no
   está, se añade el token primero. Comprobable: `git grep -nE "#[0-9A-Fa-f]{6}" -- src/` solo debe
   devolver `theme.py`.
@@ -290,7 +296,7 @@ dos piezas que antes no existían:
   ni hereda del padre — sale del gris por defecto de CustomTkinter, que no es de `Theme`. No hay
   literal que buscar, porque el problema es la **ausencia** de uno. Le pasaba a la pantalla de carga
   hasta el 2026-08-31 ([regla R7](docs/10-invariantes-y-trampas.md)).
-- **`gui/components/`** — **15** piezas compartidas: `Sidebar`, `ViewHeader`, `PosterGrid`, `Pager`,
+- **`gui/components/`** — **35** piezas compartidas (inventario en [`docs/02`](docs/02-mapa-de-modulos.md)): `Sidebar`, `ViewHeader`, `PosterGrid`, `Pager`,
   `AnimeRow`, `SidePanel`, `ResumeBand`, `RatingStars`, `StatusPill`, `GenreChips`, `EmptyState`,
   desde el 2026-09-24 **`VideoPlayer`** (`video_player.py`, ver *El reproductor acoplado* más abajo),
   desde el 2026-10-21 **`OrderMenu`**, el desplegable de orden de tres vistas, y desde la 0.5.0
@@ -328,6 +334,12 @@ dos piezas que antes no existían:
 parámetro; no se bifurca el fichero**. Es lo que mantiene `AnimeRow` en un solo módulo para «Viendo»
 y «Pendientes», y `PosterGrid` sirviendo a las tres rejillas.
 
+🔴 **Y desde la 0.6.0, una vista no sabe si pinta anime o manga.** Recibe una **fuente** (`LibrarySource` o
+`CatalogSource`, en `gui/media_source.py`) que le da `LibraryItem` con las frases ya hechas; ni las vistas ni los
+componentes importan la persistencia o los proveedores. La del anime es `gui/anime_source.py`. Una diferencia entre
+medios va en la fuente o en un parámetro (`accent=`, `media=`), nunca en una copia
+([`docs/01 I13`](docs/01-arquitectura.md)).
+
 `MainWindow` (CTk) sigue siendo el **hub compartido**: mantiene `content_frame` (un
 `CTkScrollableFrame` único que todas las vistas reutilizan), `player_frame` (el panel del reproductor,
 **hermano** de `content_frame`), `sidebar_frame`, las listas cacheadas
@@ -335,8 +347,8 @@ y «Pendientes», y `PosterGrid` sirviendo a las tres rejillas.
 `anime_provider_mgr` y `last_search_instance`. Cada vista recibe `main_window` y muta ese estado
 directamente; no hay router ni gestor de vistas.
 
-Añade `navigate_to(etiqueta)` —abrir otra vista por su etiqueta de barra lateral, que es lo que usan
-los botones de los estados vacíos— y `retry_recent_animes()`.
+Añade `navigate_to(DestinationKey)` —abrir otra vista del medio en uso, que es lo que usan los botones
+de los estados vacíos—, `set_mode(media)` y `retry_recent_animes()`.
 
 Arranque:
 0. `__init__` registra los proveedores y arranca `UserPersistence` **de forma síncrona** para aplicar el proveedor
@@ -365,16 +377,16 @@ barra lateral —que **sobrevive al `grid_forget()`**— y `Theme.BG` en el rest
 **La barra lateral** la construye y la mantiene `gui/components/sidebar.py`. Se **pliega** (224 → 84 px)
 y recuerda su estado en `DB_user.db`. Los seis destinos van en este orden: Nuevos lanzamientos ·
 Favoritos · Viendo · Pendientes · Finalizados · Buscar — **ninguno lleva ya la palabra «Anime»**.
+El título es el **selector de medio** (0.6.0).
 
 🔴 **`SidebarButton` ya no es un widget** (`utils/buttons/utilsButtons.py`): es una clase llana que
-solo describe el destino (`sidebar_text`, `sidebar_command`, `sidebar_icon(size)`). La firma del
-constructor no cambió, así que las seis vistas heredan igual. Quien pinta es `Sidebar`; si necesitas
+solo describe el destino (`sidebar_text`, `sidebar_command`, `sidebar_icon(size)`). Quien pinta es `Sidebar`; si necesitas
 el destino como widget, **no existe**.
 
 **Vistas** (`gui/sidebarButtons/<vista>/`): heredan de `utilsButtons.SidebarButton`, se instancian en
 `MainWindow.load_sidebar_buttons()` y siguen todas el mismo patrón — `show_frame()` → leer sus datos y
 calcular su **firma** → `page = main_window.show_view(self, firma)` → si `page` es `None`, nada más; si no,
-componer **en `page`** → `__on_anime_click()` → la ficha.
+componer **en `page`** → `source.open()` → la ficha.
 🔴 **Desde la 0.5.0 (B13) las vistas se conservan.** Cada una tiene **su página** dentro de `content_frame`, que
 `clear_frame()` **esconde** (la ficha sí se destruye), y `show_view()` la reutiliza si la firma —lo que la vista
 pinta, sacado de lo que ya lee al entrar— coincide. **La invalidación es la firma, no un aviso**: ningún camino de
@@ -382,8 +394,8 @@ escritura tiene que acordarse de nada. Se conservan el buscador y la página del
 arriba. ✅ Volver a una vista cuesta **37-136 ms** (eran 226-466). La firma se guarda como **copia**
 ([trampa 37](docs/10-invariantes-y-trampas.md)). Detalle en [`docs/06 §5`](docs/06-gui-y-vistas.md) y
 [`docs/03 §18`](docs/03-flujos-de-ejecucion.md).
-Para una vista nueva: heredar de `SidebarButton`, implementar `show_frame()` con su firma, registrarla en
-`load_sidebar_buttons()` **y declararla en `hiddenimports` del `.spec`**
+Para una vista nueva: heredar de `SidebarButton`, implementar `show_frame()` con su firma, darle su `DestinationKey`,
+registrarla en `load_sidebar_buttons()` **y declararla en `hiddenimports` del `.spec`**
 ([`docs/11 §1`](docs/11-playbooks.md)).
 
 ⚠️ **`clear_frame()` destruye los hijos, no la configuración de rejilla del `content_frame`.** Los
@@ -396,7 +408,7 @@ catálogo.
 
 - Su clic delega en **`open_saved_anime()`** (`anime_window.py`), que elige el proveedor y saca la
   petición del hilo de Tkinter. Las otras dos abren la ficha con el proveedor que ya conocen.
-- Su buscador es **local** (`SavedAnimeSearch`): compara títulos guardados, funciona sin conexión y no
+- Su buscador es **local** (`SavedSearch`): compara títulos guardados, funciona sin conexión y no
   depende del proveedor seleccionado; la búsqueda web se **suma** encima y nunca quita resultados
   ([regla R6](docs/10-invariantes-y-trampas.md)).
 - **Enseñan siempre el proveedor de la fila**, porque puede no ser el seleccionado.
@@ -457,11 +469,11 @@ emisión** mentía en la banda «Retomar», en las barras de «Viendo» y en la 
 - **Cuándo**: `__on_startup_loaded()` encola «Viendo» + «Pendientes» **con la portada ya pintada**,
   y la banda, «Viendo» y «Pendientes» piden las suyas **con prioridad** al entrar. Cada fila se
   comprueba **una vez cada 30 min** (`FRESH_FOR_S`), así que cambiar de vista no repite peticiones.
-- **Cómo**: **un hilo por proveedor**, una petición detrás de otra dentro de cada sitio. Un
+- **Cómo** (`gui/provider_queue.py`, compartido con el del manga): **un hilo por proveedor**, una petición detrás de otra dentro de cada sitio. Un
   proveedor con **2 fallos seguidos** se deja de pedir esa media hora: AnimeFLV tarda 9 s por fila
   en fallar, y AnimeAV1 no tiene por qué esperarlo.
 - **Qué ve el usuario**: la vista pinta **con lo guardado** y se suscribe (`subscribe()`); lo que
-  cambia se repinta **en el sitio** —`ResumeCard`/`AnimeRow`/`SidePanel.update_record()` y
+  cambia se repinta **en el sitio** —`ResumeCard`/`AnimeRow`/`SidePanel.update_item()` y
   `ViewHeader.set_subtitle()`—, nunca reconstruyendo. **«Pendientes» no se reordena** mientras la
   miras. Entrar en «Viendo» cuesta lo mismo que antes (✅ 414-511 ms frente a 414-471 en `develop`).
 - **De regalo**: `open_saved_anime()` aprovecha la ficha que trajo el refresco (`cached_info()`, una
@@ -493,10 +505,12 @@ arrancar.** Quien cambie un estado tiene que **releerlas** antes de llamar a
 secundario revienta con `invalid command name ...!ctkcanvas` al destruir una vista que tenía un
 `<Configure>` encolado.
 
-**`AnimeWindowViewer`** (`gui/anime_window.py`, 3 287 líneas) no es una ventana: reemplaza el contenido
-de `content_frame`. Muestra el bloque de proveedor + póster de 248 × 372 + sinopsis + géneros, la línea de
-temporadas, los 4 botones de estado y las **pestañas**, la primera de las cuales es la lista de episodios
-(**los 25 primeros**, `[:25]`).
+**`AnimeWindowViewer`** (`gui/anime_window.py`, 2 888 líneas) no es una ventana: reemplaza el contenido
+de `content_frame`. Desde la 0.6.0 **compone piezas** que comparte con la ficha de manga: la carátula de 248 × 372 con
+**los estados encima** (`StatusButtons`: un corazón y, al pie, la sección, que abre su lista), el título, el proveedor, la
+sinopsis y los géneros **alrededor de ella** (`SheetFlow`), la línea de temporadas, la barra de vistos, el panel **«El
+manga»** y las **pestañas**, la primera de las cuales es la lista de episodios (**los 25 primeros**, `[:25]`). Cómo se
+reparte y qué no hay que hacer, en [`docs/06 §8`](docs/06-gui-y-vistas.md).
 
 🔴 **Abrir una ficha no sale más a la red que antes de la 0.5.0** (1 GET en AnimeAV1, GET + POST en JKAnime). La
 línea «◀ Temporada anterior · Temporada siguiente ▶» y las pestañas se montan con lo que ya trae `anime_info`, y
@@ -504,12 +518,13 @@ línea «◀ Temporada anterior · Temporada siguiente ▶» y las pestañas se 
 
 - **Temporadas y relacionados** (solo si hay relacionados): carrusel de la línea principal —5 a la vista, flechas de
   una en una— y el resto agrupado por formato, con sellos de estado y las siglas del proveedor que aportó cada dato.
-- **Te puede interesar** (si algún género traduce): **una** búsqueda `strict=True` por los dos primeros géneros
+- **Te puede interesar** (`RecommendationsTab`, si algún género traduce): **una** búsqueda `strict=True` por los dos primeros géneros
   —AnimeAV1 los combina con **O** ([`docs/05 §3`](docs/05-proveedores-y-scraping.md))—, quitando lo finalizado, el
   propio anime y su franquicia; 4 pósters con sello y «Ver otros 4», que no pide nada si hay candidatos.
 - **Abrir un relacionado o una recomendación** pasa por `__open_related()`: si está guardado, **su fila** vía
   `open_saved_anime(..., history=…)` (trampa 13); si no, un hilo `strict=True` con número de petición. La ficha nueva
-  abre en Episodios con **«← Volver a …»**, que reconstruye la anterior desde su `SheetVisit` **sin red**.
+  abre en Episodios con **«← Volver a …»**, que reconstruye la anterior desde su `SheetVisit` **sin red**, también si
+  era del otro medio.
 - Al terminar el **último** episodio de una temporada con secuela, la tarjeta de fin ofrece **«Empezar <secuela>»**.
 
 Detalle en [`docs/06 §8`](docs/06-gui-y-vistas.md) y [`docs/03 §16 y §17`](docs/03-flujos-de-ejecucion.md); diseño
@@ -533,8 +548,7 @@ persistencia—, y si se cancela el aviso el interruptor vuelve a apagarse. Un f
 excluyente no se mueve. **La ficha cambia después de saber si se guardó**, no antes. El reproductor
 sigue sin crear filas ni cambiar estados ([`docs/03 §4`](docs/03-flujos-de-ejecucion.md)).
 
-Lo que cambió con el rediseño: **los 4 botones se encienden y se apagan** en vez de cambiar de texto,
-y comparten un único `command`; **`EpisodeRow` sustituye al botón de ancho completo** que repetía el
+Lo que cambió con el rediseño: **`EpisodeRow` sustituye al botón de ancho completo** que repetía el
 título del anime veinticinco veces; las filas van en las posiciones **pares** de la rejilla y los
 servidores en la impar de debajo, así que desplegarlos no empuja nada; el corte de 25 **se anuncia en
 pantalla**; y el botón de orden dice **el orden que llega del proveedor**, que no es el mismo en
@@ -548,9 +562,8 @@ filas ([regla R8](docs/10-invariantes-y-trampas.md), resuelta el 2026-09-01), qu
 se había pintado nunca, porque un `CTkFrame` de 1 px no pinta ([trampa 31](docs/10-invariantes-y-trampas.md)). Encima, `EpisodeRow.__hovered` es un atributo **de clase**: la fila que se
 enciende apaga a la anterior, así que no puede haber dos. Si añades un hijo a la fila, **átalo**.
 
-**El bloque de proveedor** son hasta tres líneas: `Proveedor: X` (de dónde vienen los datos que ves),
-`En tu biblioteca: Y` (de quién es tu fila) y el botón «Actualizar a Z». **El ⚠ ámbar compara las dos
-primeras**: iguales → gris informativo; distintas → hay identidad partida.
+**El proveedor va en una línea**: quién sirve los datos que ves y, si lo está, «· En tu biblioteca». La segunda —**⚠ en
+ámbar**, con «Actualizar a Z»— solo sale si tu fila es de otro sitio: hay identidad partida.
 
 ⚠️ Maneja **dos identidades del mismo anime** y confundirlas duplica filas en la biblioteca del usuario:
 `anime_info` / `provider_id` son las del proveedor que sirvió la ficha, mientras que
@@ -572,14 +585,14 @@ Hitorigoto 3rd Season» y «… 2nd Season» se parecen **0,939**: con solo el u
 «Buscar» el sello y **la fila** de la 2.ª, y marcarla «Pendiente» sacaba a la 2.ª de «Viendo». Toda
 decisión de identidad por título —`find_saved_duplicate()`, `match_animes_from_search()` y
 `resolve_anime_in_provider()`— pasa por **`AnimeProviderManager.title_similarity()`**, que da 0 si
-los números del título no coinciden («2nd», «Season 2» y «II» cuentan igual). `filter_animes_by_title()`
+los números del título no coinciden («2nd», «Season 2» y «II» cuentan igual). `filter_items_by_title()`
 no la usa a propósito: buscar «kusuriya» tiene que devolver las tres
 ([regla R19](docs/10-invariantes-y-trampas.md)).
 
 **Imágenes** (`utils/utils.py`): los pósters se guardan como `{anime_id}.jpg` en `resources/images/<categoría>/`,
 redimensionados a **`(248, 372)`** desde el rediseño —el mayor tamaño que pide cualquier vista— y cada
 vista reduce con su propio `size=` al construir el `CTkImage`. ⚠️ Ese valor está **duplicado a mano**
-en `utils/utils.py:24-33` y en `Metrics.POSTER_CACHE_SIZE`, porque `utils/` no puede importar de
+en `utils/utils.py` y en `Metrics.POSTER_CACHE_SIZE`, porque `utils/` no puede importar de
 `gui/`: si cambia uno, cambia el otro. La ficha de detalle los pinta a `Metrics.SHEET_POSTER` (248 × 372).
 `find_cached_poster_path()` busca en las **6** carpetas de `POSTER_FOLDERS` (`favourite`, `watching`,
 `finished`, `pending`, `recent_animes` y `search`); si no está en ninguna, la ficha pinta el cuadro gris y
@@ -643,6 +656,39 @@ lo que daba por hecho la investigación previa. Detalle completo en
 [`docs/06 §12`](docs/06-gui-y-vistas.md) y el flujo, con el hilo de cada paso, en
 [`docs/03 §13`](docs/03-flujos-de-ejecucion.md).
 
+### 3b. Manga (`src/gui/manga/`, `src/APIs/manga/`, `src/APIs/metadata/`) *(2026-12-24, versión 0.6.0)*
+
+Todo lo propio del manga está en [`docs/14`](docs/14-manga.md), que empieza por una tabla «Si quieres…». Lo que hay que
+saber antes de tocar nada:
+
+- 🔴 **Quien no entre en el modo manga no paga nada**: ni un `import`, ni `DB_Mangas.db`, ni una petición. Las puertas son
+  `MainWindow.__open_manga()` y `fill_manga_panel()`; el `import` va dentro de una función. `BIBLIOTECA_MANGA=0` apaga el
+  modo entero, para comprobar que el anime no nota nada.
+- **Seis sitios, y sin *fallback***: LeerCapitulo, ManhwaWeb, HeavenManga, MangaDex, InManga y AnimeBBG, en ese orden de
+  preferencia. Una obra se busca **en todos y se junta**; `MangaProviderManager.ask()` pregunta a uno y distingue «no hay»
+  de «ha fallado». El desplegable solo manda en la portada y en «Te puede interesar».
+- 🔴 **La obra es nuestra; cada sitio es un vínculo.** El progreso cuelga de `MANGAS.id` y del **número de capítulo**, nunca
+  del id de un sitio. Lo leído se dice en un solo sitio: `read_chapters`.
+- 🔴 **Identidad**: dentro del manga, `same_work()`, y lo dudoso se pregunta. **Entre un anime y su manga, nunca
+  `title_similarity()`**, que da 0 a toda segunda temporada: se va por el id de MyAnimeList y las relaciones de AniList
+  (`bridge_rules.py`).
+- 🔴 **Las obras para adultos no se enseñan nunca** y no hay ajuste. Solo cuenta lo que el sitio marca como +18.
+- 🔴 **Nada de saltarse protecciones**: un sitio que ponga un reto se retira. Un 403 o un 429 lo deja en pausa 30 minutos.
+- **La ficha** (`manga_window.py`) usa las piezas de la del anime; quién es la obra y qué se escribe lo decide `Work`
+  (`work.py`, sin Tk). La lista de capítulos es **un lienzo**: One Piece tiene 1 280 filas.
+- **El lector** es `MangaReader` + `PagePipeline` (el motor, que no sabe de sitios) y `ReaderHost`, que decide. Tira, página
+  y doble; **→ avanza en los tres**, y en doble la primera página va a la derecha. Leído es haber visto el 80 % de las
+  páginas, no llegar al final. Si un sitio no da el capítulo se prueba el siguiente; si ninguno, se **ofrece** el navegador.
+- **`DB_Mangas.db` va en modo WAL**, con una conexión abierta: con la aplicación en marcha son tres ficheros.
+- 🔴 **Las carátulas no pasan por `utils.py`**: `one-piece.jpg` ya es del anime. Van con `CoverStore`
+  ([regla R30](docs/10-invariantes-y-trampas.md)).
+- 🔴 **Lo que llega de un hilo no se pinta en el otro medio**: se mira `main_window.current_media`
+  ([regla R29](docs/10-invariantes-y-trampas.md)).
+- **Qué sale de la máquina**: a AniList, el título o el id de una obra; a MangaDex, cómo fue la descarga de cada página que
+  sirva su red, porque lo piden sus condiciones. Está contado en `LEEME.txt`: si cambia, se cambia allí.
+
+Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`docs/14 §1.10, §1.7 y §2b.6`](docs/14-manga.md).
+
 ### 4. Concurrencia
 
 - Toda petición HTTP va en un hilo daemon; nunca en el hilo de Tkinter. ✅ **Sin excepciones desde el
@@ -663,7 +709,7 @@ lo que daba por hecho la investigación previa. Detalle completo en
 - 🆕 `FranchiseService` (0.5.0) lanza **un hilo por llamada**; su caché va bajo un `Lock` y las
   peticiones a un mismo proveedor, bajo **otro lock por proveedor** que las turna y espacia. La ficha
   suma tres hilos más: pósters de las pestañas, abrir un relacionado no guardado y «Te puede
-  interesar». Son **22** en total ([`docs/07 §1`](docs/07-concurrencia-e-hilos.md)).
+  interesar». El inventario, en [`docs/07 §1`](docs/07-concurrencia-e-hilos.md); los del manga, en `docs/14`.
 - 🆕 Las vistas **ocultas siguen vivas**: sus suscripciones a `EpisodeRefresher` las repintan aunque
   no se vean. La ficha no: sus hilos comprueban que sigue en pantalla además del número de petición.
 - 🆕 **Una `requests.Session` por hilo, nunca compartida** (2026-10-27, B16). AnimeAV1 (`_fetch`) y
@@ -680,7 +726,7 @@ lo que daba por hecho la investigación previa. Detalle completo en
   `winfo_width()` no valiera 1 al calcular columnas; con rejillas de número fijo no se mide nada. **No
   lo reintroduzcas**, ni añadas ningún `sleep` en el hilo de UI.
 - Antes de tocar un widget desde un callback diferido, comprobar `widget.winfo_exists()` — el frame puede haberse
-  destruido (ver `__show_loading_frame` en `searchAnimes.py`).
+  destruido.
 
 ---
 
@@ -689,7 +735,7 @@ lo que daba por hecho la investigación previa. Detalle completo en
 - **Idioma**: identificadores en inglés; comentarios, `print` de log y textos de UI en **español** (con tildes).
 - **Cabecera de módulo obligatoria**: todo `.py` empieza con `__author__`, `__subsystem__`, `__module__`,
   `__version__` e `__info__`.
-- **Singletons**: `AnimeFLVSingleton`, `AnimeAV1Singleton`, `AnimesPersistenceSingleton`,
+- **Singletons** (solo en el anime; lo del manga lo crea `MangaHub`): `AnimeFLVSingleton`, `AnimeAV1Singleton`, `AnimesPersistenceSingleton`,
   `AnimeProviderManagerSingleton`. Son clases envoltorio cuyo `__new__` devuelve la instancia real (no la envoltura),
   por lo que se anotan con el tipo real: `mgr: AnimeProviderManager = AnimeProviderManagerSingleton()`.
 - **Métodos privados**: prefijo `__` (name mangling).
@@ -701,15 +747,11 @@ lo que daba por hecho la investigación previa. Detalle completo en
 
 ## Notas de mantenimiento
 
-- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **44** nombres desde el 2026-12-24 —43 módulos
-  de `src/` y `mpv`, que `video_player.py` importa **dentro** de `load_mpv()` y el análisis estático no
-  ve—. ✅ Auditado con AST en las dos direcciones el 2026-10-28: todos resuelven a ficheros reales y **ningún módulo
-  de `src/` queda sin declarar** salvo `app.py`, que es el script de entrada. El reproductor añadió los
-  cinco `APIs.resolvers.*` y `gui.components.video_player`; la auditoría de rendimiento,
-  `gui.components.order_menu`; el refresco de episodios, `gui.episode_refresher`; las conexiones por
-  hilo, `utils.http_session`; el lanzador de hilos, `utils.threads`; la 0.5.0, `gui.franchise_service`, `gui.components.tab_bar` y
-  `gui.components.franchise_cards`. 🔴 **Todo módulo nuevo bajo `src/` hay que
-  declararlo aquí**, o el `.exe` compila y revienta al arrancar.
+- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **102** nombres desde el 2026-12-24 —los 101 módulos de `src/` y
+  `mpv`, que `video_player.py` importa **dentro** de `load_mpv()` y el análisis estático no ve—. ✅ Auditado con AST en las
+  dos direcciones: todos resuelven a ficheros reales y **ningún módulo queda sin declarar** salvo `app.py`, que es el script
+  de entrada. 🔴 **Todo módulo nuevo bajo `src/` hay que declararlo aquí**, o el `.exe` compila y revienta: al arrancar o,
+  si es del manga, al entrar en ese modo.
 - **`binaries`** lleva `('vendor/libmpv-2.dll', 'vendor')` —destino **`vendor`**, no `'.'`—, porque
   `load_mpv()` la busca en `get_resource_path("vendor")`, que en el `.exe` es `_internal/vendor`; y
   `python-mpv` solo la encuentra si su carpeta está en `%PATH%`, que es lo que `load_mpv()` arregla
@@ -722,21 +764,13 @@ lo que daba por hecho la investigación previa. Detalle completo en
   `README.md`. Se arregla pasando `tools/actualizar_libmpv.py`, nunca editando el sha a mano. No
   comprueba si hay una DLL más reciente, a propósito: actualizar es una decisión.
   ✅ **0.2.2 compilada y probada por el usuario el 2026-10-21** (`HLS`, Desu y navegador).
-- La versión de la app vive en `APP_VERSION` dentro del `.spec`.
+- La versión de la app vive en `APP_VERSION` dentro del `.spec`, **y** en el `USER_AGENT` de `mangadex.py` y de `anilist.py`.
 - `resources/DB/` y las carpetas de pósters están en `.gitignore`: se generan en tiempo de ejecución.
-- Hay **3** `# TODO:` en el código, en dos ficheros. En `anime_window.py`, uno suelto a nivel de
-  módulo, antes de `_CARRIAGE_RETURN`: el botón para alternar entre manga y anime. En `jkanime.py`,
-  uno dentro de `search_animes_by_query` (con texto vacío, buscar en el directorio en vez de en
-  `SEARCH_URL`) y otro dentro de `get_recent_animes` (acotar lo que recoge de la portada).
-  Se citan **por su texto, no por su línea**, porque los números se desplazan con cualquier cambio
-  en el fichero. ✅ Reinventariados el 2026-10-28 con el grep. El del selector de proveedor se cerró el 2026-07-30, el de
-  `main_window.py:32` —quitar «Anime» de los botones y el título— el 2026-08-20, con la fase 1 del
-  rediseño, y «Si te ha gustado X, te puede interesar…» el 2026-10-28, con la pestaña «Te puede interesar».
-  ⚠️ **Este apartado se ha equivocado tres veces**: hasta el 2026-08-07 citaba dos TODOs inventados;
-  hasta el 2026-08-16 se dejó fuera los dos reales de `jkanime.py`; y el 2026-08-21 el propio grep
-  devolvía 5 por un comentario que hablaba de uno ya cerrado. Inventaríalos con
-  `git grep -n "TODO" -- src/` **después de cada cambio en `src/`**, no de memoria, y **mira lo que
-  devuelve** (detalle en [`docs/12 §2`](docs/12-deuda-tecnica-y-roadmap.md)).
+- Hay **2** `# TODO:` en el código, los dos en `jkanime.py`: uno dentro de `search_animes_by_query` (con texto vacío,
+  buscar en el directorio en vez de en `SEARCH_URL`) y otro dentro de `get_recent_animes` (acotar lo que recoge de la
+  portada). Se citan **por su texto, no por su línea**. El de alternar entre manga y anime se cerró con la 0.6.0.
+  ⚠️ **Este apartado se ha equivocado tres veces**: inventaríalos con `git grep -n "TODO" -- src/` **después de cada cambio
+  en `src/`**, no de memoria, y **mira lo que devuelve** (detalle en [`docs/12 §2`](docs/12-deuda-tecnica-y-roadmap.md)).
 - ✅ **`datas` del `.spec` ya no lleva datos de usuario** (2026-08-17). Hasta entonces empaquetaba `resources/DB` y
   las 6 carpetas de pósters, así que el `.exe` distribuía la biblioteca **y las preferencias** del desarrollador.
   Hoy contiene **solo `resources/images/utils`**: la app crea el resto en el primer arranque. **No las vuelvas a
@@ -785,97 +819,39 @@ lo que daba por hecho la investigación previa. Detalle completo en
 
 ## Roadmap
 
-**El orden lo fijó el usuario el 2026-07-30 y no se reinterpreta. Sus tres primeros puntos ya están
-cerrados —el pin y la integración de un proveedor nuevo el 2026-08-06, y la columna `provider_id` el
-2026-08-16—, así que la lista avanza.**
+**El orden lo fija el usuario y no se reinterpreta.** La historia de lo hecho, con sus decisiones, en
+[`docs/12 §6`](docs/12-deuda-tecnica-y-roadmap.md); aquí, en una línea por hito:
 
-1. ✅ ~~**Integrar un proveedor nuevo**~~ — **hecho el 2026-08-06 con JKAnime**. Validó que la
-   abstracción aguanta sin tocarla: fue el primero que necesitó traducir géneros y el primero que
-   mezcla dos técnicas de parseo. Quedan MonosChinos2 y TioAnime, ya sin urgencia.
-2. ✅ ~~**Columna `provider_id` en `ANIMES`**~~ — **hecha el 2026-08-16**
-   ([`docs/13 §14`](docs/13-selector-de-proveedor.md)). Trajo con ella tres cosas que resultaron
-   inseparables: el proveedor como **tipo** (`AnimeProviderId`), **migrar una fila a otro proveedor** y
-   el **aviso de duplicado** — sin las dos últimas, poder elegir proveedor convierte la biblioteca en
-   un sitio donde el mismo anime puede acabar dos veces. De paso, el buscador de las cuatro vistas de
-   estado pasó a ser **local**. 351/351 comprobaciones.
-   ✅ **Commiteado** en `a3d4331` («Actualización v0.2.0 del proyecto»), rama `main`.
+| Cuándo | Qué | Plan |
+|---|---|---|
+| 2026-08-06 | JKAnime, y el pin del proveedor | — |
+| 2026-08-16 | Columna `provider_id`, mudar una fila de sitio y aviso de duplicado | [`docs/13 §14`](docs/13-selector-de-proveedor.md) |
+| 2026-08-21 | Rediseño completo de la interfaz | `plan-rediseno/` |
+| 2026-10-20 | Los episodios, dentro de la aplicación | `plan-reproductor/` |
+| 2026-10-28 | 0.5.0: temporadas y relacionados, «Te puede interesar» y vistas conservadas | `plan-050/` |
+| 2026-12-24 | **0.6.0: leer manga en la aplicación**, y el cruce entre anime y manga | `plan-manga/` |
 
-3. ✅ ~~**Rediseño completo de la interfaz**~~ — **hecho entre el 2026-08-20 y el 2026-08-21**, en
-   **9 fases**, una por sesión (`.claude/plan-rediseno/`). No estaba en la
-   lista original: se cruzó por delante y cerró de paso **cinco puntos** que sí estaban.
+**Lo siguiente es la pantalla «Inicio»** (0.7.0, fase 15 de `plan-manga/`): arrancar con lo que ves y lees, lo nuevo de lo
+que sigues y lo pendiente, de los dos medios.
 
-4. ✅ ~~**Reproducir los episodios dentro de la aplicación**~~ — **hecho entre el 2026-09-23 y el
-   2026-10-20**, en **7 fases**, una por sesión (`.claude/plan-reproductor/`,
-   cierre en su `ESTADO.md`). Tampoco estaba en la lista. Cerró de paso la **deuda nº 1** del rediseño
-   (los servidores en el hilo de Tk). ✅ **El audio lo oyó el usuario el 2026-10-21**, que era lo
-   último sin verificar. **Deja sin hacer, a propósito**:
-   los hosters aplazados (**B14**), recordar el minuto donde lo dejaste (una columna más, no pedida),
-   elegir calidad o subtítulos (los playlists no ofrecen alternativas) y descargar episodios.
+Después, sin orden fijado:
 
-5. ✅ ~~**Versión 0.5.0: temporadas y relacionados, «Te puede interesar» y B13**~~ — **hecha el
-   2026-10-28**, en **6 fases**, una por sesión (`.claude/plan-050/`, con el diseño aprobado en su
-   `DISENO-VISUAL.html` y las decisiones P1-P8 del usuario). Tampoco estaba en la lista. Cierra el
-   bloque «Si te ha gustado *X*…» y **B13**. **Deja sin hacer, a propósito**: persistir las
-   relaciones, relaciones en AnimeFLV, recomendaciones de fuera del proveedor y el **aviso de «nueva
-   temporada»** para lo finalizado (**P5, aparcado**), con su regla ya fijada: **no avisar si esa
-   temporada ya está en la biblioteca**, en cualquier estado.
+- **P5**: aviso de «nueva temporada» en «Finalizados», aparcado con su regla: **no avisar si esa temporada ya está en la
+  biblioteca**, en cualquier estado. `FranchiseService` ya sabe recorrer la línea; falta decidir cuándo se pide.
+- **Capítulo ↔ episodio**: falta un dato, en qué capítulo acaba cada temporada ([`docs/14 §6.9`](docs/14-manga.md)).
+- Más proveedores de anime (MonosChinos2, TioAnime): **AnimeFLV ha cerrado** (**B23**) y quedan dos.
 
-Después, sin orden fijado. **El rediseño se llevó por delante buena parte de lo que había aquí**:
+**Decidido que no**: leer sin conexión, un modo «Ambos», elegir a mano de qué sitio se lee, persistir las relaciones del
+anime, recordar el minuto de un vídeo y descargar episodios.
 
-- ✅ ~~Renombrar «animes recientes» a **nuevos lanzamientos**~~ — fase 1.
-- **Convivencia anime + manga** *(lo único que queda del bloque, y ya con la mitad hecha)*:
-  - Desplegable en la esquina inferior izquierda para elegir *animes / mangas / ambos*, accesible desde todas las
-    pestañas salvo la ficha de detalle, con opción de fijar la elección por defecto. La preferencia ya tiene dónde
-    guardarse: una fila más en `USER_SETTINGS`, sin migración ([`docs/11 §2c`](docs/11-playbooks.md)).
-  - Nuevos lanzamientos a dos columnas (animes / mangas) si se eligen ambos; si no, como ahora.
-  - ✅ ~~Quitar «Anime» del nombre de las pestañas~~ (fase 1) y ✅ ~~paginarlas~~ (fases 2, 5 y 6;
-    desde el 2026-09-02 el tamaño de página es `columnas × 2`, no una constante). **Falta** el filtro
-    Animes / Mangas / Ambos.
-  - ✅ ~~En «viendo», resultados en cascada de uno por fila indicando el último capítulo visto~~ — fase 3.
-  - ✅ ~~En «favoritos», calificación personal guardada y ordenación por ella~~ — fase 5, columna
-    `rating` ([`docs/04 §3b`](docs/04-modelo-de-datos.md)).
-- ✅ ~~Bloque «Si te ha gustado *X*, te puede interesar…»~~ — es la pestaña «Te puede interesar» de la 0.5.0.
-- **P5**: aviso de «nueva temporada» en «Finalizados» (aparcado; regla arriba). `FranchiseService` ya
-  sabe recorrer la línea; falta decidir cuándo se pide, porque son peticiones que nadie ha pedido.
-- Integrar más proveedores (MonosChinos2, TioAnime) y proveedores de manga.
-- **Deuda que deja el rediseño**, por orden de lo que más molesta:
-  1. ✅ ~~**La petición de servidores de la ficha sigue en el hilo de Tkinter**~~ — **cerrada el
-     2026-09-24** con la fase 2 del reproductor, que la necesitaba antes de añadir una segunda
-     petición en el mismo punto. ⚠️ «Ya ningún sitio de la GUI sale a la red desde el hilo de la
-     interfaz» **no era cierto** hasta el 2026-10-21: quedaba el póster de la ficha sin caché.
-  2. **B11**: los ~7 iconos de la barra lateral y los 2 GIF de carga siguen siendo de origen
-     desconocido ([`docs/12 §4`](docs/12-deuda-tecnica-y-roadmap.md)). El rediseño **no la hizo
-     crecer**: sus diez glifos se dibujan con PIL.
-  3. ✅ ~~El orden de «Pendientes» **no se persiste**~~ — **cerrada el 2026-10-26**: se guarda en
-     `USER_SETTINGS` (`pending_order`) como el de «Favoritos», con un código estable y no el texto del
-     desplegable ([`docs/13 §4`](docs/13-selector-de-proveedor.md)).
-  4. ✅ ~~**B12**: el refresco de episodios llega **solo a las ≤3 filas de la banda «Retomar»**~~ —
-     **cerrada el 2026-10-27** con `EpisodeRefresher`: «Viendo» y «Pendientes» se refrescan en segundo
-     plano tras la portada y al entrar, y se repintan en el sitio. ⚠️ **«Finalizados» queda fuera a
-     propósito**: lo terminado casi nunca crece, y son 24 peticiones más
-     ([regla R9](docs/10-invariantes-y-trampas.md), [`docs/12 §4`](docs/12-deuda-tecnica-y-roadmap.md)).
-  5. ✅ ~~**B13**: cambiar de vista bloquea la interfaz **270-620 ms**~~ — **cerrada con medida el
-     2026-10-28** (0.5.0, fase 5): las vistas se conservan y volver cuesta **37-136 ms**. ⚠️ El
-     objetivo de 50 ms solo lo cumple «Buscar»: lo que queda es Tk repintando los lienzos de la
-     página, y bajar más exige **menos widgets por vista** ([trampa 34](docs/10-invariantes-y-trampas.md),
-     [`docs/12 §4`](docs/12-deuda-tecnica-y-roadmap.md)).
-  6. ✅ ~~**B16-B17**~~ — **cerradas el 2026-10-27**: AnimeAV1 y los pósters piden con una
-     `requests.Session` **por hilo** (la precarga de la portada, 3,8 → 2,95 s), y el `<Configure>`
-     de la raíz —el nuestro **y el de CTk**— se filtra en Tcl: 464 pasos a Python por cambio de vista
-     → 0. Ninguna de las dos se nota a ojo ([`docs/12 §4`](docs/12-deuda-tecnica-y-roadmap.md)).
-- **Deuda que deja la 0.5.0**:
-  1. ✅ ~~**B18**~~ — **cerrada el 2026-10-29** en `release/0.5.0`: los 17 widgets sin `font=` la
-     llevan; tras abrir fichas y tarjetas del reproductor, el recolector libera **0** fuentes huérfanas
-     (eran 24), sin mover un píxel ([regla R20](docs/10-invariantes-y-trampas.md)).
-  2. ✅ ~~**C13**~~ — **cerrada el 2026-10-29**: «Buscar» usa `library_status()`; su copia desaparece.
-- **Deuda que deja el reproductor**:
-  1. **B14**: los hosters sin resolutor siguen abriendo el navegador. Lo que más valdría es un segundo
-     hoster por proveedor que no dependa del mismo origen: zilla estuvo caído tres días en septiembre.
-  2. ✅ ~~**L10 / L11**~~ — **cerradas el 2026-10-21** con `tools/actualizar_libmpv.py`
-     ([`docs/12 §7`](docs/12-deuda-tecnica-y-roadmap.md)).
-  3. **C12**: la DLL no está en el repo; un clon limpio no compila el `.exe` sin el paso 4 del README.
-  4. ✅ ~~**B15**: «Cargando» no tiene tope propio~~ — **cerrada el 2026-10-21**: 30 s desde `play()`
-     hasta que empieza a verse, y al vencer cae al navegador ([regla R15](docs/10-invariantes-y-trampas.md)).
+**Deuda abierta**, por orden de lo que más molesta ([`docs/12 §4`](docs/12-deuda-tecnica-y-roadmap.md)):
+
+1. **B23 / B24**: las filas de AnimeFLV esperan sus fallos, y una ficha que tarda se pinta encima de la vista en la que
+   estés. El usuario decidió no tocarlo de momento.
+2. **B21 / B22**: AnimeAV1 corta algunas sinopsis en una comilla, y un póster PNG con paleta no se guarda.
+3. **B14**: hosters sin resolutor, que siguen abriendo el navegador.
+4. **B11**: los iconos de la barra lateral y los dos GIF de carga son de origen desconocido.
+5. **C12**: la DLL de libmpv no está en el repo; un clon limpio no compila el `.exe` sin el paso 4 del README.
 
 ---
 
@@ -888,7 +864,7 @@ Guía de colaboración (cómo plantear una tarea en este repo, qué asumo por de
 cambian mi comportamiento): [`.claude/COMO-PEDIR-TAREAS.md`](COMO-PEDIR-TAREAS.md).
 
 **Antes de tocar cualquier cosa, lee [`docs/10-invariantes-y-trampas.md`](docs/10-invariantes-y-trampas.md)**
-— **37** trampas con su síntoma observable y **28** reglas que sostienen arreglos. Lo que no es
+— **45** trampas con su síntoma observable y **30** reglas que sostienen arreglos. Lo que no es
 del código vive en su documento: el comportamiento de los sitios y los hosters, en
 [`docs/05`](docs/05-proveedores-y-scraping.md); lo que engaña a un script de verificación o a una
 medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
@@ -898,17 +874,18 @@ medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
 | [docs/README.md](docs/README.md) | Índice, mapa de lectura «si tocas X, lee Y», cómo mantenerlo vivo |
 | [docs/01-arquitectura.md](docs/01-arquitectura.md) | Capas, dependencias permitidas/prohibidas, invariantes de diseño |
 | [docs/02-mapa-de-modulos.md](docs/02-mapa-de-modulos.md) | Ficha por módulo: API pública, dependencias, efectos secundarios |
-| [docs/03-flujos-de-ejecucion.md](docs/03-flujos-de-ejecucion.md) | Los **17** flujos en diagramas de secuencia, con el hilo de cada paso |
+| [docs/03-flujos-de-ejecucion.md](docs/03-flujos-de-ejecucion.md) | Los **18** flujos en diagramas de secuencia, con el hilo de cada paso |
 | [docs/04-modelo-de-datos.md](docs/04-modelo-de-datos.md) | `AnimeInfo` vs `AnimeRecord`, esquema real de `ANIMES`, rangos, estados |
 | [docs/05-proveedores-y-scraping.md](docs/05-proveedores-y-scraping.md) | Contrato, payload de AnimeAV1, selectores de AnimeFLV, fallback, diagnóstico, **las trampas de cada sitio y los hosters de vídeo con sus cabeceras (§9)** |
 | [docs/06-gui-y-vistas.md](docs/06-gui-y-vistas.md) | `MainWindow` como hub, ciclo de vida de una vista, layout, temas |
 | [docs/07-concurrencia-e-hilos.md](docs/07-concurrencia-e-hilos.md) | Qué corre en qué hilo, reglas y carreras conocidas |
 | [docs/08-convenciones-y-estilo.md](docs/08-convenciones-y-estilo.md) | Cabecera obligatoria, singletons, **plantillas copiables** |
 | [docs/09-verificacion-y-pruebas.md](docs/09-verificacion-y-pruebas.md) | Cómo probar cada capa sin GUI; scripts listos; **lo que engaña a un script (§6m)**; checklist manual |
-| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** **37** trampas con síntoma observable y **28** reglas |
+| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** **45** trampas con síntoma observable y **30** reglas |
 | [docs/11-playbooks.md](docs/11-playbooks.md) | Recetas: añadir vista, columna, proveedor, campo, **resolutor**; empaquetar |
 | [docs/12-deuda-tecnica-y-roadmap.md](docs/12-deuda-tecnica-y-roadmap.md) | TODOs con `fichero:línea`, discrepancias, riesgos, roadmap técnico **y licencia/cumplimiento de la distribución (§7)** |
 | [docs/13-selector-de-proveedor.md](docs/13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14). **Léelo antes de tocar `animeProviderMgr.py`, `main_window.py` o `anime_window.py`** |
+| [docs/14-manga.md](docs/14-manga.md) | **Todo lo propio del manga**: los seis sitios, el lector, `DB_Mangas.db`, el modo manga, la ficha y el cruce con el anime. **Léelo antes de tocar nada con «manga» en el nombre** |
 
 > Los documentos marcan la procedencia de cada afirmación: ✅ verificado en ejecución ·
 > 📖 leído en código · ⚠️ sin verificar.

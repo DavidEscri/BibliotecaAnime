@@ -2,10 +2,30 @@
 
 | | |
 |---|---|
-| **Qué cubre** | Todo lo propio del manga: los proveedores (§1), el motor del lector (§2), la biblioteca (§3), el modo manga con sus vistas (§4), la ficha (§5) y el puente con el anime (§6). **El modo está apagado** salvo con `BIBLIOTECA_MANGA=1` |
-| **Última revisión** | 2026-12-24: §1, §2, §2b y §6, y lo que cambian en §3 a §5. El resto, 2026-12-23 |
+| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
+| **Última revisión** | 2026-12-24 (**versión 0.6.0**): leído entero al publicarlo. Las trampas que son de Tk pasan a [10](10-invariantes-y-trampas.md) (38-45), y lo que comparten las dos fichas, a [06 §8](06-gui-y-vistas.md) |
+| **Cubre** | `APIs/manga/`, `APIs/metadata/`, los `manga_*` de `APIs/common/`, `dataPersistence/` (los cuatro de manga), `gui/manga/` y sus componentes, `utils/site_client.py` y `utils/covers.py` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
+
+El manga es la aplicación de siempre con otra fuente de datos: comparte la barra, cinco de las seis vistas y las piezas de
+la ficha ([01 I13](01-arquitectura.md)). Aquí está **solo lo que es suyo**.
+
+| Si quieres… | Ve a |
+|---|---|
+| Añadir un sitio | §1.2 y §1.10 |
+| Saber por qué un sitio ha dejado de funcionar | §1.7, y sus rarezas en §1.6 |
+| Saber por qué un capítulo no abre | §2b.6; si es por las páginas, §2.4 |
+| Tocar el lector | §2 (el motor) y §2b (dentro de la aplicación) |
+| Tocar la biblioteca o el progreso | §3 |
+| Una vista, la portada o «Buscar» | §4 |
+| La ficha o la lista de capítulos | §5 |
+| Pasar del anime al manga y al revés | §6 |
+
+**Palabras**: una *obra* es un manga de la biblioteca, con su número nuestro; un *vínculo*, esa obra en un sitio; la *clave*
+de un capítulo es su número normalizado (§1.5); una *tira*, un capítulo que se lee hacia abajo.
+
+🔴 **Dos bibliotecas que no se tocan desde un script**: la de anime y `DB_Mangas.db`.
 
 ---
 
@@ -138,8 +158,8 @@ Si dice que un id ya no existe, `MangaCatalog.refresh_in_site()` busca la obra p
 
 ### 1.9 · Lanzar hilos
 
-🔴 **Desde el hilo de Tk, los hilos se lanzan con `start_thread()`**, no con `Thread().start()`. Todo widget de CustomTkinter con imagen queda en un ciclo al destruirse, y su `PhotoImage` la libera el recolector en el hilo donde le toque. Si es uno que está arrancando, esa imagen espera a Tk y Tk espera a que el hilo arranque: **la aplicación se congela para siempre**. ✅ Con seis hilos por
-búsqueda, 2 de cada 5 veces tras cambiar de portada; con `start_thread()`, 0 de 10. Es la [regla R28](10-invariantes-y-trampas.md). ✅ Desde la 0.5.3, el anime también; antes podía pasarle, muy rara vez.
+🔴 Con `start_thread()`, nunca con `Thread().start()` ([regla R28](10-invariantes-y-trampas.md)). Se descubrió aquí: con seis
+hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar de portada.
 
 ### 1.10 · Añadir un sitio
 
@@ -148,7 +168,7 @@ búsqueda, 2 de cada 5 veces tras cambiar de portada; con `start_thread()`, 0 de
 3. `CAPABILITIES`: `LATEST` lo pone en el desplegable, `GENRES` en la búsqueda por género, `VOLUMES` y `PAGE_SIZES` son de §5.4 y §2b.6. Con `GENRES`, también `can_combine()`.
 4. Lo que no sea de fiar: `DECLARES_STATUS`, `DATES_ARE_REAL`, `CLEAN_WEBSITE`, `LARGE_CATALOGUE`.
 5. Una línea en `MangaHub.__init__` y otra en `hiddenimports`.
-6. Probarlo con `arnes/proveedores2.py` (`guardado`, `fallos`, `pares` y `red`), y **mirar los títulos y las páginas**: los dos fallos de identidad de esta fase salieron así.
+6. Probarlo con `arnes/proveedores2.py` (`guardado`, `fallos`, `pares` y `red`), y **mirar los títulos y las páginas**: los dos fallos de identidad que ha habido salieron así.
 
 ---
 
@@ -345,13 +365,10 @@ usuario, 2026-12-24). Quien ya lee por páginas pasa solo, y si ha leído antes 
 
 | Trampa | Síntoma | Qué se hace |
 |---|---|---|
-| `minsize` de una columna va en píxeles físicos: CustomTkinter no lo escala | Al 125 %, una tarjeta más estrecha que su contenido previsto | `Metrics.strut()`, un marco invisible con su ancho |
-| `CTkFrame.bind()` ata a su lienzo interno | Con el teclado dado al marco, sus teclas no llegan | `tkinter.Misc.bind(marco, …)` |
 | El destino de un desplazamiento se recalcula si llega el alto de una página | Con la máquina cargada, ← se queda unos píxeles por debajo del principio | Quien iba al 0 va al 0 (`__relayout()`) |
-| `CTkFrame.winfo_children()` se calla su propio lienzo | La rueda encima de una tarjeta no hace nada | `tkinter.Misc.winfo_children()` |
-| Windows repite `<KeyPress>` mientras no se suelta | Dejar pulsada → se salta el final y encadena capítulos | Comparar con la última tecla sin soltar (`__is_repeat()`) |
-| `overrideredirect()` recrea la ventana y se pierde el `<KeyRelease>` | F pulsada un poco de más entra y sale de la pantalla completa | 0,6 s sin atender otra vez a la misma orden |
-| `copy.deepcopy()` de un método copia también su objeto | Una firma de vista con callbacks intentaría copiar la aplicación | Un aviso (`LibraryNotice`) solo lleva datos |
+
+Las que muerden aquí y son de Tk: teclas repetidas ([trampa 44](10-invariantes-y-trampas.md)), `bind()` de un marco (21),
+`winfo_children()` (R21), `minsize` (R25) y `deepcopy` de una firma (37).
 
 ### 2b.9 · Probarlo
 
@@ -401,7 +418,6 @@ Columnas de `MANGAS` que no se explican solas:
 | `rejected_links` | Lo que el usuario dijo que no es esta obra | `remove_link()` |
 | `resume_hidden` | Quitada de «Retomar». Vuelve sola al leer | `set_resume_hidden()` |
 | `volumes` | El tomo de cada capítulo: `{"10": [[48,49]]}`. Se pide una vez por obra, al abrir su ficha, si está en MangaDex. Es parcial | `save_volumes()` |
-
 | `anilist_status`, `anilist_checked_at` | Si AniList la da por acabada: un voto más del veredicto. Se mira como mucho cada 7 días, al abrir su ficha | `save_anilist_status()` |
 
 `[]` es «no tiene» y `NULL`, «no se sabe», como en §1. Un proveedor retirado del código o un JSON roto se ignoran con un aviso: la obra se sigue viendo.
@@ -441,17 +457,13 @@ todo lo confirmado.
 - Mientras está abierta hay dos ficheros más, `-wal` y `-shm`. **Quien copie la BD con la aplicación abierta tiene que llevarse los tres.** `close()` los junta; si la aplicación muere, se recogen en el siguiente arranque.
 - Se escribe desde el hilo de Tk: varios métodos leen antes de escribir. `start()` sí puede ir en otro.
 
-Al actualizar la aplicación, vale lo de siempre: copiar `resources/`.
+Al actualizar la aplicación, vale lo de siempre: copiar `_internal/resources/` con la aplicación **cerrada**.
 
-### 3.6 · El puente
+### 3.6 · Preferencias
 
-Qué se guarda y quién manda, en §6.4.
+En `USER_SETTINGS`, sin migrar: `default_manga_provider`, `last_media_mode`, `manga_favourites_order`, `manga_pending_order`, `reader_mode`, `reader_width`, `returned_manga` y `last_opened_media`, que mezcla los dos medios (`manga:12,anime:one-piece`, 12 como mucho).
 
-### 3.7 · Preferencias
-
-En `USER_SETTINGS`, sin migrar: `default_manga_provider`, `last_media_mode`, `manga_favourites_order`, `manga_pending_order`, `reader_mode`, `reader_width` y `last_opened_media`, que mezcla los dos medios (`manga:12,anime:one-piece`, 12 como mucho).
-
-### 3.8 · Trampas
+### 3.7 · Trampas
 
 | Trampa | Síntoma | Qué se hace |
 |---|---|---|
@@ -459,7 +471,7 @@ En `USER_SETTINGS`, sin migrar: `default_manga_provider`, `last_media_mode`, `ma
 | Una columna pesada delante de otras | Leer lo de detrás obliga a recorrerla entera | `chapters` va la última en `MANGA_LINKS` |
 | Un sitio retira el capítulo entero que ya leíste y deja sus partes | «Sigue por el 16.2» | `next_unread()` mira también si el entero está leído |
 
-### 3.9 · Probarlo
+### 3.8 · Probarlo
 
 `.claude/plan-manga/arnes/biblioteca.py`, siempre sobre una caja de arena: `esquema`, `registro`, `estados`, `identidad`, `cuentas`, `progreso`, `puente`, `preferencias` y `averias` se pueden lanzar a la vez; `matar` y `ritmo` matan procesos de verdad; `tiempos`, solo y en el disco de la aplicación.
 
@@ -467,12 +479,14 @@ En `USER_SETTINGS`, sin migrar: `default_manga_provider`, `last_media_mode`, `ma
 
 ## 4. El modo manga y sus vistas
 
-### 4.1 · Encenderlo
+### 4.1 · El interruptor
 
-`MANGA_ENABLED`, en `gui/media_mode.py`: vale `True` con la variable de entorno `BIBLIOTECA_MANGA=1`. Apagado, la barra dice «Mi Biblioteca» y no hay ni un widget más.
+Está encendido desde la 0.6.0. `MANGA_ENABLED`, en `gui/media_mode.py`, solo vale `False` con la variable de entorno
+`BIBLIOTECA_MANGA=0`: la barra dice «Mi Biblioteca» y no hay ni un widget más. Sirve para comprobar que el anime no nota
+nada.
 
 ```powershell
-$env:BIBLIOTECA_MANGA = "1"; python src/app.py
+$env:BIBLIOTECA_MANGA = "0"; python src/app.py
 ```
 
 ### 4.2 · Las piezas
@@ -491,7 +505,8 @@ $env:BIBLIOTECA_MANGA = "1"; python src/app.py
 
 ### 4.3 · Quien no entra no paga nada
 
-🔴 **`MainWindow.__open_manga()` es el único `import` de `gui.manga` en todo el código**, y va en un hilo. Hasta entonces no se importa ningún módulo de manga, no existen `DB_Mangas.db` ni `resources/images/manga/` y no se pide nada. ✅ Comprobado con `sys.modules` y contando peticiones, tras recorrer las seis vistas de
+🔴 **`MainWindow.__open_manga()` es el único `import` de `gui.manga` en todo el código**, y va en un hilo. Se llega a él al
+entrar en el modo o al pulsar «Buscar el manga» en la ficha de un anime. Hasta entonces no se importa ningún módulo de manga, no existen `DB_Mangas.db` ni `resources/images/manga/` y no se pide nada. ✅ Comprobado con `sys.modules` y contando peticiones, tras recorrer las seis vistas de
 anime: encendido y sin entrar son 14 ventanas de Tk más (el selector) y la misma memoria.
 
 Primera entrada: la barra cambia ya y la página dice «Abriendo tu biblioteca de manga…» → en un hilo, `MangaHub(main_window)` → de vuelta en Tk, `build_context()` y la vista que se haya pulsado entretanto → la portada pinta **lo tuyo** → se pide lo del sitio.
@@ -696,11 +711,11 @@ Las dos ventanas de más son el marco del lector, que se crea la primera vez y s
 | Trampa | Síntoma | Qué se hace |
 |---|---|---|
 | Una barra de progreso indeterminada destruida en marcha | Su animación sigue llamando a un widget que no existe | `stop()` antes de destruirla |
-| `unbind(secuencia, id)` en Python 3.10 borra **todos** los manejadores de esa secuencia | La página deja de ajustarse a su contenido | Una etiqueta propia en `bindtags()`, que se quita entera |
 | Pintar la barra de CustomTkinter llama a `update_idletasks()` | Cada `set()` obliga a colocar todo lo pendiente | Solo si el valor cambia |
 | Al entrar en un lienzo, Tk manda `<Enter>` y no `<Motion>` | La fila por la que se entra no se enciende hasta mover otra vez el ratón | Los dos, al mismo manejador |
 | Hay grupos con letras de adorno («𖤐 𝕯𝖆𝖗𝖐 𝕷𝖊𝖌𝖊𝖓𝖉𝖘 𖤐») | Cuadraditos | `group_name()`: las pasa a letras corrientes y quita lo que Windows no sabe pintar |
-| Una rejilla de Tk vacía conserva su alto | «Reintentar» de «Te puede interesar» salía 370 px más abajo, a veces fuera de la ventana. **También en el anime** | `grid_remove()` a la rejilla cuando no hay nada que enseñar |
+
+Y de Tk: `unbind()` ([trampa 42](10-invariantes-y-trampas.md)), los 32 767 px (43) y la rejilla vacía (45).
 
 ### 5.9 · Probarlo
 
@@ -756,22 +771,8 @@ La carátula y el título abren la ficha; el botón sigue donde ibas, en el lect
 
 Con menos de 990 px de ficha (`Metrics.SHEET_SIDE_MIN_W`), el panel pasa **debajo, tumbado**.
 
-**La información rodea la carátula**, en las dos fichas (`gui/components/sheet_flow.py`). Lo que cabe va a su derecha; desde donde ella acaba, lo demás ocupa todo el ancho, y la sinopsis se parte en dos si hace falta. Las dos temporadas van una debajo de otra solo si no caben en una línea.
-
-- **Si sobra sitio a su lado, queda en medio**: de los géneros para abajo todo baja hasta acabar con el pie (`flow.sink()`, que llama `SheetText`). Con una sinopsis corta, el hueco queda debajo de ella.
-- 🔴 **`update_idletasks()` dentro de `layout()` puede volver a entrar en `layout()`**: al medir, Tk da su ancho de verdad a una columna recién creada. El ancho se lee **después**; con el de antes, el título salía a una letra por línea en cuanto otro sitio traía la sinopsis que faltaba (*Black Clover* desde MangaDex).
-- Los altos calculados tienen que ser exactos, o lo de abajo no llega al pie: una etiqueta mide sus líneas justas, y 28 como poco.
-- `info` ocupa también el sitio de la carátula, y `SheetFlow` le da a cada pieza la sangría que la saca de debajo, o se la quita. Las piezas se ponen en su fila con `grid()`, como siempre.
-- 🔴 **Quien esconda o enseñe una pieza llama a `flow.layout()`, y no la vuelve a colocar si ya está puesta**: un `grid(pady=…)` de más le quita su sitio, y queda tapada por la carátula.
-- Una pieza que cambie de alto con el ancho lo declara con `flow.shape()`: los altos se **calculan**, para no pintar dos veces al cambiar el tamaño de la ventana.
-
-**Los estados van sobre la carátula**, en las dos fichas (`gui/components/status_buttons.py`): un corazón de 40 × 40 en la esquina y, al pie, la sección en la que está, mitad sobre la carátula y mitad por debajo. Al pulsar el pie se abre hacia arriba la lista de secciones, con «Quitar de …» si está en alguna.
-
-- El alto que cuenta para el reparto es `Metrics.SHEET_ART_H` (392), no el de la carátula: si no, la sinopsis se mete debajo del pie.
-- **El corazón se dibuja con PIL sobre el trozo de carátula que tapa** (`SheetPoster.corner()`), porque un widget de Tk no deja ver la foto por sus esquinas. Si la carátula llega después, `SheetPoster.on_image` lo repinta.
-- **La lista es un solo lienzo con `grab_set()`**: mientras está abierta, el ratón de la ventana es suyo, y pulsar fuera solo la cierra. Se suelta solo al destruirla, sin ningún `bind_all()`.
-- Teclado: Tab llega, las flechas pasan del pie al corazón o recorren la lista, Espacio o Entrar pulsan y Esc cierra. Al cerrarla, el teclado vuelve a quien lo tenía: en el manga, la lista de capítulos.
-- 🔴 `CTkLabel.configure(image=None)` no suelta la imagen anterior: al borrarse, Tk falla con «image "pyimageN" doesn't exist» en el siguiente repintado. Se le pone un punto transparente.
+Cómo se reparte la cabecera alrededor de la carátula, y los estados que van encima, es igual en las dos fichas:
+[06 §8](06-gui-y-vistas.md).
 
 ### 6.4 · Qué se guarda y cómo se corrige
 
@@ -812,7 +813,6 @@ Abrir la ficha de anime: 718 ms en `develop` y 729 con el panel. 31 idas y vuelt
 | AnimeAV1 no encuentra *Fullmetal Alchemist* por su título japonés | «No está en los proveedores» | Segundo intento con el inglés |
 | Casi nadie llama a un manhwa por su nombre romanizado | «Na Honjaman Level Up» no sale | Si el original es coreano, se busca el inglés |
 | El mismo anime se cruza desde su ficha y desde la del manga | La 2.ª temporada, repetida en la lista. **Solo se vio con red** | `animes_of()` enseña cada uno una vez |
-| `place()` recuerda `relwidth` de la vez anterior | La raya del panel no se ve | `place_forget()` antes de volver a colocarla |
 
 ### 6.9 · La puerta: capítulo ↔ episodio
 
