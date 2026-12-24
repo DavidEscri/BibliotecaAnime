@@ -501,6 +501,9 @@ class JKAnime(AnimeProvider):
         """:return: Año de estreno, de «Emitido: Domingo, 06 de Julio de 2025»; None si no viene."""
         texts = (item.get_text(" ", strip=True) for item in soup.select("div.anime_data li"))
         emitted = next((text for text in texts if text.startswith("Emitido")), "")
+        # En la ficha nueva el nombre y el valor van en dos elementos.
+        emitted = emitted or next((name.find_next_sibling("dd").get_text(strip=True) for name in soup.select("dl.anime-meta-list dt")
+                                   if name.get_text(strip=True) == "Emitido"), "")
         match = re.search(r"\b(?:19|20)\d{2}\b", emitted)
         return int(match.group()) if match is not None else None
 
