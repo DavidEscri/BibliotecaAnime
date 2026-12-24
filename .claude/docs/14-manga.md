@@ -109,6 +109,7 @@ En los demás: ManhwaWeb y AnimeBBG los apartan ellos; HeavenManga lo dice en la
 | 🔴 Un anuncio de LeerCapitulo imita un «No soy un robot» | Sale al abrir el capítulo en un navegador, encima de la página | ⚠️ No es del sitio: el HTML trae las páginas y no lo menciona. A la aplicación no le afecta; a quien abra el navegador, sí |
 | En ManhwaWeb, el enlace de un capítulo puede llevar otro id que la obra | *Solo Leveling*: `comic-el-chetado_…` | Se pide con el id de la obra, que contesta igual |
 | ManhwaWeb tiene fichas sin capítulos | *Nana* | `chapters == []`: está, pero no se puede leer |
+| ManhwaWeb pone un cartel de «SIN PORTADA» a las obras que no la tienen | *Yotsuba* lo enseñaba como si fuera su carátula | `sin_portada` en la dirección: cuenta como que no hay |
 | ManhwaWeb mezcla novelas | Salen en la búsqueda con `_tipo` «novela» | Se quitan |
 | 🔴 La ficha de LeerCapitulo lleva antes que la suya las carátulas de una lista de populares | Toda obra abierta sale con la carátula de otra (*Shangri-La Frontier* en Kusuriya) | `.lc-cover-lg`. Si no está, ninguna |
 | LeerCapitulo sirve las páginas desde otro dominio | Un arnés que solo deja salir a los dos sitios cree que falla | Dejar salir todo lo que no sea de anime |
@@ -138,7 +139,7 @@ Si dice que un id ya no existe, `MangaCatalog.refresh_in_site()` busca la obra p
 ### 1.9 · Lanzar hilos
 
 🔴 **Desde el hilo de Tk, los hilos se lanzan con `start_thread()`**, no con `Thread().start()`. Todo widget de CustomTkinter con imagen queda en un ciclo al destruirse, y su `PhotoImage` la libera el recolector en el hilo donde le toque. Si es uno que está arrancando, esa imagen espera a Tk y Tk espera a que el hilo arranque: **la aplicación se congela para siempre**. ✅ Con seis hilos por
-búsqueda, 2 de cada 5 veces tras cambiar de portada; con `start_thread()`, 0 de 10. Es la misma familia que la [regla R20](10-invariantes-y-trampas.md). ⚠️ El código que es solo del anime sigue lanzándolos como siempre.
+búsqueda, 2 de cada 5 veces tras cambiar de portada; con `start_thread()`, 0 de 10. Es la misma familia que la [regla R20](10-invariantes-y-trampas.md). ⚠️ El código que es solo del anime sigue lanzándolos como siempre: **puede pasarle** (`arnes/congelar_anime.py` lo provoca en la 0.5.2), pero es muy raro: 0 veces en 111 fichas sin forzarlo.
 
 ### 1.10 · Añadir un sitio
 
@@ -323,8 +324,8 @@ A pantalla completa los mandos van en los márgenes y nunca tapan la página; un
 2. Fallan tres o más a mitad: lo que ha llegado se sigue leyendo, cada hueco tiene su «Reintentar» y se **ofrece** seguir en otro sitio por la misma altura.
 3. No queda ninguno: el motivo, «Reintentar» y el navegador, que abre en un sitio sin anuncios que engañen si puede (`CLEAN_WEBSITE`).
 
-**Un capítulo en tiras pegadas** no se puede leer por páginas. Si otro sitio lo tiene en páginas sueltas, se ofrece **una vez por visita**: «Este capítulo viene en tiras. AnimeBBG lo tiene en páginas sueltas · Leerlo en páginas». Solo se pregunta a los sitios que dicen cuánto mide cada página (`Capability.PAGE_SIZES`): es una petición y ninguna imagen. Al aceptar se sigue por la misma altura
-y, mientras dure la visita, se lee de ese sitio todo lo que tenga; el modo guardado no cambia.
+**Un capítulo en tiras pegadas** no se puede leer por páginas, pero puede que otro sitio lo tenga en páginas sueltas. Se mira solo, una vez por visita y preguntando únicamente a los que dicen cuánto mide cada página (`Capability.PAGE_SIZES`): una petición y ninguna imagen. Si lo hay, **«Página» y «Doble» se activan sin decir nada**, y al pulsarlas se sigue en ese sitio por la misma altura (decisión del
+usuario, 2026-12-24). Quien ya lee por páginas pasa solo, y si ha leído antes allí (`Work.loose_site`) entra directo. En tira se lee siempre del sitio de la ficha. Si el otro falla, se queda en tira.
 
 ### 2b.7 · Medidas
 
@@ -537,7 +538,7 @@ Al entrar en la portada, «Leyendo» o «Pendientes». «Finalizados», no.
 
 `resources/images/manga/library/<obra>.jpg` y `catalog/<sitio>_<huella del id>.jpg`. 🔴 **Nunca con las funciones de `utils.py`**: `one-piece.jpg` es del anime, y sus purgas borran lo que no está en la lista. `library/` no se borra sola; `catalog/`, a los 14 días sin usarse.
 
-Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403 o un 429 deja de pedirlas a ese sitio 30 minutos. A una obra guardada sin carátula se le busca una al enseñarla, y se ve en la visita siguiente.
+Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403 o un 429 deja de pedirlas a ese sitio 30 minutos. A una obra guardada sin carátula se le busca una al enseñarla, y se ve en la visita siguiente. Si su sitio no la da, vale la de cualquiera de los demás (`ChapterRefresher`), y en la ficha sale en cuanto llega.
 
 ### 4.10 · Hilos
 

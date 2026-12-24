@@ -157,6 +157,13 @@ class Work:
         return self.record.rejected_links if self.record is not None else self.__rejected
 
     @property
+    def loose_site(self) -> Optional[MangaProviderId]:
+        """:return: El sitio en el que ya se ha leído en páginas sueltas porque el de la ficha la da en tiras; None si no se sabe."""
+        read_loose = {progress.provider_id for progress in self.progress.values() if progress.total_pages and not progress.strips}
+        return next((provider_id for provider_id in self.__hub.provider_mgr.providers_with(Capability.PAGE_SIZES)
+                     if provider_id in read_loose and provider_id in self.links and provider_id is not self.main_provider_id), None)
+
+    @property
     def related(self) -> List[Tuple[MangaProviderId, RelatedManga]]:
         """:return: Las obras relacionadas y el sitio que las da; vacío si ninguno las ha dado todavía."""
         catalog = self.__hub.catalog

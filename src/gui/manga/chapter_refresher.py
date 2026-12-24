@@ -18,6 +18,8 @@ Escribe en la biblioteca sin que el usuario lo pida, y por eso una respuesta vac
 más corta que lo guardado no toca nada: el sitio puede estar a medias.
 """
 
+import os
+
 from dataclasses import replace
 from datetime import timedelta
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
@@ -165,6 +167,7 @@ class ChapterRefresher:
             persistence.mark_checked(provider_id, manga_id)
             return
         self.save_ids(work_id, info.external_ids)
+        self.__fetch_cover(work_id, info)
         if (not was_missing and [chapter.key for chapter in info.chapters] == [chapter.key for chapter in known]
                 and info.declared_status is link.info.declared_status):
             persistence.mark_checked(provider_id, manga_id)
@@ -182,8 +185,20 @@ class ChapterRefresher:
             return False
         persistence.fill_details(work_id, info)
         self.save_ids(work_id, info.external_ids)
+        self.__fetch_cover(work_id, info)
         self.__announce(work_id)
         return True
+
+    def __fetch_cover(self, work_id: int, info: MangaInfo) -> None:
+        """Baja la carátula que da un sitio, si la obra no tiene ninguna, y avisa cuando llega."""
+        path = self.__hub.covers.library_path(work_id)
+        if info.cover_url and not os.path.exists(path):
+            self.__hub.covers.fetch([self.__hub.catalog.cover_request(work_id, info, path)],
+                                    lambda _request: self.__hub.post(self.__tell, work_id))
+
+    def __tell(self, work_id: int) -> None:
+        for listener in list(self.__listeners):
+            listener(work_id)
 
     def save_ids(self, work_id: int, ids: ExternalIds) -> None:
         """Anota los identificadores externos que da un sitio, si la obra no los tenía."""
@@ -222,5 +237,4 @@ class ChapterRefresher:
             return
         if before.total_count != after.total_count:
             print(f"«{after.title}» pasa de {before.total_count} a {after.total_count} capítulos")
-        for listener in list(self.__listeners):
-            listener(work_id)
+        self.__tell(work_id)

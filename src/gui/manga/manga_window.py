@@ -103,8 +103,8 @@ class MangaSheet:
 
         self.__is_painted_ready = False
         self.__is_painted_empty = False
-        #: La sinopsis y los géneros que se han pintado: un sitio puede traer después lo que otro no tenía.
-        self.__painted_texts: tuple = ()
+        #: Lo que decía __header_state() al pintar la cabecera.
+        self.__painted_state: tuple = ()
         self.__is_seen_noted = False
         self.__reader: Optional[ReaderHost] = None
         #: Capítulo por el que se entró en el lector.
@@ -155,6 +155,8 @@ class MangaSheet:
         """La biblioteca ha cambiado por detrás: vuelve a leer la obra y repinta lo que haga falta."""
         if self.is_on_screen():
             self.__work.reload()
+            if self.__is_painted_ready and self.__header_state() != self.__painted_state:
+                self.__rebuild_header()
             self.__refresh()
 
     def __choose_order(self) -> None:
@@ -179,13 +181,16 @@ class MangaSheet:
             self.__rebuild()
             if is_ready:
                 self.__window.after(FOCUS_DELAY_MS, self.__go_to_focus)
-        elif self.__texts_of(self.__work.info) != self.__painted_texts:
+        elif self.__header_state() != self.__painted_state:
             self.__rebuild_header()
         self.__refresh()
 
-    @staticmethod
-    def __texts_of(info: MangaInfo) -> tuple:
-        return info.synopsis, tuple(info.genres or ())
+    def __header_state(self) -> tuple:
+        """:return: Lo que otro sitio puede traer después, y obliga a rehacer la cabecera: sinopsis, géneros y si hay carátula."""
+        info, infos = self.__work.info, self.__work.full_infos()
+        has_cover = (self.__hub.catalog_source.cover_of(infos, self.__work.record) is not None
+                     or any(one.cover_url for one in (info, *infos)))
+        return info.synopsis, tuple(info.genres or ()), has_cover
 
     def __rebuild_header(self) -> None:
         """Rehace solo la cabecera: la lista de capítulos se queda como está."""
@@ -220,7 +225,7 @@ class MangaSheet:
 
     def __build_header(self, content: ctk.CTkFrame) -> None:
         work, info = self.__work, self.__work.info
-        self.__painted_texts = self.__texts_of(info)
+        self.__painted_state = self.__header_state()
         header = SheetHeader(content, self.__history, accent=MANGA_ACCENT)
         self.__build_cover(header.frame)
         column = header.info

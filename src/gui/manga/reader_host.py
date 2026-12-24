@@ -93,10 +93,10 @@ class ReaderHost:
         self.__guarded_until = 0.0
         self.__is_noted_as_opened = False
         self.__tick_job: Optional[str] = None
-        #: Sitio en el que se ha pedido leer en páginas sueltas: vale para todos los capítulos de esta visita.
-        self.__loose_site: Optional[MangaProviderId] = None
-        #: Si ya se ha ofrecido: una vez por visita, para no repetirlo en cada capítulo.
-        self.__has_offered_loose = False
+        #: Sitio que tiene la obra en páginas sueltas, si el suyo la da en tiras: de él se lee por páginas y a doble.
+        self.__loose_site: Optional[MangaProviderId] = work.loose_site
+        #: Si ya se ha mirado que no lo hay: una vez por visita, para no preguntar en cada capítulo.
+        self.__has_no_loose = False
 
         self.__frame: Optional[ctk.CTkFrame] = None
         self.__stage: Optional[ctk.CTkFrame] = None
@@ -122,6 +122,8 @@ class ReaderHost:
         self.__left_at: Optional[ChapterProgress] = None
         self.__ahead: Optional[_Ahead] = None
         self.__has_offered_site = self.__has_looked_for_loose = False
+        #: Las páginas sueltas de este capítulo, si ya se han pedido.
+        self.__loose_pages: Optional[ChapterPages] = None
         #: Lo que cuenta la tarjeta del final, si se ha llegado, y si va en el sitio de una página.
         self.__end: Optional[ChapterEnd] = None
         self.__is_read = self.__is_saved = False
@@ -135,8 +137,9 @@ class ReaderHost:
         links = self.__work.links
         versions = [(links[version.provider_id].manga_id, version) for version in entry.versions
                     if version.external_url is None and version.provider_id in links]
-        # sorted() respeta el orden que traen: solo pasa delante el sitio que se ha pedido.
-        return sorted(versions, key=lambda version: version[1].provider_id is not self.__loose_site)
+        # En tira se lee del sitio de siempre. sorted() respeta el orden que traen.
+        return versions if self.__mode is ReaderMode.STRIP else sorted(
+            versions, key=lambda version: version[1].provider_id is not self.__loose_site)
 
     def __refresh_work(self) -> None:
         """Lo que los mandos cuentan de la obra. Se calcula al cambiar y no en cada vuelta: son mil capítulos."""
@@ -287,7 +290,7 @@ class ReaderHost:
             left = plural(total - step, "página", "páginas") if step < total else "Nada"
         size = f"Ancho {reader.strip_width}" if reader.mode is ReaderMode.STRIP else (
             "Entera" if reader.zoom == 1 else f"{round(reader.zoom * 100)} %")
-        return ReaderView(source=self.__source_text(), mode=reader.mode, strips=strips, shifted=reader.shifted, size=size, place=place,
+        return ReaderView(source=self.__source_text(), mode=reader.mode, strips=strips, only_strip=bool(strips) and not self.__has_loose_version(), shifted=reader.shifted, size=size, place=place,
                           left=left, progress=progress, steps=steps, step=step, **self.__facts)
 
     def __source_text(self) -> str:
@@ -308,9 +311,14 @@ class ReaderHost:
     def __set_mode(self, mode: ReaderMode) -> None:
         """El modo que se elige vale para todo lo que se lea desde ahora."""
         if mode is not self.__mode:
+            # Lo pedido por adelantado puede ser del sitio que ya no toca.
+            self.__ahead = None if self.__loose_site is not None else self.__ahead
             self.__mode = mode
             self.__hub.remember(lambda: self.__preferences.set_reader_mode(self.__mode.value))
-        self.__reader.set_mode(mode)
+        if mode is not ReaderMode.STRIP and self.__has_loose_version():
+            self.__read_loose()
+        else:
+            self.__reader.set_mode(mode)
         self.__reader.focus_pages()
 
     def __remember_width(self) -> None:
@@ -396,8 +404,12 @@ class ReaderHost:
         reader = self.__reader
         self.__log.tick(reader.position(), bool(reader.is_strips()), reader.moved)
         self.__note_as_opened()
-        if reader.is_strips() and not self.__has_looked_for_loose:
-            self.__look_for_loose_pages()
+        if reader.is_strips():
+            if not self.__has_loose_version():
+                self.__look_for_loose_pages()
+            elif self.__mode is not ReaderMode.STRIP:
+                self.__read_loose()
+                return
         if reader.progress() >= _AHEAD_FROM:
             self.__ask_ahead()
         if not self.__has_offered_site and self.__version + 1 < len(self.__versions) and len(reader.summary().failed) >= _FAILED_PAGES:
@@ -516,44 +528,51 @@ class ReaderHost:
         self.__show_toast(f"A {self.__site_name(self.__version)} se le resisten varias páginas.",
                           (f"Seguir en {name}", lambda: self.__switch_site(self.__version + 1)), lasts=False)
 
+    def __has_loose_version(self) -> bool:
+        """:return: Si lo que se lee viene en tiras y queda por probar un sitio que lo tiene en páginas sueltas."""
+        return bool(self.__reader.is_strips()) and any(version.provider_id is self.__loose_site
+                                                       for _, version in self.__versions[self.__version + 1:])
+
     def __look_for_loose_pages(self) -> None:
-        """El capítulo viene en tiras pegadas: mira si otro sitio lo tiene en páginas sueltas, y lo ofrece."""
-        self.__has_looked_for_loose = True
-        if self.__has_offered_loose:
+        """El capítulo viene en tiras pegadas: mira si otro sitio lo tiene en páginas sueltas. Si es así, los modos se activan solos."""
+        if self.__has_looked_for_loose or self.__has_no_loose:
             return
-        version, entry = self.__version, self.__entry
+        self.__has_looked_for_loose = True
+        versions, entry = self.__versions[self.__version + 1:], self.__entry
 
-        def _on_found(_pages: ChapterPages, index: int) -> None:
-            has_toast = self.__toast is not None and self.__toast.winfo_exists()
-            if not self.__is_open or self.__entry is not entry or self.__version != version or has_toast:
+        def _on_answer(pages: Optional[ChapterPages], index: int) -> None:
+            if pages is None:
+                self.__has_no_loose = True
                 return
-            self.__has_offered_loose = True
-            found = version + 1 + index
-            # A quien lee en tira no le falta nada: se le dice y se quita solo. A quien quería páginas se le deja puesto.
-            self.__show_toast(f"Este capítulo viene en tiras. {self.__site_name(found)} lo tiene en páginas sueltas.",
-                              ("Leerlo en páginas", lambda: self.__read_loose(found)), lasts=self.__mode is ReaderMode.STRIP)
+            self.__loose_site = versions[index][1].provider_id
+            if self.__is_open and self.__entry is entry:
+                self.__loose_pages = pages
+                self.__refresh_controls()
 
-        self.__hub.catalog.loose_pages(self.__versions[version + 1:], are_strips, _on_found)
+        self.__hub.catalog.loose_pages(versions, are_strips, _on_answer)
 
-    def __read_loose(self, version: int) -> None:
-        """Pasa al sitio que lo tiene en páginas sueltas, y desde ahora se lee de él todo lo que tenga."""
-        self.__loose_site = self.__versions[version][1].provider_id
-        if self.__mode is ReaderMode.STRIP:
-            # Solo en esta visita: el modo que se recuerda es el que se elige con sus botones.
-            self.__mode = ReaderMode.PAGED
+    def __read_loose(self) -> None:
+        """Pasa al sitio que lo tiene en páginas sueltas, por la misma altura y sin decir nada: es el mismo capítulo."""
         # Pasa a ser su primera versión; si fallara, detrás siguen las demás.
         self.__versions, self.__ahead = self.__readable_versions(self.__entry), None
-        self.__switch_site(0)
+        self.__switch_site(0, self.__loose_pages)
 
-    def __switch_site(self, version: int) -> None:
-        """Sigue en otro sitio por la misma altura del capítulo. Cada uno lo reparte en sus páginas."""
+    def __switch_site(self, version: int, pages: Optional[ChapterPages] = None) -> None:
+        """Sigue en otro sitio por la misma altura del capítulo. Cada uno lo reparte en sus páginas.
+
+        :param pages: Las que da esa versión, si ya se han pedido.
+        """
         position = self.__reader.position()
         self.__save_place()
         self.__hide_toast()
         self.__left_at = ChapterProgress(self.__entry.key, position.page, position.fraction, position.total)
         self.__log = None
-        self.__reader.close()
-        self.__ask(version)
+        if pages is not None:
+            self.__request += 1
+            self.__on_pages(pages, version)
+        else:
+            self.__reader.close()
+            self.__ask(version)
 
     def __give_up(self, answers: List[Answer]) -> None:
         """No queda ningún sitio: se dice por qué y se ofrece reintentar o el navegador."""

@@ -50,8 +50,10 @@ class ReaderView:
     in_library: bool
     read: int
     mode: ReaderMode
-    #: Si viene en tiras pegadas, que solo se leen en tira. None mientras no se sabe.
+    #: Si viene en tiras pegadas, donde el sitio se dice en %. None mientras no se sabe.
     strips: Optional[bool]
+    #: Si además ningún sitio lo tiene en páginas sueltas: entonces no hay otro modo.
+    only_strip: bool
     shifted: bool
     size: str
     #: «42 %» o «4 y 5 de 13», y lo que falta: «el 58 %», «8 páginas», «Nada».
@@ -167,7 +169,7 @@ class ProgressTrack(ctk.CTkFrame):
 
 
 class ModeChips(ctk.CTkFrame):
-    """Tira, página o doble. En un capítulo en tiras, las otras dos no se pueden pulsar."""
+    """Tira, página o doble. Si un capítulo solo está en tiras, las otras dos no se pueden pulsar."""
 
     def __init__(self, parent, on_mode: Callable[[ReaderMode], None], accent: Accent, is_column: bool = False):
         super().__init__(parent, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
@@ -273,9 +275,9 @@ class ReaderInfo(ctk.CTkFrame):
         if _changed("source", "in_library"):
             source = f"{view.source}{' · en tu biblioteca' if view.in_library else ''}"
             self.__source.configure(text=Theme.ellipsize(source, Theme.font(12), width, 1))
-        if _changed("mode", "strips"):
-            self.__modes.show(view.mode, bool(view.strips))
-            self.__mode_note.configure(text="Este capítulo viene en tiras largas: solo se puede leer así." if view.strips
+        if _changed("mode", "only_strip"):
+            self.__modes.show(view.mode, view.only_strip)
+            self.__mode_note.configure(text="Este capítulo viene en tiras largas: solo se puede leer así." if view.only_strip
                                        else "El que elijas vale para todo lo que leas.")
         if _changed("size"):
             self.__size.configure(text=view.size)
@@ -425,8 +427,8 @@ class ReaderMargins:
             self.__set_datum("left", view.left)
         if _changed("read", "total"):
             self.__set_datum("read", f"{view.read} de {view.total}")
-        if _changed("mode", "strips"):
-            self.__modes.show(view.mode, bool(view.strips))
+        if _changed("mode", "only_strip"):
+            self.__modes.show(view.mode, view.only_strip)
             is_strip = view.mode is ReaderMode.STRIP
             self.__back_text.configure(text="Subir" if is_strip else "Retroceder")
             self.__next_text.configure(text="Bajar" if is_strip else "Avanzar")

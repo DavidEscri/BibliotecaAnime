@@ -471,13 +471,13 @@ class MangaCatalog:
         start_thread(_ask)
 
     def loose_pages(self, versions: Sequence[Tuple[str, ChapterInfo]], are_strips: Callable[[List[Tuple[int, int]]], bool],
-                    on_found: Callable[[ChapterPages, int], None]) -> None:
-        """Busca una versión de un capítulo que venga en páginas sueltas, sin bajar ninguna. Si no la hay, no avisa.
+                    on_answer: Callable[[Optional[ChapterPages], int], None]) -> None:
+        """Busca una versión de un capítulo que venga en páginas sueltas, sin bajar ninguna.
 
         Solo pregunta a los sitios que dicen cuánto mide cada página.
 
         :param are_strips: Dice si unas páginas de esos tamaños son en realidad tiras.
-        :param on_found: Recibe en el hilo de Tk las páginas y qué versión las ha dado.
+        :param on_answer: Recibe en el hilo de Tk las páginas y qué versión las ha dado, o None si no la hay.
         """
         candidates = [(index, manga_id, chapter) for index, (manga_id, chapter) in enumerate(versions)
                       if Capability.PAGE_SIZES in self.__provider_mgr.get(chapter.provider_id).CAPABILITIES]
@@ -486,8 +486,9 @@ class MangaCatalog:
             for index, manga_id, chapter in candidates:
                 answer = self.__provider_mgr.ask(chapter.provider_id, "get_chapter_pages", manga_id, chapter)
                 if answer.ok and answer.value.sizes and not are_strips(answer.value.sizes):
-                    self.__post(on_found, answer.value, index)
+                    self.__post(on_answer, answer.value, index)
                     return
+            self.__post(on_answer, None, 0)
 
         if candidates:
             start_thread(_ask)
