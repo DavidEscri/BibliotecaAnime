@@ -66,7 +66,7 @@ de un capítulo es su número normalizado (§1.5); una *tira*, un capítulo que 
 
 ### 1.3 · Los seis sitios
 
-✅ Todos, recorridos de punta a punta: los dos primeros, el 2026-12-23; los demás, el 2026-12-24.
+✅ Todos, recorridos de punta a punta: los dos primeros, el 2026-12-23; los demás, el 2026-12-24. Ese día, también **desde el `.exe`**, con un capítulo leído en cada uno.
 
 | | **LeerCapitulo** | **ManhwaWeb** | **HeavenManga** | **MangaDex** | **InManga** | **AnimeBBG** |
 |---|---|---|---|---|---|---|
@@ -142,6 +142,7 @@ En los demás: ManhwaWeb y AnimeBBG los apartan ellos; HeavenManga lo dice en la
 | MangaDex lista capítulos que solo están en la web oficial | One Piece: 46, y ninguno se lee | Llevan `external_url` y van siempre los últimos |
 | El aviso a MangaDex@Home no contesta | «No se ha podido avisar del resultado…» en la consola, una vez por página | ⚠️ Nunca ha contestado en 3 s. Va en su hilo y no frena nada |
 | InManga da los ids en mayúsculas y sus imágenes los quieren en minúsculas | 404 en todas | Se guardan en minúsculas |
+| ⚠️ AnimeBBG pone un reto a veces | «pide una comprobación antirrobots», el 2026-12-24 tras menos de diez peticiones en diez minutos | Queda en pausa 30 minutos y responden los demás. **Si pasa a ser lo normal, se retira** (§1.7) |
 | AnimeBBG cobra los adelantos con créditos | Enlaces que llevan a una página de pago | `data-abbg-unlock`: no se enseñan |
 
 ### 1.7 · Si un sitio deja de funcionar

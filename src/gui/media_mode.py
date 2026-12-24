@@ -25,8 +25,9 @@ from utils.buttons.utilsButtons import SidebarButton
 from utils.utils import get_resource_path
 
 
-#: Si la aplicación ofrece el modo manga. Apagado, ni el selector existe.
-MANGA_ENABLED: bool = os.environ.get("BIBLIOTECA_MANGA") == "1"
+#: Si la aplicación ofrece el modo manga. Con BIBLIOTECA_MANGA=0 se apaga y ni el selector existe: sirve para
+#: comprobar que el anime no nota nada.
+MANGA_ENABLED: bool = os.environ.get("BIBLIOTECA_MANGA") != "0"
 
 #: Cómo se llama cada medio en el selector.
 MEDIA_NAMES: Dict[MediaType, str] = {MediaType.ANIME: "Anime", MediaType.MANGA: "Manga"}

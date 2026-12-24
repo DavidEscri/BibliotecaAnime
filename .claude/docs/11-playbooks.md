@@ -547,6 +547,7 @@ la barra diagonal del icono «sin conexión».
       de `%PATH%`.
 - [ ] 🆕 **El modo manga abre**, se lee un capítulo de cada sitio y, en otra copia limpia, «Buscar el manga» funciona **sin
       haber entrado nunca** en el modo.
+      `.claude/plan-manga/arnes/en_exe.sh` compila un `.exe` igual que se maneja solo y recorre todo esto.
 - [ ] Comprobado en una máquina **sin** el entorno de desarrollo.
 - [ ] `dist/MiBibliotecaAnime_v<X>/` **no** contiene ningún `.db` ni `.jpg`
       (`find dist/… -name "*.db" -o -name "*.jpg"` → 0).
