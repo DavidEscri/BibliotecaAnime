@@ -818,7 +818,8 @@ class AnimeWindowViewer:
                 print(f"Anotado el proveedor {self.persistence_provider_id.value} "
                       f"para {self.persistence_anime_id}")
                 self.__saved_provider_id = self.persistence_provider_id
-        if len(anime_record.episodes) != len(self.anime_info.episodes):
+        # Sin episodios es que el proveedor no los ha dado: los guardados siguen valiendo.
+        if self.anime_info.episodes and len(anime_record.episodes) != len(self.anime_info.episodes):
             self.main_window.animes_persistence.update_anime_episodes(self.persistence_anime_id, self.anime_info.episodes)
         for status in self.__status_state:
             self.__status_state[status] = bool(getattr(anime_record, status.value))
