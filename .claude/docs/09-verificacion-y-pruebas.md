@@ -988,7 +988,7 @@ script, **qué no mide** y si está validado. ⚠️ `.claude/plan-manga/` no va
 | Comparar la aplicación de anime entera entre dos `src/`, sin red | `gui_anime.sh` y `gui_comparar.sh`: capturas píxel a píxel, y BD, contadores, pósters y peticiones tras 40 gestos |
 | Solo la ficha de anime | `gui_ficha.sh` |
 | El gestor de anime, sin red | `foto_anime.py` (sustituye al script de §4 para comparar dos versiones) |
-| La aplicación en el modo manga, sin red | `gui_manga.py`, `gui_ficha_manga.py`, `gui_lector.py`, `gui_sitios.py`, `gui_puente.py`, `gui_estado.py`, `gui_paginas.py` |
+| La aplicación en el modo manga, sin red | `gui_manga.py`, `gui_ficha_manga.py`, `gui_lector.py`, `gui_sitios.py`, `gui_puente.py`, `gui_estado.py`, `gui_paginas.py`, `gui_tipos.py` 🆕 |
 | «Inicio», el filtro +18 y las carátulas, sin red 🆕 | `gui_inicio.sh`, `gui_filtro.py` y `gui_caratulas.py` |
 | Todo el manga de una vez 🆕 | `todo_manga.sh` (~6 min) |
 | Lo mismo contra los sitios de verdad | el modo `real` de cada uno. **Es el que encontró los fallos de identidad** |
@@ -1393,6 +1393,8 @@ si el anime está guardado: terminar un episodio escribe ([§6i](#6i-verificar-e
 - [ ] La ficha: se completa sola con los demás sitios; la lista entera se desplaza sin saltos; el interruptor marca
       **hasta ahí** y ofrece «Deshacer»; «En N sitios ›» dice dónde está.
 - [ ] 🔴 Abrir la misma obra desde otro sitio **no crea otra fila** al marcar un estado.
+- [ ] «Te puede interesar»: arriba a la derecha, Todos · Manga · Manhwa · Manhua. Cada uno enseña solo los suyos, y en la
+      siguiente ficha sigue elegido.
 - [ ] El lector: tira, página y doble; **→ avanza en los tres**, y en doble la primera va a la derecha; F, pantalla
       completa en el monitor de la ventana; H, la ayuda; Esc, salir. Al llegar al final leyendo se marca; saltando, no.
 - [ ] Cerrar la aplicación a mitad de página y volver: «Retomar» abre en la misma.

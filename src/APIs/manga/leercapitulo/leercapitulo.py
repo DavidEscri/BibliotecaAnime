@@ -115,6 +115,7 @@ _MAX_PAGES = 80
 _STATUSES = {"ongoing": PublicationStatus.ONGOING, "completed": PublicationStatus.FINISHED,
              "paused": PublicationStatus.PAUSED, "cancelled": PublicationStatus.CANCELLED}
 _FORMATS = {"manga": MangaFormat.MANGA, "manhwa": MangaFormat.MANHWA, "manhua": MangaFormat.MANHUA}
+_FORMAT_SLUGS = {work_format: slug for slug, work_format in _FORMATS.items()}
 
 _OTHER_LANGUAGE = re.compile(r"(?i)\((?:català|catalán|english|inglés|português|français|italiano)\)|\benglish digital colou?r")
 
@@ -131,7 +132,7 @@ class LeerCapitulo(MangaProvider):
     PROVIDER_NAME = "LeerCapitulo"
     PROVIDER_SHORT_NAME = "LC"
     BASE_URL = BASE_URL
-    CAPABILITIES = frozenset({Capability.LATEST, Capability.GENRES, Capability.ORDER_TITLE})
+    CAPABILITIES = frozenset({Capability.LATEST, Capability.GENRES, Capability.FORMATS, Capability.ORDER_TITLE})
     # Encima de sus páginas sale un anuncio que imita un «No soy un robot».
     CLEAN_WEBSITE = False
 
@@ -181,10 +182,15 @@ class LeerCapitulo(MangaProvider):
         return self.__catalogue({"q": query}, page)
 
     def search_by_genres_and_order(self, genres: List[MangaGenre], order: MangaOrder = MangaOrder.RELEVANCE,
-                                   page: int = 1) -> SearchPage:
+                                   page: int = 1, work_format: Optional[MangaFormat] = None) -> SearchPage:
         if order not in (MangaOrder.RELEVANCE, MangaOrder.TITLE):
             raise UnsupportedError("LeerCapitulo solo ordena por título")
-        return self.__catalogue({**self.__genre_params(genres), "sort": "az"}, page)
+        params = self.__genre_params(genres)
+        if work_format is not None:
+            if work_format not in _FORMAT_SLUGS:
+                raise UnsupportedError(f"LeerCapitulo no separa las obras de tipo «{work_format.value}»")
+            params["type"] = _FORMAT_SLUGS[work_format]
+        return self.__catalogue({**params, "sort": "az"}, page)
 
     def can_combine(self, genres: List[MangaGenre]) -> bool:
         try:

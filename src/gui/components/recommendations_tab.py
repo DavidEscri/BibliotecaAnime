@@ -50,7 +50,7 @@ class RecommendationsTab:
     """
 
     def __init__(self, body: ctk.CTkFrame, genres: Sequence[str], noun: str, provider_name: str,
-                 search: Callable[[int], Tuple[List[Any], int]],
+                 search: Callable[[int], Tuple[Optional[List[Any]], int]],
                  judge: Callable[[List[Any]], List[Tuple[CatalogItem, Optional[Exclusion]]]],
                  find_cover: Callable[[CatalogItem], Optional[str]],
                  load_covers: Callable[[List[CatalogItem], Callable[[str, Image.Image], None]], None],
@@ -62,7 +62,8 @@ class RecommendationsTab:
         :param genres: Nombres de los géneros por los que se busca.
         :param noun: Qué se recomienda, en plural: «animes».
         :param provider_name: Dónde se busca, para decirlo si no contesta.
-        :param search: Trae una página de resultados y cuántas hay. Se llama en un hilo.
+        :param search: Trae una página de resultados y cuántas hay; None en vez de la lista
+            si no se ha podido buscar. Se llama en un hilo.
         :param judge: Prepara una página en el hilo de Tk, sin la propia obra: cada
             resultado, con su estado en la biblioteca y con el motivo si se aparta.
         :param find_cover: Ruta en disco de la carátula, o None si hay que bajarla.
@@ -85,15 +86,7 @@ class RecommendationsTab:
         self.__on_open = on_open
         self.__status_texts = status_texts
 
-        #: Lo que queda tras apartar, en el orden del proveedor.
-        self.__candidates: List[CatalogItem] = []
-        #: Claves ya vistas en alguna página, para no contar dos veces lo que repita el sitio.
-        self.__seen: Set[str] = set()
-        self.__dropped: Counter = Counter()
-        self.__next_page: int = 1
-        self.__last_page: int = 1
-        #: Primer candidato a la vista: 0 o RECOMMENDATIONS_SHOWN.
-        self.__view: int = 0
+        self.__forget_results()
         #: Última búsqueda pedida: una respuesta con otro número llega tarde.
         self.__request_seq: int = 0
 
@@ -125,9 +118,30 @@ class RecommendationsTab:
         )
         self.__request(view=0, may_continue=True)
 
+    def __forget_results(self) -> None:
+        #: Lo que queda tras apartar, en el orden del proveedor.
+        self.__candidates: List[CatalogItem] = []
+        #: Claves ya vistas en alguna página, para no contar dos veces lo que repita el sitio.
+        self.__seen: Set[str] = set()
+        self.__dropped: Counter = Counter()
+        self.__next_page: int = 1
+        self.__last_page: int = 1
+        #: Primer candidato a la vista: 0 o RECOMMENDATIONS_SHOWN.
+        self.__view: int = 0
+
     # ------------------------------------------------------------------
     # Búsqueda
     # ------------------------------------------------------------------
+    def restart(self, noun: str, search: Callable[[int], Tuple[Optional[List[Any]], int]]) -> None:
+        """Empieza de cero con otra búsqueda, por los mismos géneros. Lo que llegue de la anterior se descarta.
+
+        :param noun: Qué se recomienda ahora, en plural.
+        :param search: Como la del constructor.
+        """
+        self.__noun, self.__search = noun, search
+        self.__forget_results()
+        self.__request(view=0, may_continue=True)
+
     def __request(self, view: int, may_continue: bool) -> None:
         """Pide en un hilo la página siguiente.
 
@@ -136,11 +150,11 @@ class RecommendationsTab:
             tras apartar no lleguen para llenar la vista.
         """
         self.__request_seq += 1
-        request, page = self.__request_seq, self.__next_page
+        request, page, search = self.__request_seq, self.__next_page, self.__search
         self.__show_loading(view)
 
         def _search():
-            found, last_page = self.__search(page)
+            found, last_page = search(page)
             try:
                 self.__window.after(0, self.__on_found, request, page, found, last_page, view, may_continue)
             except RuntimeError:
@@ -148,14 +162,12 @@ class RecommendationsTab:
 
         start_thread(_search)
 
-    def __on_found(self, request: int, page: int, found: List[Any], last_page: int, view: int,
+    def __on_found(self, request: int, page: int, found: Optional[List[Any]], last_page: int, view: int,
                    may_continue: bool) -> None:
         """Aparta lo que sobra de la página llegada y pinta. En el hilo de Tk, y puede llegar tarde."""
         if request != self.__request_seq or not self.__grid.winfo_exists():
             return
-        if not found:
-            # El gestor devuelve lo mismo cuando el sitio falla que cuando no hay nada, y una
-            # búsqueda por géneros del propio sitio no viene vacía: se trata como un fallo.
+        if found is None:
             self.__last_page = page - 1
             if not self.__seen:
                 self.__show_error()
@@ -211,7 +223,9 @@ class RecommendationsTab:
         """Pinta los candidatos a partir de ``view``, con su sello si ya son tuyos, y el botón que toque."""
         self.__view = view
         if not self.__candidates:
-            self.__set_reason(f"No hay más {self.__noun} de {self.__genres_text(' y ')} que no tengas terminados")
+            works = f"{self.__noun} de {self.__genres_text(' y ')}"
+            self.__set_reason(f"No hay más {works} que no tengas terminados" if self.__dropped
+                              else f"No hay {works} que recomendarte en {self.__provider_name}")
             self.__hide_items()
             self.__button.grid_remove()
             return

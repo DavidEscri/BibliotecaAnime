@@ -21,8 +21,8 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
-from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaGenre, MangaInfo, MangaOrder, MangaProviderId,
-                                      RelatedManga)
+from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaFormat, MangaGenre, MangaInfo, MangaOrder,
+                                      MangaProviderId, RelatedManga)
 from APIs.common.manga_provider_mgr import Answer, MangaProvider, MangaProviderManager, Outcome
 from APIs.common.manga_rules import Match, chapter_order, same_work
 from APIs.common.provider_base import ProviderRegistry
@@ -407,11 +407,15 @@ class MangaCatalog:
         """:return: Las obras relacionadas que venían en una ficha de esta sesión, sin pedir nada; vacío si no se sabe."""
         return self.__related.get((provider_id, manga_id), [])
 
-    def by_genres(self, provider_id: MangaProviderId, genres: Sequence[MangaGenre], order: MangaOrder, page: int) -> Answer:
-        """Una página de un sitio filtrando por género. Sale a la red en el hilo que llama; la misma, solo la primera vez."""
-        key = (provider_id, tuple(genres), order, page)
+    def by_genres(self, provider_id: MangaProviderId, genres: Sequence[MangaGenre], order: MangaOrder, page: int,
+                  work_format: Optional[MangaFormat] = None) -> Answer:
+        """Una página de un sitio filtrando por género. Sale a la red en el hilo que llama; la misma, solo la primera vez.
+
+        :param work_format: Solo las obras de ese tipo, si el sitio tiene Capability.FORMATS.
+        """
+        key = (provider_id, tuple(genres), order, page, work_format)
         if key not in self.__by_genres:
-            answer = self.__provider_mgr.ask(provider_id, "search_by_genres_and_order", list(genres), order, page)
+            answer = self.__provider_mgr.ask(provider_id, "search_by_genres_and_order", list(genres), order, page, work_format)
             if not answer.ok:
                 return answer
             self.__by_genres[key] = answer

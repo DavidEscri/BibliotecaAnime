@@ -4,7 +4,7 @@ __module__ = "order_menu.py"
 __version__ = "0.1"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
-"""Desplegable de orden de las vistas: el mismo control en Favoritos, Pendientes y Buscar.
+"""Desplegable para elegir una opción: el orden de Favoritos, Pendientes y Buscar, y el tipo de obra de «Te puede interesar».
 
 Las vistas lo destruyen cada vez que se cambia de pestaña, y ``CTkOptionMenu``
 no borra su menú interno del registro de escalado de CustomTkinter al

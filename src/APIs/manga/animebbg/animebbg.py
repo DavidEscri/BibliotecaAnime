@@ -92,6 +92,7 @@ _ORDERS = {MangaOrder.RELEVANCE: "follows", MangaOrder.POPULARITY: "follows", Ma
 _STATUSES = {"is-ongoing": PublicationStatus.ONGOING, "is-completed": PublicationStatus.FINISHED,
              "is-hiatus": PublicationStatus.PAUSED, "is-cancelled": PublicationStatus.CANCELLED}
 _FORMATS = {"manga": MangaFormat.MANGA, "manhwa": MangaFormat.MANHWA, "manhua": MangaFormat.MANHUA}
+_FORMAT_SLUGS = {work_format: slug for slug, work_format in _FORMATS.items()}
 
 _LATEST_CHAPTERS = 3
 #: Muy por encima de lo que tiene la obra más larga: solo evita un recorrido sin fin si cambia la paginación.
@@ -106,8 +107,8 @@ class AnimeBBG(MangaProvider):
     PROVIDER_NAME = "AnimeBBG"
     PROVIDER_SHORT_NAME = "AB"
     BASE_URL = BASE_URL
-    CAPABILITIES = frozenset({Capability.LATEST, Capability.GENRES, Capability.ORDER_TITLE, Capability.ORDER_POPULARITY,
-                              Capability.PAGE_SIZES})
+    CAPABILITIES = frozenset({Capability.LATEST, Capability.GENRES, Capability.FORMATS, Capability.ORDER_TITLE,
+                              Capability.ORDER_POPULARITY, Capability.PAGE_SIZES})
     LARGE_CATALOGUE = False
 
     def __init__(self):
@@ -144,7 +145,7 @@ class AnimeBBG(MangaProvider):
         return self.__catalogue({"q": query}, page)
 
     def search_by_genres_and_order(self, genres: List[MangaGenre], order: MangaOrder = MangaOrder.RELEVANCE,
-                                   page: int = 1) -> SearchPage:
+                                   page: int = 1, work_format: Optional[MangaFormat] = None) -> SearchPage:
         if order not in _ORDERS:
             raise UnsupportedError("AnimeBBG no ordena por lo más reciente")
         unknown = [genre.value for genre in genres if genre not in _GENRE_CODES]
@@ -152,7 +153,10 @@ class AnimeBBG(MangaProvider):
             raise UnsupportedError(f"AnimeBBG no filtra por el género «{unknown[0]}»")
         if len(genres) > 1:
             raise UnsupportedError("AnimeBBG no combina géneros")
-        return self.__catalogue({"order": _ORDERS[order], **({"genres[]": _GENRE_CODES[genres[0]]} if genres else {})}, page)
+        if work_format is not None and work_format not in _FORMAT_SLUGS:
+            raise UnsupportedError(f"AnimeBBG no separa las obras de tipo «{work_format.value}»")
+        return self.__catalogue({"order": _ORDERS[order], **({"genres[]": _GENRE_CODES[genres[0]]} if genres else {}),
+                                 **({"origins[]": _FORMAT_SLUGS[work_format]} if work_format is not None else {})}, page)
 
     def can_combine(self, genres: List[MangaGenre]) -> bool:
         return len(genres) == 1 and genres[0] in _GENRE_CODES

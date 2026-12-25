@@ -1733,13 +1733,15 @@ class AnimeWindowViewer:
         """La búsqueda por géneros se pide aquí, al abrir la pestaña: abrir la ficha no sale a la red."""
         genres, provider_id = list(self.__rec_genres), self.provider_id
 
-        def _search(page: int) -> Tuple[List[AnimeInfo], int]:
+        def _search(page: int) -> Tuple[Optional[List[AnimeInfo]], int]:
             if page not in self.__rec_pages:
                 # strict=True: los slugs tienen que ser del proveedor de la ficha, que es con el que se abren.
                 found = self.anime_provider_mgr.search_animes_by_genres_and_order(
                     genres, AnimeOrderFilter.CALIFICACIÓN.value, page, provider_id=provider_id, strict=True)
                 if not found[0]:
-                    return found
+                    # El gestor devuelve lo mismo cuando el sitio falla que cuando no hay nada, y una
+                    # búsqueda por géneros del propio sitio no viene vacía: se trata como un fallo.
+                    return None, page
                 self.__rec_pages[page] = found
             return self.__rec_pages[page]
 

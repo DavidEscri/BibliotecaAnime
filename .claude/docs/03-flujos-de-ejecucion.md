@@ -1044,6 +1044,9 @@ sequenceDiagram
   guardado se busca por slug y luego por título (`find_saved_duplicate`), y lo que quede en otro
   estado lleva su sello, con la misma regla que «Buscar» (`library_status()`).
 - **Abrir una recomendación** es el mismo `__open_related()` de §16: fila guardada si la hay.
+- 🆕 **Cambiar de búsqueda** (2026-12-25) es `restart()`: olvida lo anterior y sube el número de petición, así que lo que
+  llegue tarde se descarta. Hoy solo la usa el manga, para el tipo de obra ([14 §5.4](14-manga.md)). El «vacío es un fallo»
+  de arriba lo decide la ficha del anime, que da `None`: la pieza distingue `None` (ha fallado) de `[]` (no hay).
 
 ✅ 2026-10-28: Dandadan (AnimeAV1) → 1 GET, 20 candidatos, «Ver otros 4» con 0 peticiones; Tokyo
 Revengers (JKAnime) → 1 GET, 30 → 27 tras quitar 3 finalizados. ⚠️ La segunda petición automática y el
