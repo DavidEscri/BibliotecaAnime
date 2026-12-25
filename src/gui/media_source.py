@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "media_source.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """De dónde sacan las vistas lo que pintan: una biblioteca y un catálogo por medio.
@@ -21,7 +21,7 @@ from PIL import Image
 
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
-from gui.library_item import LibraryItem
+from gui.library_item import LibraryItem, StartContent
 from gui.media_mode import DestinationKey
 from gui.theme import Accent
 
@@ -55,6 +55,12 @@ class MediaTexts:
     start: str
     #: Una pestaña cuyo buscador no encuentra nada.
     no_match: str
+    #: «Inicio»: una obra, varias, sus unidades en mayúscula, y su hueco cuando no ha salido nada.
+    one_work: str
+    many_works: str
+    units: str
+    no_news_title: str
+    no_news_text: str
     #: «Buscar»: dentro del campo, antes de la primera búsqueda y mientras se busca.
     search_placeholder: str
     search_intro: str
@@ -107,11 +113,16 @@ class LibrarySource(MediaFace):
         """:return: La línea de debajo del título de una pestaña, para esas obras."""
 
     @abstractmethod
-    def open(self, key: str, at_next: bool = False) -> None:
+    def start_content(self) -> StartContent:
+        """:return: Lo que pone esta biblioteca en «Inicio», recién leído y sin red."""
+
+    @abstractmethod
+    def open(self, key: str, at_next: bool = False, on_failed: Optional[Callable[[], None]] = None) -> None:
         """Abre la ficha de una obra guardada.
 
         :param key: Identificador de la obra.
         :param at_next: Si se abre por lo siguiente que toca, en vez de por arriba.
+        :param on_failed: Se llama si no se ha podido, después de decirlo.
         """
 
     @abstractmethod
@@ -139,6 +150,20 @@ class LibrarySource(MediaFace):
 
         :param key: Obra de la que habla.
         :param accept: True si se acepta lo que propone.
+        """
+
+    def hide_from_resume(self, key: str) -> None:
+        """Quita de «Inicio» una obra que se empezó sin guardarla, sin perder por dónde iba. Por defecto, nada:
+        solo pasa en los medios que recuerdan lo que no se ha guardado.
+        """
+
+    @abstractmethod
+    def check_news(self, retry: bool = False) -> None:
+        """Pide en segundo plano que se compruebe si ha salido algo nuevo de todo lo que se sigue y lo pendiente.
+
+        Lo que se miró hace poco no se vuelve a pedir.
+
+        :param retry: Pregunta también a los sitios que se habían dado por caídos.
         """
 
     @abstractmethod

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "provider_queue.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Cola de peticiones en segundo plano, con un hilo por proveedor y memoria de lo ya pedido.
@@ -101,6 +101,12 @@ class ProviderQueue(Generic[Result]):
 
         for provider_id in providers_to_start:
             start_thread(self.__work, provider_id)
+
+    def forget_failures(self) -> None:
+        """Vuelve a admitir a los proveedores dados por caídos: se sabe que la conexión ha vuelto, o se quiere probar."""
+        with self.__lock:
+            self.__down_until.clear()
+            self.__failures.clear()
 
     def result(self, task: ProviderTask) -> Optional[Result]:
         """:return: Lo último que trajo esa tarea si es de ese proveedor y sigue fresco, o None. No es una copia."""

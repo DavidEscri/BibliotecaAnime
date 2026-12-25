@@ -823,6 +823,8 @@ class AnimeWindowViewer:
         # Sin episodios es que el proveedor no los ha dado: los guardados siguen valiendo.
         if self.anime_info.episodes and len(anime_record.episodes) != len(self.anime_info.episodes):
             self.main_window.animes_persistence.update_anime_episodes(self.persistence_anime_id, self.anime_info.episodes)
+        self.main_window.episode_news.mark_seen(
+            self.persistence_anime_id, [*anime_record.episodes, *(episode.id for episode in self.anime_info.episodes or [])])
         for status in self.__status_state:
             self.__status_state[status] = bool(getattr(anime_record, status.value))
 

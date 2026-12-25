@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_source.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """El anime, tal y como lo reciben las vistas: su biblioteca y su catálogo.
@@ -26,7 +26,8 @@ from dataPersistence.library_status import LibraryStatus
 from gui.anime_window import (AnimeWindowViewer, find_saved_duplicate, library_status, open_saved_anime,
                               show_anime_info_error, sync_saved_posters_async)
 from gui.components.status_pill import StatusPill
-from gui.library_item import LibraryItem, Progress, statuses_of
+from gui.library_item import (LibraryItem, NewsItem, Progress, ResumeItem, StartContent, news_caption, sort_pending,
+                              statuses_of)
 from gui.media_mode import DestinationKey
 from gui.media_source import (CatalogItem, CatalogSource, EmptyTexts, HomeState, LibrarySource, MediaFace,
                               MediaTexts, SearchPage, SearchRequest)
@@ -86,6 +87,11 @@ _TEXTS = MediaTexts(
     side_panel="LO ÚLTIMO QUE VEÍAS",
     start="Empezar",
     no_match="Ningún anime de esta pestaña coincide con la búsqueda",
+    one_work="anime",
+    many_works="animes",
+    units="Episodios",
+    no_news_title="Ningún episodio nuevo",
+    no_news_text="Cuando salga uno de lo que estás viendo o tienes pendiente, aparecerá aquí.",
     search_placeholder="Buscar un anime…",
     search_intro="Busca por título, o elige un género para explorar el catálogo",
     searching="Buscando animes…"
@@ -241,6 +247,7 @@ class AnimeLibrarySource(_AnimeFace, LibrarySource):
         self.__provider_mgr: AnimeProviderManager = main_window.anime_provider_mgr
         self.__persistence = main_window.animes_persistence
         self.__preferences = main_window.user_persistence
+        self.__news = main_window.episode_news
         #: Última lectura de cada fila, por ``anime_id``.
         self.__records: Dict[str, AnimeRecord] = {}
         self.__listeners: List[Callable[[LibraryItem], None]] = []
@@ -295,14 +302,59 @@ class AnimeLibrarySource(_AnimeFace, LibrarySource):
         return f"{text} · {_count(watched)} visto{'' if watched == 1 else 's'}" if watched else text
 
     # ------------------------------------------------------------------
+    # «Inicio»
+    # ------------------------------------------------------------------
+    def start_content(self) -> StartContent:
+        watching, pending = self.__persistence.get_watching_animes(), self.__persistence.get_pending_animes()
+        self.__news.follow([*watching, *pending])
+        known = {str(record.anime_id): record for record in [*watching, *pending]}
+        recent = [known.get(anime_id) or self.__persistence.get_anime_by_anime_id(anime_id) for anime_id in self.recent_keys()]
+        # Lo que se dejó en la cola o se dio por terminado no está a medias, aunque se abriera hace poco.
+        recent = [record for record in recent if record is not None and not (record.is_pending or record.is_finished)]
+        recent_ids = {record.anime_id for record in recent}
+        rest = [record for record in watching if record.anime_id not in recent_ids]
+        ongoing = [record for record in [*recent, *sorted(rest, key=lambda record: not record.watched_episodes)]
+                   if resume_progress(record)[0] is not None]
+
+        records = {record.anime_id: record for record in [*recent, *watching, *pending]}
+        items = dict(zip(records, self.__to_items(list(records.values()))))
+        news = {anime_id: self.__news.new_episodes(record) for anime_id, record in records.items()}
+        return StartContent(
+            resume=tuple(self.__resume_item(record, items[record.anime_id], len(news[record.anime_id])) for record in ongoing),
+            news=tuple(NewsItem(items[record.anime_id], self.__news_text(record, news[record.anime_id]))
+                       for record in [*watching, *pending] if news[record.anime_id]),
+            pending=tuple(sort_pending([items[record.anime_id] for record in pending], self.get_order(DestinationKey.PENDING))),
+            ongoing=len(watching)
+        )
+
+    @staticmethod
+    def __resume_item(anime_record: AnimeRecord, item: LibraryItem, new: int) -> ResumeItem:
+        next_episode, total, fraction = resume_progress(anime_record)
+        return ResumeItem(item, f"Episodio {next_episode} de {total}" if total else f"Episodio {next_episode}", fraction,
+                          _plural(new, "nuevo", "nuevos") if new else "")
+
+    @staticmethod
+    def __news_text(anime_record: AnimeRecord, new: List[int]) -> str:
+        last = anime_record.last_watched_episode or 0
+        ahead = sum(1 for episode in set(anime_record.episodes) - set(anime_record.watched_episodes) if episode > last)
+        return news_caption(f"Episodio {new[-1]}", f"{_count(len(new))}, hasta el {new[-1]}", len(new), anime_record.is_pending,
+                            ahead, str(last) if last else "")
+
+    def check_news(self, retry: bool = False) -> None:
+        refresher = self.__main_window.episode_refresher
+        if retry:
+            refresher.forget_failures()
+        refresher.refresh([*self.__persistence.get_watching_animes(), *self.__persistence.get_pending_animes()])
+
+    # ------------------------------------------------------------------
     # Acciones
     # ------------------------------------------------------------------
-    def open(self, key: str, at_next: bool = False) -> None:
+    def open(self, key: str, at_next: bool = False, on_failed: Optional[Callable[[], None]] = None) -> None:
         # Sin forzar el orden ascendente, al revés que start(): con un anime largo
         # servido de mayor a menor, forzarlo dejaría fuera de los primeros de la lista
         # el episodio por el que va el usuario.
         focus_episode = resume_progress(self.__records[key])[0] if at_next else None
-        open_saved_anime(self.__main_window, key, focus_episode=focus_episode)
+        open_saved_anime(self.__main_window, key, focus_episode=focus_episode, on_failed=on_failed)
 
     def start(self, key: str) -> None:
         # El AnimeInfo se construye desde la fila guardada, no desde datos del

@@ -1,16 +1,14 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "utils"
 __module__ = "utils.py"
-__version__ = "0.8"
+__version__ = "0.9"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import os
 import shutil
 import sys
-import threading
 import customtkinter as ctk
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Callable
+from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw
 from io import BytesIO
 
@@ -141,66 +139,6 @@ def download_animes_poster(images_path, animes):
             except Exception as e:
                 print(f"No se pudo borrar la imagen {image}: {e}")
                 continue
-
-def download_images_progress(images_path, recent_animes, on_progress: Callable[[float], None]):
-    """Descarga en paralelo los pósters que falten, avisando del progreso.
-
-    El progreso ocupa el tramo 90-100%, pensado para encadenarse tras la carga
-    inicial de la app. on_progress se llama desde los hilos de descarga.
-
-    :param images_path: Carpeta donde se cachean los pósters.
-    :param recent_animes: Animes recientes cuyos pósters hay que asegurar.
-    :param on_progress: Recibe la fracción completada conforme terminan las descargas.
-    """
-    if not os.path.exists(images_path):
-        os.makedirs(images_path)
-
-    total_images = len(recent_animes)
-    if total_images == 0:
-        return
-
-    current_animes_images = set(os.listdir(images_path))
-
-    cached = [a for a in recent_animes if f"{a.id}.jpg" in current_animes_images]
-    to_download = [a for a in recent_animes if f"{a.id}.jpg" not in current_animes_images]
-
-    # Contador compartido entre workers; protegido con Lock para no perder incrementos.
-    completed_count = [len(cached)]
-    lock = threading.Lock()
-
-    def _update_progress():
-        on_progress(round(0.9 + (0.1 * completed_count[0] / total_images), 2))
-
-    _update_progress()
-
-    def _download_single(anime):
-        image_name = f"{anime.id}.jpg"
-        try:
-            response = thread_session().get(anime.poster, timeout=_REQUEST_TIMEOUT)
-            img_data = Image.open(BytesIO(response.content)).resize(POSTER_CACHE_SIZE)
-            img_data.save(os.path.join(images_path, image_name))
-        except Exception as e:
-            print(f"Error al descargar el poster de {anime.id}: {e}")
-        finally:
-            with lock:
-                completed_count[0] += 1
-                _update_progress()
-
-    if to_download:
-        with ThreadPoolExecutor(max_workers=_MAX_DOWNLOAD_WORKERS) as executor:
-            futures = {executor.submit(_download_single, anime): anime for anime in to_download}
-            for future in as_completed(futures):
-                future.result()  # propaga cualquier excepción no capturada dentro del worker
-
-    anime_ids = {f"{anime.id}.jpg" for anime in recent_animes}
-    for image in current_animes_images:
-        if image not in anime_ids:
-            try:
-                os.remove(os.path.join(images_path, image))
-            except Exception as e:
-                print(f"No se pudo borrar la imagen {image}: {e}")
-                continue
-
 
 #: Carpetas donde puede estar cacheado el póster de un anime, en el orden en
 #: que se buscan. El mismo anime puede estar en varias; la primera que lo

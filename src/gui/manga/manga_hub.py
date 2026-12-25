@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_hub.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La puerta del modo manga: todo lo suyo se importa, se crea y se conecta desde aquí.
@@ -35,7 +35,7 @@ from gui.components.page_pipeline import remove_stale_caches
 from gui.components.counterpart_panel import CounterpartPanel
 from gui.manga.bridge_sides import MangaSide
 from gui.manga.chapter_refresher import ChapterRefresher
-from gui.manga.manga_catalog import Feed, MangaCatalog
+from gui.manga.manga_catalog import Feed, FeedStatus, MangaCatalog
 from gui.manga.manga_home import MangaHomeView
 from gui.manga.manga_source import MangaCatalogSource, MangaLibrarySource
 from gui.manga.manga_window import MangaSheet
@@ -98,6 +98,9 @@ class MangaHub:
         #: Obras que se dieron por terminadas y han vuelto, con el capítulo que ha salido.
         self.returned: Dict[int, str] = main_window.user_persistence.get_returned_manga()
         self.catalog.subscribe(self.__look_for_returned)
+        #: True si se espera a una portada para saber a quién merece la pena preguntar.
+        self.__is_waiting_to_check: bool = False
+        self.catalog.subscribe(self.__on_feed)
         self.library_source: MangaLibrarySource = MangaLibrarySource(self)
         self.catalog_source: MangaCatalogSource = MangaCatalogSource(self)
         self.bridge: MediaBridge = MediaBridge(self)
@@ -110,6 +113,7 @@ class MangaHub:
         return MediaContext(
             media=MediaType.MANGA,
             destinations={
+                DestinationKey.START:      self.main_window.start_view,
                 DestinationKey.HOME:       self.__home,
                 DestinationKey.FAVOURITES: FavouritesButton(self.main_window, library),
                 DestinationKey.WATCHING:   WatchingAnimeButton(self.main_window, library),
@@ -182,6 +186,45 @@ class MangaHub:
         if self.main_window.current_media is MediaType.MANGA:
             self.main_window.refresh_sidebar_counts()
 
+    def check_news(self, retry: bool = False) -> None:
+        """Comprueba si ha salido algo de lo que se lee y lo pendiente, mirando antes una portada.
+
+        La portada cuesta una petición y dice qué no ha cambiado, que suele ser casi todo.
+
+        :param retry: Pregunta también a los sitios que se habían dado por caídos.
+        """
+        if retry:
+            self.refresher.forget_failures()
+        followed = self.__followed()
+        if not self.refresher.needs_check(followed):
+            return
+        provider_id = self.provider_mgr.get_default_provider_id()
+        if self.catalog.feed().status is FeedStatus.LOADING and not self.catalog.is_unprepared(provider_id):
+            self.__is_waiting_to_check = True
+            self.catalog.load_feed()
+        else:
+            # Prepararse para dar la portada cuesta más que lo que ahorra.
+            self.refresher.refresh(followed)
+
+    def home_problem(self) -> Optional[str]:
+        """:return: Que el sitio de la portada no contesta, en una frase. None si ha contestado, aunque sea con un error:
+        entonces hay conexión, y a los demás se les puede preguntar.
+        """
+        feed = self.catalog.feed()
+        if feed.status is not FeedStatus.FAILED or not feed.detail.startswith("no contesta"):
+            return None
+        return f"{self.provider_mgr.get_provider_name(feed.provider_id)} no contesta."
+
+    def __on_feed(self, _feed: Feed) -> None:
+        if self.__is_waiting_to_check:
+            self.__is_waiting_to_check = False
+            self.refresher.refresh(self.__followed())
+
+    def __followed(self) -> List[int]:
+        """:return: Las obras que se leen y las pendientes, en ese orden."""
+        records = self.__index.records
+        return [record.id for record in records if record.is_watching] + [record.id for record in records if record.is_pending]
+
     def update_union(self, work_id: int) -> bool:
         """Rehace, con todos los vínculos de una obra, qué capítulos existen y si ha acabado, y lo guarda.
 
@@ -236,7 +279,7 @@ class MangaHub:
     # Ficha
     # ------------------------------------------------------------------
     def open_work(self, work_id: int, chapter: Optional[str] = None, ascending: bool = False,
-                  history: Sequence[SheetVisit] = (), read: bool = False, tab: Optional[str] = None) -> None:
+                  history: Sequence[SheetVisit] = (), read: bool = False, tab: Optional[str] = None) -> bool:
         """Abre la ficha de una obra de la biblioteca, con lo guardado: sin red también.
 
         :param chapter: Clave del capítulo que tiene que quedar a la vista.
@@ -244,12 +287,14 @@ class MangaHub:
         :param history: Fichas de las que se viene, para «← Volver a …».
         :param read: Abre además ese capítulo en el lector, por donde se dejó.
         :param tab: Pestaña que se abre, si no es la de capítulos.
+        :return: False si ya no está en la biblioteca.
         """
         record = self.library().get(work_id)
         if record is None:
             print(f"La obra {work_id} ya no está en la biblioteca")
-            return
+            return False
         self.__show_sheet(Work(self, record=record), chapter, read, ascending, history, tab)
+        return True
 
     def open_found(self, infos: Sequence[MangaInfo], chapter: Optional[str] = None, read: bool = False,
                    history: Sequence[SheetVisit] = (), tab: Optional[str] = None) -> None:

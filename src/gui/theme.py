@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "theme.py"
-__version__ = "0.6"
+__version__ = "0.7"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Tokens visuales del rediseño: **la única fuente de verdad** de colores, tipografía y medidas.
@@ -148,6 +148,8 @@ class Theme:
     T_MEDIA: Tuple[int, bool, bool, bool] = (34, False, False, True)
     #: El otro medio, debajo.
     T_MEDIA_OTHER: Tuple[int, bool, bool] = (17, True, False)
+    #: Título de cada parte de «Inicio».
+    T_SECTION: Tuple[int, bool, bool] = (18, True, False)
     #: «Hoy» y «Ayer» en la portada de manga.
     T_DAY: Tuple[int, bool, bool, bool] = (20, False, False, True)
 
@@ -310,6 +312,8 @@ class Metrics:
     NAV_ITEM_PAD_X: int = 18
     NAV_ITEM_GAP: int = 11
     NAV_ICON: int = 16
+    #: Lo que se separa «Inicio» de las demás vistas.
+    NAV_START_GAP: int = 8
 
     #: Ítem de navegación plegado.
     NAV_COLLAPSED_SIZE: int = 48
@@ -388,6 +392,19 @@ class Metrics:
     RELEASE_GAP: int = 14
     #: Columna del día, a la izquierda de sus tarjetas.
     RELEASE_DAY_W: int = 104
+
+    #: «Inicio»: tarjetas de lo que está a medias, tres por fila como mucho.
+    START_CARD_H: int = 146
+    START_CARD_MIN_W: int = 300
+    START_CARD_GAP: int = 16
+    #: Sus novedades: carátula, alto de cada una, cuántas por medio como mucho y desde qué ancho caben los dos al lado.
+    START_NEWS_POSTER: Tuple[int, int] = (48, 72)
+    START_NEWS_ROW_H: int = 90
+    START_NEWS_ROWS: int = 3
+    START_NEWS_SIDE_W: int = 620
+    #: Y lo pendiente.
+    START_PENDING_POSTER: Tuple[int, int] = (128, 192)
+    START_PENDING_GAP: int = 19
 
     #: Lector de manga: ancho de la tira, sus topes y lo que cambia cada paso.
     READER_STRIP_W: int = 660
