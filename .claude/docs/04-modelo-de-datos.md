@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): §0 con las tres bases de datos y las preferencias nuevas, y §1c con los tres campos de `AnimeInfo` que usa el puente. **El esquema de `ANIMES` no cambia.** Las tablas de `DB_Mangas.db`, en [14 §3](14-manga.md) |
+| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
+| **Última revisión** | 2026-12-25 (**0.7.0**): la preferencia `seen_anime_episodes`. 2026-12-24 (**versión 0.6.0, el manga**): §0 con las tres bases de datos y las preferencias nuevas, y §1c con los tres campos de `AnimeInfo` que usa el puente. **El esquema de `ANIMES` no cambia.** Las tablas de `DB_Mangas.db`, en [14 §3](14-manga.md) |
 | **Cubre** | `src/APIs/common/models.py`, `src/dataPersistence/animesPersistence.py`, `src/dataPersistence/userPersistence.py`, `src/utils/db/sqlite.py` |
 
 Procedencia: ✅ verificado en ejecución (sobre una **copia** de la BD real, 24-28 filas) · 📖 leído en
@@ -48,6 +48,7 @@ Claves declaradas en `UserSettingKey`:
 | `manga_favourites_order` · `manga_pending_order` | como los del anime | ✅ en uso (0.6.0) |
 | `reader_mode` · `reader_width` | cómo se lee, y el ancho de la tira | ✅ en uso (0.6.0) |
 | `returned_manga` | obras que han vuelto y aún no se han leído ([14 §2b.4](14-manga.md)) | ✅ en uso (0.6.0) |
+| `seen_anime_episodes` 🆕 | JSON: el último episodio que se conocía de cada anime que se sigue ([14 §7.4](14-manga.md)) | ✅ en uso (0.7.0) |
 
 > ⚠️ **Frontera enum ↔ texto.** Desde el 2026-08-16 el proveedor es un enum (`AnimeProviderId`, §1b) en
 > todo el código, y solo se convierte a texto en **dos** sitios, los dos de persistencia:

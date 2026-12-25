@@ -2,15 +2,22 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
+| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
 | **Cubre** | `src/**`, `.claude/CLAUDE.md`, `README.md`, `requirements.txt`, `MiBibliotecaAnime.spec`, `LICENSE`, `LEEME.txt`, `THIRD-PARTY-NOTICES.txt` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): §1 con cómo entró; §2 con los **2** TODOs que quedan; **B21-B24** y **C14** nuevas en §4; §6 cierra la convivencia anime y manga y apunta lo que viene |
+| **Última revisión** | 2026-12-25 (**0.7.0**): §1, §6 con «Inicio» hecho, y B11 sin los GIF. 2026-12-24 (**versión 0.6.0, el manga**): §1 con cómo entró; §2 con los **2** TODOs que quedan; **B21-B24** y **C14** nuevas en §4; §6 cierra la convivencia anime y manga y apunta lo que viene |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
 ---
 
 ## 1. Estado del árbol de trabajo
+
+🆕 **2026-12-25 — rama `release/0.7.0`**, desde `develop` en `735ca5b`. Dos ramas desde la 0.6.0:
+
+| Merge en `develop` | Qué entró |
+|---|---|
+| `b3e9bb1` | «Inicio», y el arranque sin esperar a la red |
+| `735ca5b` | Las obras explícitas que su sitio no marca, y las carátulas de otra biblioteca |
 
 🆕 **2026-12-24 — rama `release/0.6.0`**, desde `develop` en `8b45cfa`. El manga se hizo entero en `feature/manga`, con una
 rama por fase fusionada en ella, y llegó a `develop` en ese merge:
@@ -242,7 +249,7 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 | ~~B7~~ | ~~`remove_from_finished` mueve a *pendiente* en BD pero **borra el póster sin recrearlo** en `pending/`~~ ✅ **Cerrado el 2026-10-27**: ver [§4 → Resuelto](#-resuelto) | `utils.py` (`sync_status_posters`), `anime_window.py` (`sync_saved_posters_async`) |
 | ~~B8~~ | ~~`time.sleep(0.1)` en el hilo de UI × 7~~ ✅ **Cerrado con el rediseño (2026-08-21)**: `git grep -n "time.sleep" -- src/` solo devuelve las dos esperas entre reintentos de scraping, que van en hilo daemon. Verificado el 2026-09-01 | [07 §5](07-concurrencia-e-hilos.md) |
 | ~~B10~~ | ~~El buscador de las vistas de estado va **contra la red**, no contra la BD~~ ✅ **Cerrado (2026-08-16)**: búsqueda **local** primero, la web solo suma. Era peor de lo diagnosticado —no era solo «no funciona sin conexión», sino que **perdía animes** según el proveedor puesto ([regla R6](10-invariantes-y-trampas.md)) | `utilsButtons.py` |
-| B11 | **Los iconos de la sidebar y los GIF de carga son de origen desconocido**, y muy probablemente incompatibles con la GPL-3.0 del proyecto. ⚠️ **No crece**: el rediseño no añadió ni un PNG — sus diez glifos se dibujan con PIL | `resources/images/utils/` |
+| B11 | **Los iconos de la sidebar son de origen desconocido** (los dos GIF de carga se borraron el 2026-12-25), y muy probablemente incompatibles con la GPL-3.0 del proyecto. ⚠️ **No crece**: el rediseño no añadió ni un PNG — sus diez glifos se dibujan con PIL | `resources/images/utils/` |
 | ~~B12~~ | ~~Solo se refrescan los episodios de las ≤3 filas de la banda «Retomar»~~ ✅ **Cerrado el 2026-10-27**: ver [§4 → Resuelto](#-resuelto) | `gui/episode_refresher.py` |
 | ~~**B13**~~ | ~~**Cambiar de vista bloquea la interfaz 270-620 ms.**~~ ✅ **Cerrada con medida el 2026-10-28** (0.5.0): ver [§4 → Resuelto](#-resuelto) | `main_window.py` (`show_view`), las seis vistas |
 | ~~**B18**~~ | ~~**17 widgets de CustomTkinter sin `font=` pueden congelar la aplicación.**~~ ✅ **Cerrada el 2026-10-29** (en `release/0.5.0`): ver [§4 → Resuelto](#-resuelto) | los once ficheros de la regla R20 |
@@ -296,10 +303,10 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 >    actuales, pero es tedioso para 8 ficheros y **no resuelve la incompatibilidad** de sublicencia:
 >    solo sirve si el proyecto dejara de ser GPL.
 >
-> 🔴 **Los dos GIF son el caso peor y no tienen metadatos que ayuden**: sin tags, en modo paleta, y
+> ✅ **Borrados el 2026-12-25** (0.7.0): ya no los usaba nada. Lo que se decía: **los dos GIF son el caso peor y no tienen metadatos que ayuden**: sin tags, en modo paleta, y
 > uno con recorte `320×319` — la marca de algo recortado a mano y descargado de Giphy/Tenor. Si son
 > fotogramas de un anime, son obra con copyright, están commiteados y viajan dentro del `.exe`. La
-> pantalla de carga ya tiene barra de progreso (`show_loading_screen()`), así que **quitar el GIF o
+> pantalla de carga tenía además barra de progreso, así que **quitar el GIF o
 > sustituirlo por un spinner propio** es la opción barata.
 
 > **B7, alcance medido el 2026-07-30** ✅ *(cerrada el 2026-10-27; se conserva el diagnóstico)*. Es un caso particular de algo más general: la BD fuerza la
@@ -493,7 +500,8 @@ Roadmap declarado en `.claude/CLAUDE.md` y en el `README.md`. *(Revisada el 2026
 | **Aviso de «nueva temporada» en lo finalizado** (P5, **aparcado**) | `FranchiseService` ya sabe recorrer la línea; faltaría lanzarlo para las filas de «Finalizados» (¿al entrar?, ¿con tope?) y pintar el aviso en la rejilla. 🔴 **Regla ya fijada por el usuario el 2026-10-28**: **no avisar si esa temporada ya está en la biblioteca**, en cualquier estado | decidir cuándo se pide (son peticiones que el usuario no ha pedido) | [03 §15](03-flujos-de-ejecucion.md), [06](06-gui-y-vistas.md) |
 | ~~**Convivencia anime + manga**~~ | ✅ **Hecha el 2026-12-24** (0.6.0, `plan-manga/`): tipos y gestor propios sobre una base común, `DB_Mangas.db`, las mismas vistas y piezas de ficha, un lector dentro de la aplicación y el cruce entre los dos medios | — | **[14](14-manga.md)** |
 | ~~**Nuevos lanzamientos a dos columnas**~~ · ~~**Filtro Animes/Mangas/Ambos**~~ · ~~**Desplegable global en la esquina**~~ | ⏭️ **Descartados por el usuario el 2026-12-22**: se cambia de medio en el título de la barra, y lo de los dos juntos será la pantalla «Inicio» | — | [14 §4.4](14-manga.md) |
-| **Pantalla «Inicio»** (0.7.0) | Una vista de arranque con lo que ves y lees, lo nuevo de lo que sigues y lo pendiente. `last_opened_media` ya mezcla los dos medios | ninguno: es la fase 15 de `plan-manga/` | [06](06-gui-y-vistas.md), [03 §1](03-flujos-de-ejecucion.md) |
+| ~~**Pantalla «Inicio»**~~ | ✅ **Hecha el 2026-12-25** (0.7.0, fase 15 de `plan-manga/`) | — | [14 §7](14-manga.md), [03 §1](03-flujos-de-ejecucion.md) |
+| ~~**Apartar lo explícito que LeerCapitulo no marca**~~ | ✅ **Hecho el 2026-12-25** (0.7.0), con la regla que aprobó el usuario | — | [14 §1.11](14-manga.md) |
 | ~~**Integrar JKAnime**~~ | ✅ **Hecho el 2026-08-06**: `jkanime.py` (nuevo, v0.1), `main_window.py`, `MiBibliotecaAnime.spec` | — | **[05 §3b](05-proveedores-y-scraping.md)**, [02](02-mapa-de-modulos.md) |
 | **Integrar MonosChinos2, TioAnime** | `APIs/anime/<sitio>/` nuevos, miembro nuevo en `AnimeProviderId`, registro en `main_window.py` y `hiddenimports` del `.spec`; si sus hosters no los cubre `APIs/resolvers/`, abrirán el navegador | ninguno — sigue mitigando R2 | [05](05-proveedores-y-scraping.md), [11 §3](11-playbooks.md) |
 | ~~**Proveedores de manga**~~ | ✅ **Seis, el 2026-12-24** (0.6.0) | — | [14 §1](14-manga.md) |
@@ -532,8 +540,8 @@ que la lista avanza.**
    2026-10-28**, en 6 fases (`plan-050/`). Deja **B18** (17 widgets sin `font=`), **C13** y el aviso de
    nueva temporada (**P5**, aparcado con su regla). **B18 y C13 se cerraron el 2026-10-29**, antes de
    publicarla, en `release/0.5.0`.
-5. ~~**La convivencia anime/manga**~~ — ✅ **hecha entre el 2026-12-21 y el 2026-12-24** (0.6.0). Lo siguiente es «Inicio»
-   (0.7.0).
+5. ~~**La convivencia anime/manga**~~ — ✅ **hecha entre el 2026-12-21 y el 2026-12-24** (0.6.0), y «Inicio», el
+   2026-12-25 (0.7.0). No hay nada más ordenado por el usuario.
 
 > ~~**Selector de proveedor con preferencia persistida** (TODO #4)~~ — ✅ **hecho el 2026-07-30**
 > ([13](13-selector-de-proveedor.md)) y **cerrado del todo el 2026-08-06** con el pin. Estrenó la
@@ -600,7 +608,7 @@ Dos apuntes que costaron una comprobación extra:
 
 | # | Pendiente | Gravedad |
 |---|---|---|
-| **B11** | Origen desconocido de los iconos y los GIF de carga → probable incompatibilidad con la GPL (§4 🟡) | 🟡 |
+| **B11** | Origen desconocido de los iconos de la barra lateral → probable incompatibilidad con la GPL (§4 🟡) | 🟡 |
 | ~~L6~~ | ~~Descargo de responsabilidad sobre el origen de los datos~~ ✅ **Hecho el 2026-12-24**, en `LEEME.txt` y `README.md`, con qué sale de la máquina y los créditos a los sitios y a los grupos de traducción | — |
 | L7 | Cabeceras `SPDX-License-Identifier` de una línea en los `.py` | 🟢 cosmético |
 | L8 | Diálogo «Acerca de» con versión, copyright y licencia — lo sugiere el propio apéndice de la GPL para programas con GUI | 🟢 |

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): §0 con el mapa nuevo, §2 con los dos medios y los paneles, §3 con el selector, §4-§7 con las fuentes y `LibraryItem`, y §8 con la ficha hecha de piezas, los estados sobre la carátula, el reparto alrededor de ella y el panel «El manga». Lo que solo es del manga, en [14 §4 y §5](14-manga.md) |
+| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
+| **Última revisión** | 2026-12-25 (**0.7.0**): §2, el arranque nuevo y «Inicio»; §3, siete destinos. 2026-12-24 (**versión 0.6.0, el manga**): §0 con el mapa nuevo, §2 con los dos medios y los paneles, §3 con el selector, §4-§7 con las fuentes y `LibraryItem`, y §8 con la ficha hecha de piezas, los estados sobre la carátula, el reparto alrededor de ella y el panel «El manga». Lo que solo es del manga, en [14 §4 y §5](14-manga.md) |
 | **Cubre** | `src/gui/theme.py`, `src/gui/components/**` (incluido `video_player.py`), `src/gui/main_window.py`, `src/gui/anime_window.py`, `src/gui/sidebarButtons/**`, `src/utils/buttons/utilsButtons.py` |
 
 Procedencia: ✅ verificado en ejecución (arranque real de la GUI) · 📖 leído en código · ⚠️ sin verificar.
@@ -127,6 +127,7 @@ vista muta directamente.
 | `sidebar_frame` | La instancia de `Sidebar`. `None` hasta `load_sidebar_buttons()` |
 | `recent_animes`, `favourite_animes`, `watching_animes`, `pending_animes`, `finished_animes` | Listas cacheadas. **Solo se llenan al arrancar**; quien cambie un estado tiene que releerlas antes de `refresh_sidebar_counts()` ([trampa 18](10-invariantes-y-trampas.md)) |
 | `animes_persistence`, `user_persistence`, `anime_provider_mgr` | Los tres singletons |
+| `start_view` · `episode_news` 🆕 *(0.7.0)* | «Inicio», **la misma vista en los dos medios**, y hasta qué episodio se conocía cada anime ([14 §7](14-manga.md)) |
 | `episode_refresher`, `franchise_service` 🆕 | Los dos servicios sin interfaz: refresco de episodios guardados y recorrido de la franquicia ([03 §11 y §15](03-flujos-de-ejecucion.md)) |
 | `last_search_instance` | La última búsqueda, para que volver a «Buscar» la encuentre igual |
 
@@ -136,7 +137,7 @@ vista muta directamente.
 |---|---|
 | `show_view(vista, firma)` 🆕 *(0.5.0)* | Enseña la página de la vista; `None` si la reutiliza, o la página vacía donde construir (§5) |
 | `navigate_to(DestinationKey)` | Abre otra vista **del medio en uso** y deja la barra marcándola. Por clave y no por etiqueta: «Favoritos» existe en los dos medios. Es lo que usan los botones de los estados vacíos |
-| `set_mode(media)` · `enter_media(media, …)` 🆕 | Cambiar de medio por su portada, o para abrir una ficha ([03 §19](03-flujos-de-ejecucion.md)) |
+| `set_mode(media)` · `enter_media(media, …)` 🆕 | Cambiar de medio por su portada (no por «Inicio»), o para abrir una ficha ([03 §19](03-flujos-de-ejecucion.md)) |
 | `is_view_shown(vista)` · `keep_view_signature(vista, firma)` 🆕 | Si esa página es la que se ve; anotar que se ha repintado sola, para que siga valiendo al volver |
 | `retry_recent_animes()` 🆕 | Vuelve a pedir los estrenos. Lo llama el botón «Reintentar» de la portada |
 | `refresh_sidebar_counts()` | Repinta los contadores desde las listas cacheadas |
@@ -154,38 +155,20 @@ principal menos la barra de título. En un 1920 × 1080 cabe al 100 % y no al 12
 maximiza la primera vez que se muestra, de modo que se pinta una sola vez
 ([regla R26](10-invariantes-y-trampas.md)).
 
-0. `__init__` registra los tres proveedores y arranca `UserPersistence` **de forma síncrona** — el
-   desplegable tiene que nacer con el valor guardado y el pin aplicado antes de la primera petición.
-1. `show_loading_screen()` pinta el GIF y lanza un hilo daemon.
-2. Ese hilo: `load_animes()` (BD, 0→40 %) → `get_recent_animes()` → `download_images_progress()`
-   (90→100 %) → **destruye la pantalla de carga** → `RecentAnimeButton.show_frame()`.
-3. Un segundo hilo (`__preload_recent_animes_info`) rellena sinopsis/géneros/episodios de cada
-   estreno para que el clic sea instantáneo.
+🆕 *(0.7.0)* **Sin pantalla de carga ni GIF.** Se ve «Inicio», pintado con lo guardado, y la red se pide después:
 
-🔴 **La pantalla de carga se `destroy()`, no se `place_forget()`, y se retira también cuando no hay
-estrenos.** Hasta la fase 9 solo se retiraba en la rama de éxito, así que **un arranque sin red
-dejaba el GIF tapando la portada para siempre**; y como el widget seguía vivo, su animación se
-reprogramaba cada 100 ms durante toda la sesión repintando un GIF de 400 × 400. ✅ Visto y arreglado el 2026-08-21.
+1. `__init__` registra los proveedores y abre `UserPersistence` **de forma síncrona**: el desplegable tiene que nacer con el
+   valor guardado y el pin aplicado antes de la primera petición.
+2. `__open_libraries()` tapa la ventana con `Theme.BG` y lee la biblioteca en un hilo; también la de manga, si hay alguna
+   obra o se arranca en ese modo. Si tarda más de 0,4 s, dice «Abriendo tu biblioteca…».
+3. `__on_libraries_open()` retira lo que tapaba, coloca la barra y navega a `DestinationKey.START`.
+4. `__request_home()` pide la portada del medio en uso con «Inicio» ya dibujado.
 
-🆕 **Y es la ventana entera, no una tarjeta.** El `loading_frame` va con `fg_color=Theme.BG` y
-`place(relx=0, rely=0, relwidth=1, relheight=1)`; dentro, un marco **transparente**
-centrado con `place(relx=0.5, rely=0.5, anchor=CENTER)` sostiene el título, el GIF y la
-barra. Título, porcentaje y barra salen de `Theme` (`TXT`, `TXT_2`, `LINE`, `ACCENT`, `T_VIEW`,
-`T_UI`).
+✅ 0,9 s hasta verlo, frente a 1,6. El diagrama, en [03 §1](03-flujos-de-ejecucion.md); la vista, en [14 §7](14-manga.md).
 
-Hasta el 2026-08-31 ese marco **no llevaba `fg_color`** y se dibujaba del tamaño justo de su
-contenido, de modo que el arranque enseñaba **tres fondos a la vez**: el gris por defecto de
-CustomTkinter en el bloque (`#2B2B2B`), el de la raíz de Tk en la franja que reserva el `minsize` de
-la columna de la barra lateral (`#242424`) y `Theme.BG` en el resto (`#14161A`). El GIF tiene el
-fondo **transparente**, así que no tenía color propio: heredaba el del marco. Es la
-[regla R7](10-invariantes-y-trampas.md).
-
-Dos cosas más de ese arreglo, por si se tocan:
-
-- La raíz de Tk se pinta con `self.configure(fg_color=Theme.BG)` en `__config_main_window()`
- . Solo asoma donde no llega ningún hijo, pero ahí se veía como una banda de otro color.
-- El centrado ya **no** se calcula con `winfo_width() * 2.5`. Antes de que la ventana esté dibujada
-  `winfo_width()` vale 1, así que aquel centrado acertaba por casualidad.
+🔴 Lo que tapa la ventana lleva `fg_color=Theme.BG`, igual que la raíz de Tk: sin él, el arranque enseñó tres fondos a la vez
+hasta el 2026-08-31 ([regla R7](10-invariantes-y-trampas.md)). Y se **destruye** en todas las salidas: un arranque sin red
+llegó a dejar la pantalla de carga puesta para siempre.
 
 ---
 
@@ -216,7 +199,7 @@ representaciones —desplegada y plegada— y enseña la que toque.
    con el primero, la rejilla de `MainWindow` le roba píxeles cuando el contenido pide más ancho del
    que cabe (medido: 219 en vez de 224).
 
-**El orden de los destinos es el de `DestinationKey`**: Nuevos · Favoritos · Viendo · Pendientes · Finalizados · Buscar.
+**El orden de los destinos es el de `DestinationKey`**: Inicio 🆕, que es común a los dos medios · Nuevos · Favoritos · Viendo · Pendientes · Finalizados · Buscar.
 **Las etiquetas las da la fuente** de cada medio (`MediaTexts`): en el manga, «Viendo» es «Leyendo».
 
 🆕 **El selector de medio está en el título** (0.6.0): el medio en uso en grande y el otro debajo, para pulsarlo.

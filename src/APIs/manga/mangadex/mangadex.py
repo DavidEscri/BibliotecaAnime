@@ -35,7 +35,7 @@ BASE_URL = "https://mangadex.org"
 API_URL = "https://api.mangadex.org"
 COVERS_URL = "https://uploads.mangadex.org/covers"
 REPORT_URL = "https://api.mangadex.network/report"
-USER_AGENT = "MiBiblioteca/0.6"
+USER_AGENT = "MiBiblioteca/0.7"
 
 _TAGS: Dict[MangaGenre, str] = {
     MangaGenre.ACCIÓN: "391b0423-d847-456f-aff0-8b0cfc03066b",
