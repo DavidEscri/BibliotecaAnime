@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
-| **Última revisión** | 2026-12-25 (**0.7.0**): §2, el arranque nuevo y «Inicio»; §3, siete destinos. 2026-12-24 (**versión 0.6.0, el manga**): §0 con el mapa nuevo, §2 con los dos medios y los paneles, §3 con el selector, §4-§7 con las fuentes y `LibraryItem`, y §8 con la ficha hecha de piezas, los estados sobre la carátula, el reparto alrededor de ella y el panel «El manga». Lo que solo es del manga, en [14 §4 y §5](14-manga.md) |
+| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Última revisión** | 2026-12-25 (**0.8.0**): §8, las fichas de género y el desplegable de «Te puede interesar». 2026-12-25 (**0.7.0**): §2, el arranque nuevo y «Inicio»; §3, siete destinos. 2026-12-24 (**versión 0.6.0, el manga**): §0 con el mapa nuevo, §2 con los dos medios y los paneles, §3 con el selector, §4-§7 con las fuentes y `LibraryItem`, y §8 con la ficha hecha de piezas, los estados sobre la carátula, el reparto alrededor de ella y el panel «El manga». Lo que solo es del manga, en [14 §4 y §5](14-manga.md) |
 | **Cubre** | `src/gui/theme.py`, `src/gui/components/**` (incluido `video_player.py`), `src/gui/main_window.py`, `src/gui/anime_window.py`, `src/gui/sidebarButtons/**`, `src/utils/buttons/utilsButtons.py` |
 
 Procedencia: ✅ verificado en ejecución (arranque real de la GUI) · 📖 leído en código · ⚠️ sin verificar.
@@ -35,7 +35,7 @@ gui/
 │   ├── status_pill.py       StatusPill — texto, colores y glifo de cada estado
 │   ├── genre_chips.py       GenreChips — fichas de género seleccionables
 │   ├── empty_state.py       EmptyState — icono, frase y acción cuando no hay nada que enseñar
-│   ├── order_menu.py        OrderMenu — el desplegable de orden de tres vistas
+│   ├── order_menu.py        OrderMenu — el desplegable de orden de tres vistas y el de tipo de obra del manga
 │   ├── tab_bar.py           TabBar — pestañas de la ficha, con cuerpo perezoso (0.5.0)
 │   ├── franchise_cards.py   SeasonLink, SeasonCarousel, RelatedCard… — la franquicia en la ficha (0.5.0)
 │   ├── video_player.py      VideoPlayer + PlayerControls — mpv incrustado, tarjetas de estado y barra (§12)
@@ -677,7 +677,7 @@ que se abren:
 |---|---|---|
 | Episodios | siempre | ya construida |
 | Temporadas y relacionados | `anime_info.related` no está vacío | carrusel de la línea principal + «otros» agrupados por formato; pide la franquicia, los formatos y los pósters |
-| Te puede interesar | algún género del anime traduce al catálogo común (`genre_filters()`) | una búsqueda por los dos primeros géneros, `strict=True` |
+| Te puede interesar | algún género del anime traduce al catálogo común (`genre_filters()`) | una pregunta a AniList y una búsqueda por los géneros que más lo caracterizan, `strict=True` |
 
 **«Temporadas y relacionados»**:
 
@@ -697,10 +697,21 @@ que se abren:
   de la línea salen de las páginas que recorre el servicio. Un hilo por tanda: disco → memoria de
   sesión (120 PIL, ~17 MB como mucho) → red.
 
-**«Te puede interesar»** (`RecommendationsTab`, también en el manga): línea «Porque te gusta A · B», `PosterGrid` de 4 (216 × 324) con sello,
-«Ver otros 4» / «← Ver los primeros», y estados de cargando (las 4 celdas grises), vacío («No hay más
-animes de A y B que no tengas terminados») y error con **«Reintentar» a mano**. Sin la línea de
-géneros bajo cada póster de la maqueta: ningún resultado de búsqueda los trae.
+**«Te puede interesar»** (`RecommendationsTab`, también en el manga), rehecha el 2026-12-25 sobre la variante A de
+`plan-generos/MAQUETA.html`, elegida por el usuario:
+
+- **«Porque te gusta»** y los géneros de la obra como fichas (`GenreChips` con `can_combine=`), los más característicos delante:
+  seis, menos si no caben en una fila, y «Más (N)». A la derecha, **debajo de la raya**, el desplegable: tipo de obra en el
+  manga; «Más populares» o «Más recientes» en el anime. Los dos valen para las demás fichas hasta cerrar la aplicación; los
+  géneros, no: cada obra empieza por los suyos.
+- **Las fichas no se mueven ni cambian de ancho.** La ✕ sale si pulsar quita y el + si añade; si el sitio solo admite uno no hay
+  ninguno de los dos y pulsar otro sustituye. La última encendida no se puede quitar.
+- **Pulsar se ve en el acto**: la ficha cambia y las carátulas se vacían; la búsqueda sale 300 ms después, por si se pulsa otra.
+- `PosterGrid` de 4 (216 × 324) con sello y «Ver otros 4» / «← Ver los primeros»; a la izquierda, lo que se ha quitado.
+- **Sin resultados**: «No hay mangas que sean a la vez de A y B», con «Quitar B», o «Probar con C» si solo quedaba uno. **Fallo**:
+  «Reintentar», a mano. El aviso ocupa el sitio de las carátulas: la página no cambia de largo ni se desplaza sola.
+- 🔴 Al llegar una respuesta no se mueve nada. Mientras AniList contesta hay tres fichas vacías; si tarda más de 2,5 s se empieza con
+  los géneros del sitio, y lo que llegue después sirve para la próxima vez.
 
 🆕 **Toda ficha se abre arriba del todo**, venga de donde venga ([regla R27](10-invariantes-y-trampas.md)).
 

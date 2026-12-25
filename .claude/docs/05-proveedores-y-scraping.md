@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): los proveedores de anime están en `APIs/anime/`, la identidad se comprueba en `provider_base.py`, la ficha da tres datos más para el puente y AnimeFLV consta como cerrado. **Los sitios de manga, en [14 §1](14-manga.md)** |
+| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Última revisión** | 2026-12-25 (**0.8.0**): los órdenes de AnimeAV1, que ahora los pone el sitio (§3), y qué géneros se pueden cruzar en cada uno. 2026-12-24 (**versión 0.6.0, el manga**): los proveedores de anime están en `APIs/anime/`, la identidad se comprueba en `provider_base.py`, la ficha da tres datos más para el puente y AnimeFLV consta como cerrado. **Los sitios de manga, en [14 §1](14-manga.md)** |
 | **Cubre** | `src/APIs/common/provider_base.py`, `src/APIs/common/animeProviderMgr.py`, `src/APIs/common/models.py`, `src/APIs/anime/animeav1/animeav1.py`, `src/APIs/anime/animeflv/animeflv.py`, `src/APIs/anime/jkanime/jkanime.py`, `src/APIs/resolvers/` |
 
 Procedencia: ✅ verificado en ejecución contra los sitios reales el 2026-07-28 · 📖 leído en código ·
@@ -127,14 +127,15 @@ el proveedor bajo una clave que nadie busca, y el fallo no aparecería hasta el 
 | ¿La búsqueda pagina? | ⚠️ no en la práctica | ❌ **no, por diseño** (rejilla 6×5) | ⚠️ no en la práctica |
 | `search_..._by_genres_and_order` | ✅ 20 res., `last_page=50` | ✅ 30 res., `last_page=58` (acción); catálogo de 4864 en 163 págs. | ✅ 24 res., `last_page=79` |
 | `get_anime_episode_servers` | ✅ 5 servidores | ✅ 3 servidores (varía por episodio) | ❌ **`[]`** |
-| Orden `ALFABÉTICAMENTE` | cliente, `sorted(title.lower())` | servidor, `filtro=nombre&orden=asc` | servidor, `&order=title` |
-| Orden `CALIFICACIÓN` | ⚠️ **no soportado**, avisa y devuelve el orden del sitio | ⚠️ se sirve con **popularidad**, que no es lo mismo | servidor, `&order=rating` |
-| Filtrar por varios géneros | ✅ sí, repite `genre=` | ❌ **solo el primero** (el `<select>` del sitio es de selección única) | ✅ sí |
+| Orden `ALFABÉTICAMENTE` | servidor, `&order=title` (2026-12-25; antes, solo la página bajada) | servidor, `filtro=nombre&orden=asc` | servidor, `&order=title` |
+| Orden `CALIFICACIÓN` | servidor, `&order=score` (2026-12-25; antes no hacía nada) | ⚠️ se sirve con **popularidad**, que no es lo mismo | servidor, `&order=rating` |
+| Órdenes `POPULARIDAD` · `RECIENTES` 🆕 | servidor, `&order=popular` · `latest_released` | `filtro=popularidad` · el del sitio | ⚠️ `rating` · `added`, sin comprobar: el sitio ha cerrado |
+| Filtrar por varios géneros | ⚠️ repite `genre=`, y da los que tienen **alguno** | **uno y una demografía** (`genero=` + `demografia=`); de otros dos, solo el primero | ✅ sí |
 | Traducción de géneros | ❌ no la necesita | ✅ **10 de 40** | ❌ no la necesita |
 | Reintentos en `get_anime_info` | 3, timeout 5 s, `sleep(1)` | ninguno (1 intento) | 3, timeout 2 s, `sleep(1)` |
 | 🆕 `related` / `format` de la ficha | payload `relations` + `category.malId`; **sin formato** en la relación, **con** año y póster | sección «Temporadas y relacionados» + `li[rel='tipo']`; **con** formato en la relación, sin año ni póster | ❌ `None` (no sabe darlas) |
 | 🆕 `get_anime_relations` | = `get_anime_info` (1 GET, **3 reintentos**) | **1 GET**, sin el POST | = `get_anime_info` |
-| 🆕 Varios géneros en el catálogo | se combinan con **O** | solo el primero | ⚠️ sin comprobar |
+| 🆕 `can_combine()` | uno solo, y no los siete que no tiene | uno, o uno y una demografía | uno solo |
 | Estado general | **operativo** | **operativo** | **caído / en desuso** (confirmado por el usuario) |
 
 > ✅ **JKAnime es el primer proveedor que sí traduce géneros.** AnimeAV1 y AnimeFLV usan literalmente
@@ -306,14 +307,17 @@ faltan en el sitio `demencia`, `demonios`, `juegos`, `magia`, `policia`, `yaoi` 
 
 **Síntoma**: quien espere una intersección recibe animes que comparten un género, no los dos.
 
-**Invariante**: es lo que da el sitio. «Te puede interesar» lo asume —cada resultado comparte **al
-menos uno**— y, si tras filtrar faltan, pide **la página siguiente**, no «el primer género solo», que
-con O sería un subconjunto de lo ya pedido.
+**Invariante**: por eso `can_combine()` solo admite uno, y «Te puede interesar» sustituye en vez de sumar. ✅ 2026-12-25: se
+probaron comas, `+`, `genre[]`, `mode=and`, `match=all`… y ninguno cruza; hacerlo aquí con las páginas de cada género costaría
+10 peticiones para 9 obras. Con O, además, el segundo género **empeora** lo que se recomienda.
 
-20 resultados por página. El catálogo **no ordena por calificación** (`__apply_client_side_order`
-ordena en el cliente lo que sabe); admite `order` en la URL, pero ⚠️ sus valores no salen en el HTML y
-no se investigaron. Ningún resultado de búsqueda trae sus géneros (la tarjeta y su payload: `id`,
-`title`, `synopsis`, `categoryId`, `slug`).
+20 resultados por página. ✅ 2026-12-25: `order` en la URL admite `popular`, `score`, `title`, `latest_added` y
+`latest_released`; con cualquier otro valor, incluido `rating`, da su orden de siempre, que es **por estreno**. `_SITE_ORDERS`
+traduce los cuatro que se usan —alfabético → `title`, calificación → `score`, y los dos de «Te puede interesar»— y «por defecto»
+no manda ninguno. El orden es del catálogo entero: ✅ se mantiene de la página 1 a la 2 con ninguno, uno y dos géneros. `score` es
+la nota (por sus votos, la de MyAnimeList), y va en la ficha (`score:`), no en la tarjeta. El alfabético empieza por comillas,
+signos y números. Ningún resultado de búsqueda trae sus géneros (la tarjeta y su payload: `id`, `title`, `synopsis`,
+`categoryId`, `slug`).
 
 ---
 
@@ -440,7 +444,8 @@ devuelve de la Z a la A:
 |---|---|---|
 | `ALFABÉTICAMENTE` | `filtro=nombre&orden=asc` | sin `orden=asc` → **descendente** |
 | `CALIFICACIÓN` | `filtro=popularidad` | **adrede sin `orden`**: `asc` lo invierte y pone delante los menos populares |
-| `POR_DEFECTO` | ninguno | |
+| `POR_DEFECTO`, `RECIENTES` | ninguno | por fecha |
+| `POPULARIDAD` | `filtro=popularidad` | |
 
 > ⚠️ El orden alfabético del sitio usa la **colación de MySQL**, que coloca la puntuación inicial
 > de otra forma que Python. Comprobar el resultado con `sorted(key=str.lower)` da un falso
@@ -480,8 +485,11 @@ Medido: el recorrido de SnK (7 temporadas) son **6 GET y ningún POST**.
 
 **Géneros al enum común**: `_genre_from_slug` (`:377-384`) usa `_GENRES_FROM_SLUG` (`:62`), la inversa
 de `_GENRE_TRANSLATIONS`: `colegial` → `ESCOLARES`, `sci-fi` → `CIENCIA_FICCIÓN`, `autos` → `CARRERAS`,
-`nios` → `INFANTIL`. El directorio admite **un solo** género, así que «Te puede interesar» busca por el
-primero.
+`nios` → `INFANTIL`.
+
+🆕 **Un género y una demografía sí se cruzan** ✅ 2026-12-25: van en dos parámetros, `genero=` y `demografia=`. Terror da 160,
+Seinen 567 y los dos, 37. Dos géneros, no: el segundo `genero=` sustituye al primero. ⚠️ `genero=seinen` también existe y **no
+es lo mismo** que `demografia=seinen` (281 frente a 567); uno solo se sigue pidiendo como antes.
 
 🔴 **Trampa: el directorio responde 429 con su propio texto** ✅ si se le pide de seguido («Estas
 realizando demasiadas peticiones… el bloqueo dura 60 segundos»), también tras las peticiones de una

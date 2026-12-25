@@ -16,7 +16,7 @@ primer episodio.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.anime.jkanime"
 __module__ = "jkanime.py"
-__version__ = "0.6"
+__version__ = "0.7"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import json
@@ -61,10 +61,17 @@ _GENRE_TRANSLATIONS: Dict[AnimeGenreFilter, str] = {
 # La inversa, para leer los géneros de una ficha: el resto de slugs son ya el value del enum.
 _GENRES_FROM_SLUG: Dict[str, AnimeGenreFilter] = {slug: genre for genre, slug in _GENRE_TRANSLATIONS.items()}
 
+# Tienen filtro propio en el directorio, aparte del de géneros, y los dos se cruzan.
+_DEMOGRAPHICS = frozenset({AnimeGenreFilter.SHOUNEN, AnimeGenreFilter.SEINEN, AnimeGenreFilter.SHOUJO,
+                           AnimeGenreFilter.JOSEI, AnimeGenreFilter.INFANTIL})
+
 # 'popularidad' se deja adrede sin 'orden': orden=asc invertiría el criterio.
 _ORDER_TRANSLATIONS: Dict[str, Dict[str, str]] = {
     AnimeOrderFilter.ALFABÉTICAMENTE.value: {"filtro": "nombre", "orden": "asc"},
     AnimeOrderFilter.CALIFICACIÓN.value: {"filtro": "popularidad"},
+    AnimeOrderFilter.POPULARIDAD.value: {"filtro": "popularidad"},
+    # Es el orden del sitio si no se le pide otro.
+    AnimeOrderFilter.RECIENTES.value: {},
 }
 
 # Rutas de primer nivel que NO son fichas de anime, para no colarlas como tales.
@@ -122,9 +129,9 @@ class JKAnime(AnimeProvider):
                                           page: int = None) -> Tuple[List[AnimeInfo], int]:
         """Busca animes en el directorio de jkanime.net filtrando por género y orden.
 
-        Solo se aplica el primer género si se pasan varios, y
-        AnimeOrderFilter.CALIFICACIÓN se sirve como popularidad, lo más
-        cercano que ofrece el sitio a una puntuación.
+        El sitio cruza un género con una demografía; si se piden géneros que no
+        sabe cruzar, solo se aplica el primero. AnimeOrderFilter.CALIFICACIÓN se
+        sirve como popularidad, lo más cercano que ofrece a una puntuación.
 
         :param genres: Lista de géneros por los que filtrar.
         :param order: Valor de AnimeOrderFilter.
@@ -134,8 +141,12 @@ class JKAnime(AnimeProvider):
         params = dict()
 
         if genres:
-            if len(genres) > 1:
-                print(f"Aviso: JKAnime solo permite filtrar por un género a la vez; "
+            if len(genres) > 1 and self.can_combine(genres):
+                demographic = next(genre for genre in genres if genre in _DEMOGRAPHICS)
+                params["demografia"] = self.__translate_genre(demographic)
+                genres = [genre for genre in genres if genre is not demographic]
+            elif len(genres) > 1:
+                print(f"Aviso: JKAnime solo cruza un género con una demografía; "
                       f"se usará {genres[0].value!r} y se ignoran los demás.")
             params["genero"] = self.__translate_genre(genres[0])
 
@@ -368,6 +379,10 @@ class JKAnime(AnimeProvider):
             year=cls.__extract_year(soup),
             alt_titles=cls.__extract_alt_titles(soup),
         )
+
+    def can_combine(self, genres: List[AnimeGenreFilter]) -> bool:
+        """:return: True con un género solo o con uno y una demografía."""
+        return len(genres) == 1 or (len(genres) == 2 and len(_DEMOGRAPHICS.intersection(genres)) == 1)
 
     @staticmethod
     def __translate_genre(genre: AnimeGenreFilter) -> str:

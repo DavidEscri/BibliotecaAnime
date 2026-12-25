@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.common"
 __module__ = "animeProviderMgr.py"
-__version__ = "0.8"
+__version__ = "0.9"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 from abc import ABC, abstractmethod
@@ -121,6 +121,14 @@ class AnimeProvider(ProviderBase, ABC):
             return AnimeGenreFilter(slug)
         except ValueError:
             return None
+
+    def can_combine(self, genres: List[AnimeGenreFilter]) -> bool:
+        """Si el catálogo del sitio busca animes que cumplan todos esos géneros a la vez. Sin red.
+
+        :param genres: Géneros del catálogo común; con uno solo, si sabe filtrar por él.
+        :return: Por defecto, solo de uno en uno.
+        """
+        return len(genres) == 1
 
 
 class AnimeProviderManager(ProviderRegistry):

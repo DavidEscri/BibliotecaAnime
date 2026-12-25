@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
-| **Última revisión** | 2026-12-25 (**0.7.0**): inventario recontado, seis módulos nuevos y el arranque de `main_window.py`. 2026-12-24 (**versión 0.6.0, el manga**): inventario rehecho de cero (43 → **101** módulos), proveedores de anime en `APIs/anime/`, fichas nuevas de `provider_base.py`, `media_source.py`, `library_item.py`, `anime_source.py`, `media_mode.py`, `provider_queue.py`, `sheet_history.py` y de los componentes de la ficha. Las citas `:línea` se han reubicado comparando el contenido; donde no se pudo, se ha quitado el número. **La ficha de cada módulo de manga está en [14](14-manga.md)** |
-| **Cubre** | los **138** ficheros `.py` de `src/`: `app.py`, **107** módulos y **30** `__init__.py`, todos vacíos |
+| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Última revisión** | 2026-12-25 (**0.8.0**): inventario recontado, con `genre_rules.py`, `identity_rules.py` y `genre_offers.py`. 2026-12-25 (**0.7.0**): inventario recontado, seis módulos nuevos y el arranque de `main_window.py`. 2026-12-24 (**versión 0.6.0, el manga**): inventario rehecho de cero (43 → **101** módulos), proveedores de anime en `APIs/anime/`, fichas nuevas de `provider_base.py`, `media_source.py`, `library_item.py`, `anime_source.py`, `media_mode.py`, `provider_queue.py`, `sheet_history.py` y de los componentes de la ficha. Las citas `:línea` se han reubicado comparando el contenido; donde no se pudo, se ha quitado el número. **La ficha de cada módulo de manga está en [14](14-manga.md)** |
+| **Cubre** | los **141** ficheros `.py` de `src/`: `app.py`, **110** módulos y **30** `__init__.py`, todos vacíos |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al último commit.
@@ -16,24 +16,26 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | Ruta | Líneas | Capa |
 |---|---:|---|
 | `src/app.py` | 17 | arranque |
-| `src/APIs/common/animeProviderMgr.py` | 345 | dominio |
-| `src/APIs/common/manga_models.py` | 247 | dominio |
-| `src/APIs/common/manga_provider_mgr.py` | 340 | dominio |
-| `src/APIs/common/manga_rules.py` | 312 | dominio |
-| `src/APIs/common/models.py` | 173 | dominio |
-| `src/APIs/common/provider_base.py` | 266 | dominio |
-| `src/APIs/anime/animeav1/animeav1.py` | 558 | infraestructura · anime |
-| `src/APIs/anime/animeflv/animeflv.py` | 243 | infraestructura · anime |
-| `src/APIs/anime/jkanime/jkanime.py` | 675 | infraestructura · anime |
-| `src/APIs/manga/animebbg/animebbg.py` | 294 | infraestructura · manga |
+| `src/APIs/common/animeProviderMgr.py` | 353 | dominio |
+| `src/APIs/common/manga_models.py` | 243 | dominio |
+| `src/APIs/common/manga_provider_mgr.py` | 342 | dominio |
+| `src/APIs/common/manga_rules.py` | 307 | dominio |
+| `src/APIs/common/models.py` | 183 | dominio |
+| `src/APIs/common/provider_base.py` | 271 | dominio |
+| `src/APIs/anime/animeav1/animeav1.py` | 559 | infraestructura · anime |
+| `src/APIs/anime/animeflv/animeflv.py` | 246 | infraestructura · anime |
+| `src/APIs/anime/jkanime/jkanime.py` | 690 | infraestructura · anime |
+| `src/APIs/manga/animebbg/animebbg.py` | 298 | infraestructura · manga |
 | `src/APIs/manga/heavenmanga/heavenmanga.py` | 227 | infraestructura · manga |
 | `src/APIs/manga/inmanga/inmanga.py` | 123 | infraestructura · manga |
-| `src/APIs/manga/leercapitulo/leercapitulo.py` | 429 | infraestructura · manga |
-| `src/APIs/manga/mangadex/mangadex.py` | 371 | infraestructura · manga |
-| `src/APIs/manga/manhwaweb/manhwaweb.py` | 262 | infraestructura · manga |
+| `src/APIs/manga/leercapitulo/leercapitulo.py` | 435 | infraestructura · manga |
+| `src/APIs/manga/mangadex/mangadex.py` | 377 | infraestructura · manga |
+| `src/APIs/manga/manhwaweb/manhwaweb.py` | 264 | infraestructura · manga |
 | `src/APIs/metadata/adult_rules.py` 🆕 | 71 | infraestructura · filtro +18 |
-| `src/APIs/metadata/anilist.py` | 291 | infraestructura · puente |
-| `src/APIs/metadata/bridge_rules.py` | 163 | infraestructura · puente |
+| `src/APIs/metadata/anilist.py` | 306 | infraestructura · puente |
+| `src/APIs/metadata/bridge_rules.py` | 151 | infraestructura · puente |
+| `src/APIs/metadata/genre_rules.py` | 150 | infraestructura · AniList |
+| `src/APIs/metadata/identity_rules.py` | 51 | infraestructura · AniList |
 | `src/APIs/resolvers/base.py` | 67 | resolución |
 | `src/APIs/resolvers/jkplayer.py` | 115 | resolución |
 | `src/APIs/resolvers/mp4upload.py` | 63 | resolución |
@@ -62,7 +64,7 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/gui/components/counterpart_panel.py` | 325 | GUI · componente |
 | `src/gui/components/empty_state.py` | 200 | GUI · componente |
 | `src/gui/components/franchise_cards.py` | 607 | GUI · componente |
-| `src/gui/components/genre_chips.py` | 347 | GUI · componente |
+| `src/gui/components/genre_chips.py` | 483 | GUI · componente |
 | `src/gui/components/manga_reader.py` | 1 319 | GUI · componente |
 | `src/gui/components/media_icons.py` | 268 | GUI · componente |
 | `src/gui/components/notice_card.py` | 53 | GUI · componente |
@@ -74,7 +76,7 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/gui/components/rating_stars.py` | 206 | GUI · componente |
 | `src/gui/components/reader_controls.py` | 459 | GUI · componente |
 | `src/gui/components/reader_help.py` | 81 | GUI · componente |
-| `src/gui/components/recommendations_tab.py` | 293 | GUI · componente |
+| `src/gui/components/recommendations_tab.py` | 456 | GUI · componente |
 | `src/gui/components/release_section.py` | 211 | GUI · componente |
 | `src/gui/components/resume_card.py` | 197 | GUI · componente |
 | `src/gui/components/seen_bar.py` | 74 | GUI · componente |
@@ -93,13 +95,13 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/gui/manga/adult_filter.py` 🆕 | 268 | GUI · manga |
 | `src/gui/manga/bridge_sides.py` | 556 | GUI · manga |
 | `src/gui/manga/chapter_refresher.py` | 256 | GUI · manga |
-| `src/gui/manga/manga_catalog.py` | 533 | GUI · manga |
+| `src/gui/manga/manga_catalog.py` | 537 | GUI · manga |
 | `src/gui/manga/manga_home.py` | 330 | GUI · manga |
-| `src/gui/manga/manga_hub.py` | 407 | GUI · manga |
+| `src/gui/manga/manga_hub.py` | 408 | GUI · manga |
 | `src/gui/manga/manga_source.py` | 619 | GUI · manga |
-| `src/gui/manga/manga_texts.py` | 198 | GUI · manga |
-| `src/gui/manga/manga_window.py` | 915 | GUI · manga |
-| `src/gui/manga/media_bridge.py` | 519 | GUI · manga |
+| `src/gui/manga/manga_texts.py` | 200 | GUI · manga |
+| `src/gui/manga/manga_window.py` | 941 | GUI · manga |
+| `src/gui/manga/media_bridge.py` | 529 | GUI · manga |
 | `src/gui/manga/reader_host.py` | 838 | GUI · manga |
 | `src/gui/manga/reading.py` | 144 | GUI · manga |
 | `src/gui/manga/site_list.py` | 72 | GUI · manga |
@@ -112,20 +114,21 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/gui/sidebarButtons/searchAnimes/searchAnimes.py` | 431 | GUI · vista |
 | `src/gui/sidebarButtons/watchingAnimes/watchingAnimes.py` | 277 | GUI · vista |
 | `src/gui/anime_source.py` | 643 | GUI |
-| `src/gui/anime_window.py` | 2 890 | GUI |
+| `src/gui/anime_window.py` | 2 945 | GUI |
 | `src/gui/episode_news.py` 🆕 | 75 | GUI |
 | `src/gui/episode_refresher.py` | 131 | GUI |
 | `src/gui/franchise_service.py` | 454 | GUI |
+| `src/gui/genre_offers.py` | 48 | GUI |
 | `src/gui/library_item.py` | 175 | GUI |
-| `src/gui/main_window.py` | 1 160 | GUI |
+| `src/gui/main_window.py` | 1 165 | GUI |
 | `src/gui/media_mode.py` | 121 | GUI |
 | `src/gui/media_source.py` | 314 | GUI |
 | `src/gui/provider_queue.py` | 168 | GUI |
 | `src/gui/start_view.py` 🆕 | 334 | GUI |
 | `src/gui/sheet_history.py` | 64 | GUI |
 
-**37 364 líneas** en `app.py` y **107 módulos** (más 30 `__init__.py`, ✅ **todos vacíos**). ✅ Contado el 2026-12-25 en
-`release/0.7.0`, línea a línea y sin contar los `__init__.py`. En la 0.6.0 eran 35 706 en 101, y en la 0.5.0, 16 995 en 43.
+**38 071 líneas** en `app.py` y **110 módulos** (más 30 `__init__.py`, ✅ **todos vacíos**). ✅ Contado el 2026-12-25 en
+`release/0.8.0`, línea a línea y sin contar los `__init__.py`. En la 0.7.0 eran 37 364 en 107, en la 0.6.0 eran 35 706 en 101, y en la 0.5.0, 16 995 en 43.
 
 ---
 
@@ -150,7 +153,7 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | 🆕 `AnimeProviderId(Enum)` | `:16-24` | **3 miembros**. Valor = id corto y **estable**: es lo que se persiste |
 | 🆕 `ProviderInfo` | `:33-44` | `frozen`. `id: AnimeProviderId`, `name: str`, `base_url: str`, 🆕 `short_name: str` (2026-10-28, sin default) |
 | `AnimeGenreFilter(Enum)` | `:47-92` | **40 miembros**. Valor = slug (`ACCIÓN = "accion"`) |
-| `AnimeOrderFilter(Enum)` | `:95-98` | `POR_DEFECTO="default"`, `ALFABÉTICAMENTE="title"`, `CALIFICACIÓN="rating"` |
+| `AnimeOrderFilter(Enum)` | `:95-98` | `POR_DEFECTO="default"`, `ALFABÉTICAMENTE="title"`, `CALIFICACIÓN="rating"` y, para «Te puede interesar», `POPULARIDAD="popularity"` y `RECIENTES="recent"` |
 | 🆕 `AnimeFormat(Enum)` | `:101-110` | `SERIES`, `MOVIE`, `OVA`, `SPECIAL`, `ONA` (2026-10-28) |
 | 🆕 `AnimeRelationType(Enum)` | `:113-122` | `PREQUEL`, `SEQUEL`, `ALTERNATIVE`, `OTHER` — **solo cuatro**, a propósito |
 | 🆕 `RelatedAnime` | `:126-136` | `id`, `title`, `relation` + `format=None`, `year=None`, `poster=None` |
@@ -216,6 +219,7 @@ Versión **0.7** (2026-10-28).
 | `get_anime_info(anime_id) -> AnimeInfo` | `:74-80` |
 | 🆕 `get_anime_relations(anime_id) -> Optional[AnimeInfo]` | `:82-92` — **no abstracto**: por defecto `get_anime_info`; JKAnime lo sobrescribe sin el POST |
 | 🆕 `genre_filters(genres) -> List[AnimeGenreFilter]` | `:94-112` — **no abstracto, sin red**; descarta lo que no traduce con un aviso por sesión (`_WARNED_GENRES`, `:16`) |
+| 🆕 `can_combine(genres) -> bool` | **no abstracto, sin red**: si el sitio busca lo que cumple todos a la vez. Por defecto, de uno en uno; JKAnime cruza un género y una demografía; AnimeAV1 niega además los que no tiene |
 | 🆕 `_genre_from_slug(slug)` | `:114-123` — el gancho que sobrescribe un sitio con slugs propios |
 | `is_available(timeout=5.0) -> bool` | `GET BASE_URL` |
 
@@ -308,15 +312,14 @@ por él — saltárselo reintroduce el mojibake ([05 §7](05-proveedores-y-scrap
 
 | Método público | Línea | Efecto de red |
 |---|---|---|
-| `search_animes_by_genres_and_order` | — | `GET /catalogo?genre=…&page=N` |
+| `search_animes_by_genres_and_order` | — | `GET /catalogo?genre=…&order=…&page=N` |
 | `search_animes_by_query` | — | `GET /catalogo?search=…&page=N` |
 | `get_anime_episode_servers` | — | `GET /media/{slug}/{n}`, timeout 10 |
 | `get_recent_animes` | — | `GET /`, timeout 10 |
 | `get_anime_info` | — | `GET /media/{slug}`, timeout 5, **3 intentos** con `sleep(1)` |
 
 **Helpers privados**: `__extract_svelte_payload` · `__parse_anime_cards` ·
-`__get_last_page` · `__extract_genres` · `__count_episodes_from_dom` ·
-`__apply_client_side_order`.
+`__get_last_page` · `__extract_genres` · `__count_episodes_from_dom`.
 
 **Salientes**: `APIs.common.*`. Desde el 2026-10-27 no importa nada de `utils/`: el *slug* sale con `str.removeprefix`.
 ✅ Verificado: los 5 métodos funcionan. Detalle del payload en [05 §2](05-proveedores-y-scraping.md).
@@ -647,7 +650,7 @@ nunca una copia del fichero.
 |---|---|---|---|
 | `sidebar.py` | `Sidebar` (+ `_NavItem`, privado) | fase 1 | La barra entera: 6 destinos, plegado persistido, proveedor con pin y apariencia. `navigate_to(DestinationKey)`. 🆕 *(0.6.0)* `Sidebar(main_window, context, on_media=)`: con `on_media` sale el selector de medio en el título, y `set_context()` cambia de medio sin rehacer la barra. *(0.5.0, v0.3)* `_NavItem.set_active()` no repinta si no cambia |
 | `view_header.py` | `ViewHeader` | fase 1 | Título + subtítulo + `controls_frame`. Alto fijo 80 |
-| `order_menu.py` 🆕 | `OrderMenu` | auditoría de rendimiento (2026-10-21) | El desplegable de orden de Favoritos, Pendientes y Buscar, con los colores del tema. Su `destroy()` saca su menú interno del registro de escalado, que `CTkOptionMenu` no hace ([regla R17](10-invariantes-y-trampas.md)) |
+| `order_menu.py` 🆕 | `OrderMenu` | auditoría de rendimiento (2026-10-21) | El desplegable de orden de Favoritos, Pendientes y Buscar, y los de «Te puede interesar» —tipo de obra en el manga, orden en el anime—, con los colores del tema. Su `destroy()` saca su menú interno del registro de escalado, que `CTkOptionMenu` no hace ([regla R17](10-invariantes-y-trampas.md)) |
 | `poster_grid.py` | `PosterGrid`, `PosterItem` | fase 2 | Rejilla que **calcula sus columnas del ancho** (`columns_that_fit()`); `columns` pasó a ser la referencia del diseño, no el número real. 🆕 *(0.5.0, v0.5)* `max_columns` (tope aunque quepan más; «Te puede interesar» usa 4) y `set_poster(key, imagen)` para pósters que llegan después, guardados en PIL para sobrevivir al repintado por columnas; la etiqueta del póster lleva `font=` ([regla R20](10-invariantes-y-trampas.md)). Sello con `place()` —el ítem trae `badge_status` y la rejilla dibuja el glifo 🆕—, pie y `extra_builder`. 🆕 Su `destroy()` suelta las imágenes ([regla R16](10-invariantes-y-trampas.md)). 🔴 La vista **tiene** que colocarla con `sticky="ew"` ([regla R12](10-invariantes-y-trampas.md)); `on_columns_changed` traspasa el repintado a quien lo pasa |
 | `pager.py` | `Pager` | fase 2 | `set_total()` (corta la lista) o `set_pages()` (pagina el proveedor). 🆕 `set_page_size()`, porque el tamaño de página sale de las columnas que quepan y conserva el **primer elemento visible**, no el número de página |
 | `resume_card.py` | `ResumeBand`, `ResumeCard` | fase 2 | La banda «Retomar» del anime. `update_item()` repinta el pie y la barra de **una** tarjeta sin recrear la banda. Por dónde ibas lo calcula `resume_progress()`, en `gui/anime_source.py` |
@@ -655,7 +658,7 @@ nunca una copia del fichero.
 | `side_panel.py` | `SidePanel` | fase 3 | Los 290 px de la derecha en «Viendo». `update_item()` repinta pie, barra, contador y botón |
 | `rating_stars.py` | `RatingStars` | fase 5 | Cinco estrellas con medios puntos, dibujadas con PIL |
 | `status_pill.py` | `StatusPill` | fase 5 | Texto, colores y glifo de los 4 estados. `other_status()`, `icon()` |
-| `genre_chips.py` | `GenreChips` | fase 7 | Fichas de género. Colocadas con `place()`, no con `grid()`, así que el componente **lleva a mano la cuenta del ancho** — y esa cuenta incluye lo que `CTkButton` reserva por dentro ([regla R10](10-invariantes-y-trampas.md)) |
+| `genre_chips.py` | `GenreChips` | fase 7 | Fichas de género. 🆕 Con `can_combine=` no se mueven ni cambian de ancho, siempre queda una encendida y la ✕ y el + solo salen si pulsar quita o añade; es como las usa «Te puede interesar». Colocadas con `place()`, no con `grid()`, así que el componente **lleva a mano la cuenta del ancho** — y esa cuenta incluye lo que `CTkButton` reserva por dentro ([regla R10](10-invariantes-y-trampas.md)) |
 | `empty_state.py` | `EmptyState`, `glyph()`, `ICON_SIZE` | fase 9 | Icono, frase, pista y acción. Dibuja «nube tachada» y «lupa» con PIL |
 | `tab_bar.py` 🆕 | `TabBar` | 0.5.0, fase 3 (2026-10-28) | Pestañas con contador opcional y herramientas a la derecha de la activa. `add_tab(key, texto, builder, count=None)`, `select(key)`, `selected()`, `has_tab(key)`, `on_change`. 🔴 **El cuerpo es perezoso**: `builder(body, tools)` se llama **la primera vez** que se abre la pestaña, y es lo que mantiene el coste de abrir la ficha. Raya de 2 px colocada medio fuera ([trampa 31](10-invariantes-y-trampas.md)) |
 | `franchise_cards.py` 🆕 | `SeasonLink`, `SeasonCarousel`, `CarouselItem`, `RelatedCard`, `RelatedGrid`, `ClickableCard`, `format_chip()` | 0.5.0, fase 3 | La franquicia en la ficha: enlace de temporada de la cabecera, carrusel de 5 con flechas de una en una, tarjetas de «otros» de 300 px mínimo y la ficha de formato con borde continuo, discontinuo (deducido) o punteado (pidiéndose), **dibujado con PIL**. `ClickableCard.bind_card()` ata clic y hover a todo el subárbol con el `bind` de Tk ([trampa 33](10-invariantes-y-trampas.md)). **No salen a la red**: los pósters los entrega la ficha con `set_poster()` |
@@ -671,7 +674,7 @@ nunca una copia del fichero.
 | `sheet_text.py` | `SheetText` y `wrap_synopsis()`: título, línea de datos, sinopsis y géneros | las dos fichas |
 | `status_buttons.py` | `StatusButtons`: el corazón y la sección, sobre la carátula | las dos fichas |
 | `seen_bar.py` | `SeenBar`: la barra de vistos o leídos | las fichas, la columna del reproductor y el lector |
-| `recommendations_tab.py` | `RecommendationsTab`: «Te puede interesar»; qué se aparta lo decide la ficha | las dos fichas |
+| `recommendations_tab.py` | `RecommendationsTab` y `GenreOffer`: «Te puede interesar». No sabe de proveedores ni de AniList: qué géneros se proponen lo prepara `gui/genre_offers.py`, y qué se aparta, la ficha | las dos fichas |
 | `counterpart_panel.py` | `CounterpartPanel`: «El manga» / «El anime» | las dos fichas |
 | `media_icons.py` | iconos por medio, `item_poster()` y el relleno de carátula | casi todas |
 | `notice_card.py` | «Ha vuelto …», encima de «Leyendo» | «Viendo» / «Leyendo» |

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_window.py"
-__version__ = "0.4"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La ficha de un manga, hermana de la del anime: las mismas piezas y en el mismo sitio.
@@ -13,15 +13,15 @@ lo sabe ``Work``; leer es cosa de ``ReaderHost``.
 import webbrowser
 
 from datetime import date, datetime, timedelta
-from itertools import combinations
 from tkinter import messagebox
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 import customtkinter as ctk
 from PIL import Image
 
-from APIs.common.manga_models import (Capability, MangaGenre, MangaInfo, MangaOrder, MangaProviderId, PublicationStatus,
-                                      RelatedManga)
+from APIs.common.manga_models import (Capability, MangaFormat, MangaGenre, MangaInfo, MangaOrder, MangaProviderId,
+                                      PublicationStatus, RelatedManga)
+from APIs.common.manga_provider_mgr import Outcome
 from APIs.common.manga_rules import ChapterEntry, Match, chapter_key, chapter_order, counted_numbers, same_work
 from APIs.common.models import MediaType
 from APIs.common.provider_base import ProviderRegistry
@@ -33,7 +33,8 @@ from gui.components.counterpart_panel import CounterpartPanel
 from gui.components.empty_state import EmptyState
 from gui.components.franchise_cards import RelatedCard, RelatedGrid
 from gui.components.media_icons import cover_placeholder, media_icon
-from gui.components.recommendations_tab import Exclusion, RecommendationsTab
+from gui.components.order_menu import OrderMenu
+from gui.components.recommendations_tab import RECOMMENDATION_MENU_H, Exclusion, GenreOffer, RecommendationsTab, Search
 from gui.components.seen_bar import SeenBar
 from gui.components.sheet_flow import SheetFlow
 from gui.components.sheet_header import SheetHeader
@@ -41,12 +42,13 @@ from gui.components.sheet_poster import SheetPoster
 from gui.components.sheet_text import Details, SheetText
 from gui.components.status_buttons import StatusButtons
 from gui.components.tab_bar import TabBar
+from gui.genre_offers import offer_from_site, offer_from_work
 from gui.library_item import statuses_of
 from gui.manga.bridge_sides import AnimeSide
 from gui.manga.manga_catalog import FoundWork
 from gui.manga.manga_source import seal_of
-from gui.manga.manga_texts import (FORMAT_NAMES, PUBLICATION_NAMES, ago_text, chapter_name, chapter_number, chapters_text,
-                                   gap_text, genre_name, group_name, other_titles, people_text, plural, position_text)
+from gui.manga.manga_texts import (FORMAT_CHOICES, FORMAT_NAMES, PUBLICATION_NAMES, ago_text, chapter_name, chapter_number,
+                                   chapters_text, gap_text, genre_name, group_name, other_titles, people_text, plural, position_text)
 from gui.manga.media_bridge import MangaRef
 from gui.manga.reader_host import ReaderHost
 from gui.manga.site_list import SiteRow, open_site_list
@@ -62,6 +64,7 @@ SEEN_W = 420
 READ_BUTTON_H = 44
 CONTROL_H = 32
 SEARCH_W = 160
+FORMAT_MENU_W = 120
 TABS_PAD_TOP = 24
 TABS_PAD_BOTTOM = 24
 #: Espera antes de ir al capítulo por el que se abre la ficha: medir exige que Tk la haya colocado.
@@ -833,46 +836,69 @@ class MangaSheet:
     # ------------------------------------------------------------------
     # Te puede interesar
     # ------------------------------------------------------------------
-    def __recommendation_source(self) -> Optional[Tuple[MangaProviderId, List[MangaGenre]]]:
+    def __recommendation_source(self) -> Optional[Tuple[MangaProviderId, GenreOffer]]:
         """De qué sitio salen las recomendaciones: del elegido, si da para ello, o del primero que sí.
 
         Da para ello el que filtra por género, sabe cuáles gustan más y tiene muchas obras. Si no hay
         ninguno, vale el que al menos filtre.
 
-        :return: El sitio y los géneros por los que preguntarle, o None si ninguno filtra por los de esta obra.
+        :return: El sitio y los géneros de esta obra por los que filtra, o None si no filtra ninguno.
         """
-        manager = self.__hub.provider_mgr
+        manager, values = self.__hub.provider_mgr, self.__work.info.genres or []
         chosen = manager.get_default_provider_id()
+        sources = []
         # sorted() respeta el orden de registro: solo pasa delante el elegido.
-        sources = [(provider_id, genres) for provider_id in sorted(manager.list_providers(), key=lambda one: one is not chosen)
-                   if (genres := self.__recommendation_genres(provider_id))]
-        return next(((provider_id, genres) for provider_id, genres in sources
+        for provider_id in sorted(manager.list_providers(), key=lambda one: one is not chosen):
+            can_combine = manager.get(provider_id).can_combine
+            genres = sorted((genre for genre in MangaGenre if genre.value in values and can_combine([genre])),
+                            key=lambda genre: values.index(genre.value))
+            if genres:
+                sources.append((provider_id, offer_from_site(genres, can_combine)))
+        return next(((provider_id, offer) for provider_id, offer in sources
                      if manager.get(provider_id).LARGE_CATALOGUE
                      and Capability.ORDER_POPULARITY in manager.get(provider_id).CAPABILITIES), sources[0] if sources else None)
 
-    def __recommendation_genres(self, provider_id: MangaProviderId) -> List[MangaGenre]:
-        """:return: Los géneros por los que buscar en un sitio: los dos primeros que sepa combinar, o uno. Vacío si no filtra."""
-        provider, values = self.__hub.provider_mgr.get(provider_id), self.__work.info.genres or []
-        genres = sorted((genre for genre in MangaGenre if genre.value in values and provider.can_combine([genre])),
-                        key=lambda genre: values.index(genre.value))
-        return next((list(pair) for pair in combinations(genres, 2) if provider.can_combine(list(pair))), genres[:1])
-
     def __build_recommendations_tab(self, body: ctk.CTkFrame, _tools: ctk.CTkFrame) -> None:
-        (provider_id, genres), manager = self.__recommendation_source(), self.__hub.provider_mgr
-        order = (MangaOrder.POPULARITY if Capability.ORDER_POPULARITY in manager.get(provider_id).CAPABILITIES
-                 else MangaOrder.RELEVANCE)
+        (provider_id, offer), manager = self.__recommendation_source(), self.__hub.provider_mgr
+        capabilities, can_combine = manager.get(provider_id).CAPABILITIES, manager.get(provider_id).can_combine
+        order = MangaOrder.POPULARITY if Capability.ORDER_POPULARITY in capabilities else MangaOrder.RELEVANCE
+        manga, bridge = self.__manga_ref(), self.__hub.bridge
+        # Los que le pone cualquiera de sus sitios, y no solo el principal: hay quien da la mitad.
+        site_genres = [genre for info in (self.__work.info, *self.__work.full_infos()) for genre in info.genres or []]
 
-        def _search(page: int) -> Tuple[List[MangaInfo], int]:
-            answer = self.__hub.catalog.by_genres(provider_id, genres, order, page)
-            return (answer.value.items, page + 1 if answer.value.has_more else page) if answer.ok else ([], page)
+        def _search_for(work_format: Optional[MangaFormat]) -> Search:
+            def _search(genres: Sequence[MangaGenre], page: int) -> Tuple[Optional[List[MangaInfo]], int]:
+                answer = self.__hub.catalog.by_genres(provider_id, genres, order, page, work_format)
+                if answer.ok:
+                    return answer.value.items, page + 1 if answer.value.has_more else page
+                return [] if answer.outcome is Outcome.EMPTY else None, page
+            return _search
 
+        def _noun(work_format: Optional[MangaFormat]) -> str:
+            return f"{FORMAT_NAMES[work_format or MangaFormat.MANGA].lower()}s"
+
+        def _on_format(text: str) -> None:
+            chosen = next(one for one, name in FORMAT_CHOICES.items() if name == text)
+            if chosen is not self.__hub.recommended_format:
+                self.__hub.recommended_format = chosen
+                tab.restart(_noun(chosen), _search_for(chosen))
+
+        def _build_menu(parent: ctk.CTkFrame) -> OrderMenu:
+            menu = OrderMenu(parent, list(FORMAT_CHOICES.values()), _on_format, width=FORMAT_MENU_W, height=RECOMMENDATION_MENU_H)
+            menu.set(FORMAT_CHOICES[initial])
+            return menu
+
+        has_formats = Capability.FORMATS in capabilities
+        initial = self.__hub.recommended_format if has_formats else None
         source = self.__hub.catalog_source
-        RecommendationsTab(
-            body, [genre_name(genre.value) for genre in genres], "mangas", manager.get_provider_name(provider_id),
-            search=_search, judge=self.__judge_recommendations,
+        tab = RecommendationsTab(
+            body, _noun(initial), manager.get_provider_name(provider_id), offer,
+            find_offer=lambda: offer_from_work(bridge.look_up(manga), site_genres, MangaGenre, can_combine),
+            can_combine=can_combine, search=_search_for(initial), judge=self.__judge_recommendations,
             find_cover=lambda item: source.cover_of(item.payload.infos, self.__record_of(item)),
             load_covers=source.load_covers,
             on_open=lambda item: self.__hub.open_found(item.payload.infos, history=[*self.__history, self.__visit()]),
+            build_menu=_build_menu if has_formats else None,
             media=MediaType.MANGA, status_texts=self.__texts.statuses, accent=MANGA_ACCENT)
 
     def __record_of(self, item: CatalogItem) -> Optional[MangaRecord]:

@@ -7,12 +7,14 @@ En todos vale la misma regla: [] es «no tiene» y None es «no lo sé».
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.common"
 __module__ = "manga_models.py"
-__version__ = "0.4"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Callable, Dict, List, Optional, Tuple
+
+from APIs.common.models import PublicationStatus
 
 
 class MangaProviderId(Enum):
@@ -38,14 +40,6 @@ class MangaFormat(Enum):
     ONE_SHOT = "one-shot"
 
 
-class PublicationStatus(Enum):
-    """Estado de publicación de una obra, tal como lo declara un sitio."""
-    ONGOING = "ongoing"
-    FINISHED = "finished"
-    PAUSED = "paused"
-    CANCELLED = "cancelled"
-
-
 class MangaOrder(Enum):
     """Criterios de orden de un listado. RELEVANCE es el que ofrezca el sitio por defecto."""
     RELEVANCE = "relevance"
@@ -57,11 +51,13 @@ class MangaOrder(Enum):
 class Capability(Enum):
     """Lo que un sitio sabe hacer además de buscar por texto y dar una ficha.
 
-    VOLUMES es repartir los capítulos en tomos y PAGE_SIZES, decir cuánto mide cada
-    página de un capítulo sin tener que bajarlas.
+    FORMATS es filtrar su catálogo por el tipo de obra: manga, manhwa o manhua. VOLUMES,
+    repartir los capítulos en tomos, y PAGE_SIZES, decir cuánto mide cada página de un
+    capítulo sin tener que bajarlas.
     """
     LATEST = "latest"
     GENRES = "genres"
+    FORMATS = "formats"
     ORDER_TITLE = "order-title"
     ORDER_POPULARITY = "order-popularity"
     ORDER_RECENT = "order-recent"

@@ -20,6 +20,8 @@ from utils.utils import refactor_genre_text
 
 FORMAT_NAMES = {MangaFormat.MANGA: "Manga", MangaFormat.MANHWA: "Manhwa", MangaFormat.MANHUA: "Manhua",
                 MangaFormat.ONE_SHOT: "One-shot"}
+#: Los tipos por los que se puede elegir qué se recomienda. None son todos.
+FORMAT_CHOICES = {None: "Todos", **{one: FORMAT_NAMES[one] for one in (MangaFormat.MANGA, MangaFormat.MANHWA, MangaFormat.MANHUA)}}
 
 PUBLICATION_NAMES = {PublicationStatus.ONGOING: "en curso", PublicationStatus.FINISHED: "acabado",
                      PublicationStatus.PAUSED: "en pausa", PublicationStatus.CANCELLED: "cancelado"}

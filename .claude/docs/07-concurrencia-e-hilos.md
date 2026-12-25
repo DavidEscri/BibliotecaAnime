@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
-| **Última revisión** | 2026-12-25 (**0.7.0**): §1, los hilos del arranque, de `EpisodeNews` y de `AdultFilter`. 2026-12-24 (**versión 0.6.0, el manga**): §1 rehecho con los hilos de hoy, §6 agrupado y sin contar línea a línea. **Los hilos del manga están en [14](14-manga.md)**: §2.5 (el lector), §4.10 (las vistas), §5.6 (la ficha) y §6 (el puente) |
+| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Última revisión** | 2026-12-25 (**0.8.0**): §1, los hilos de `RecommendationsTab`. 2026-12-25 (**0.7.0**): §1, los hilos del arranque, de `EpisodeNews` y de `AdultFilter`. 2026-12-24 (**versión 0.6.0, el manga**): §1 rehecho con los hilos de hoy, §6 agrupado y sin contar línea a línea. **Los hilos del manga están en [14](14-manga.md)**: §2.5 (el lector), §4.10 (las vistas), §5.6 (la ficha) y §6 (el puente) |
 | **Cubre** | `src/gui/**` y `src/utils/**`, salvo `src/gui/manga/**` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -43,7 +43,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 | 19 | `FranchiseService.request_formats` | los formatos de los relacionados | ✅ |
 | 20 | `AnimeWindowViewer.__load_posters` | los pósters de una tanda de tarjetas, uno detrás de otro | ✅ |
 | 21 | `AnimeWindowViewer.__open_related` · `open_found_anime` | la ficha de un relacionado, o de un anime que ha encontrado el puente | ✅ |
-| 22 | `RecommendationsTab` | la búsqueda de «Te puede interesar» | ✅ |
+| 22 | `RecommendationsTab` | averiguar en AniList los géneros de la obra, una vez, y cada búsqueda de «Te puede interesar» | ✅ (dos) |
 | 23 🆕 | `MainWindow.__ensure_manga` | importar `gui.manga` y abrir su biblioteca, **una vez** | ✅ |
 | 25 🆕 | `AdultFilter` | averiguar qué obras no enseñar, mientras quede algo ([14 §1.11](14-manga.md)) | ✅ |
 | 24 🆕 | `MainWindow.fill_manga_panel` | mirar en `DB_Mangas.db`, de solo lectura, si ese anime ya se cruzó. Solo si la BD existe | ✅ |

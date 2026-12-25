@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.8.0"
 
 block_cipher = None
 
@@ -62,6 +62,8 @@ a = Analysis(
         'APIs.metadata.adult_rules',
         'APIs.metadata.anilist',
         'APIs.metadata.bridge_rules',
+        'APIs.metadata.genre_rules',
+        'APIs.metadata.identity_rules',
         'APIs.resolvers.base',
         'APIs.resolvers.jkplayer',
         'APIs.resolvers.mp4upload',
@@ -122,6 +124,7 @@ a = Analysis(
         'gui.episode_news',
         'gui.episode_refresher',
         'gui.franchise_service',
+        'gui.genre_offers',
         'gui.library_item',
         'gui.main_window',
         'gui.manga.adult_filter',

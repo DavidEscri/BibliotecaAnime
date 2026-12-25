@@ -4,7 +4,7 @@
 
 **Tu biblioteca de anime y manga: tu colección vive solo en tu equipo; el catálogo llega de proveedores web públicos.**
 
-[![Versión](https://img.shields.io/badge/Versi%C3%B3n-0.7.0-informational.svg?style=flat-square)](#)
+[![Versión](https://img.shields.io/badge/Versi%C3%B3n-0.8.0-informational.svg?style=flat-square)](#)
 [![Python Version](https://img.shields.io/badge/Python-3.10+-blue.svg?style=flat-square&logo=python)](https://www.python.org/)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-yellow.svg?style=flat-square)](LICENSE)
 [![OS: Windows](https://img.shields.io/badge/OS-Windows-lightgrey.svg?style=flat-square)](#)
@@ -30,7 +30,8 @@ A diferencia de plataformas como MyAnimeList o Anilist, este proyecto nace con u
 - **Reproductor integrado:** Los episodios se ven dentro de la propia ventana, con pantalla completa, salto al episodio siguiente y marcado automático como visto al terminar. Los servidores que todavía no se pueden reproducir dentro se abren en el navegador.
 - **Manga, sin salir de la aplicación:** Cambia de anime a manga desde el título de la barra lateral. Lee en tira, por páginas o a doble página, en la ventana o a pantalla completa, y retoma por la página exacta donde lo dejaste. Cada obra reúne los capítulos en español de **seis sitios**: si uno no tiene un capítulo o no responde, se lee de otro.
 - **Del anime a su manga, y vuelta:** La ficha de un anime encuentra su manga, y la de un manga, su anime.
-- **Temporadas y relacionados:** Cada ficha te lleva a la temporada anterior y a la siguiente, y reúne en una pestaña toda la franquicia —temporadas, películas, OVAs y especiales— con el estado de cada una en tu biblioteca. Una tercera pestaña, **Te puede interesar**, te sugiere animes de los mismos géneros que aún no has terminado.
+- **Temporadas y relacionados:** Cada ficha te lleva a la temporada anterior y a la siguiente, y reúne en una pestaña toda la franquicia —temporadas, películas, OVAs y especiales— con el estado de cada una en tu biblioteca.
+- **Te puede interesar:** Otra pestaña de la ficha te sugiere obras que aún no has terminado, por los géneros que más caracterizan a la que estás viendo. Los cambias con un clic; en el anime eliges entre lo más popular y lo más reciente y, en el manga, entre manga, manhwa y manhua.
 - **Gestión Integral (CRUD):** Añade animes y mangas, marca lo visto o leído y organízalo por estados (*Favoritos, Viendo o Leyendo, Finalizados, Pendientes*). Retoma lo que tenías a medias desde la portada y puntúa tus favoritos.
 - **Portable:** Posibilidad de compilar la aplicación en una carpeta autocontenida con su ejecutable (`.exe`) para llevar tu librería en un pendrive a cualquier parte.
 
@@ -125,7 +126,7 @@ MiBibliotecaAnime/
 │   │   │   └── manga_rules.py          # Qué capítulo es cuál, qué obra es cuál y si ha acabado
 │   │   ├── anime/                      # Un cliente de web scraping por sitio: AnimeAV1, JKAnime y AnimeFLV
 │   │   ├── manga/                      # LeerCapitulo, ManhwaWeb, HeavenManga, MangaDex, InManga y AnimeBBG
-│   │   ├── metadata/                   # AniList: qué anime y qué manga son la misma historia, y qué obras no enseñar
+│   │   ├── metadata/                   # AniList: qué anime y qué manga son la misma historia, qué géneros los caracterizan y qué obras no enseñar
 │   │   └── resolvers/                  # Del servidor del episodio al vídeo reproducible
 │   │       ├── base.py                 # Contrato común de los resolutores
 │   │       ├── registry.py             # Punto de entrada: elige el resolutor por dominio
@@ -218,11 +219,12 @@ su contenido. Comprueba que el uso que le das es legal donde vives y, si una obr
 
 - **Manga**: LeerCapitulo, ManhwaWeb, HeavenManga, [MangaDex](https://mangadex.org), InManga y AnimeBBG. Las traducciones
   son obra de sus grupos de *scanlation*; la aplicación enseña siempre el sitio y, cuando este lo dice, el grupo.
-- **Correspondencia entre anime y manga**: [AniList](https://anilist.co).
+- **Correspondencia entre anime y manga, y géneros que caracterizan a una obra**: [AniList](https://anilist.co).
 
-**Qué sale de tu equipo.** Las visitas a esos sitios, como con cualquier navegador. Si usas el manga, además, AniList recibe
-el título o el identificador de la obra que se busca, y los de unas 2000 obras que LeerCapitulo insinúa que son para adultos,
-para no enseñar las que lo son; y MangaDex, cómo ha ido la descarga de cada página que sirve su red,
+**Qué sale de tu equipo.** Las visitas a esos sitios, como con cualquier navegador. AniList recibe el título o el
+identificador de una obra, de anime o de manga, al abrir su pestaña «Te puede interesar» y al buscar su manga o su anime. Si usas
+el manga, además, los de las obras que guardas y los de unas 2000 que LeerCapitulo insinúa que son para adultos, para no enseñar
+las que lo son; y MangaDex, cómo ha ido la descarga de cada página que sirve su red,
 porque lo piden sus condiciones. Nunca tu biblioteca ni lo que has visto o leído.
 
 ## Licencia

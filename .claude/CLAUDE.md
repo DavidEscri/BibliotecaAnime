@@ -19,7 +19,7 @@ internamente lo pedido usando [`.claude/COMO-PEDIR-TAREAS.md`](COMO-PEDIR-TAREAS
 3. **Ficheros exactos y frontera de alcance.** Las 4 vistas de estado son casi idénticas línea por
    línea: decide si la tarea afecta a una o a las cuatro. Y **¿anime, manga o los dos?**: las vistas y
    las piezas de la ficha son las mismas.
-4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (**46** trampas y **30** reglas con su
+4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (**46** trampas y **31** reglas con su
    síntoma) **antes** de investigar desde cero; si lo que falla es un sitio o un hoster, también con
    `docs/05` (o `docs/14`, si es de manga), y si es un script de verificación o una medición, con `docs/09 §6m`.
 5. **Nivel de verificación** — ejecutar la GUI · script en el scratchpad · solo lectura. No hay
@@ -61,6 +61,10 @@ lateral. Está resumido en *Manga*, más abajo; todo lo demás de este fichero e
 
 Desde la **0.7.0** (2026-12-25) **se abre en «Inicio»** (`gui/start_view.py`): lo que está a medias, lo que ha salido nuevo de lo
 que sigues y lo pendiente, de los dos medios. Se pinta con lo guardado, sin esperar a la red.
+
+Desde la **0.8.0** (2026-12-25) **«Te puede interesar» busca por los géneros que más caracterizan a la obra**, según AniList, que
+salen como fichas y se cambian con un clic. En el manga se elige además el tipo de obra, y «Buscar» en AnimeAV1 ordena de verdad
+por calificación y por título.
 
 ---
 
@@ -511,9 +515,12 @@ línea «◀ Temporada anterior · Temporada siguiente ▶» y las pestañas se 
 
 - **Temporadas y relacionados** (solo si hay relacionados): carrusel de la línea principal —5 a la vista, flechas de
   una en una— y el resto agrupado por formato, con sellos de estado y las siglas del proveedor que aportó cada dato.
-- **Te puede interesar** (`RecommendationsTab`, si algún género traduce): **una** búsqueda `strict=True` por los dos primeros géneros
-  —AnimeAV1 los combina con **O** ([`docs/05 §3`](docs/05-proveedores-y-scraping.md))—, quitando lo finalizado, el
-  propio anime y su franquicia; 4 pósters con sello y «Ver otros 4», que no pide nada si hay candidatos.
+- **Te puede interesar** (`RecommendationsTab`, si algún género traduce): **una** búsqueda `strict=True` por los géneros que
+  **más caracterizan** al anime según AniList, que salen como fichas y se cambian con un clic; quita lo finalizado, el
+  propio anime y su franquicia; 4 pósters con sello y «Ver otros 4», que no pide nada si hay candidatos. A la derecha,
+  «Más populares» o «Más recientes». 🔴 **Qué se puede sumar lo dice `can_combine()`**: AnimeAV1 va de uno en uno —combina
+  con **O**—, y JKAnime cruza un género con una demografía ([`docs/03 §17`](docs/03-flujos-de-ejecucion.md)).
+  `MainWindow.anilist` es **el único cliente de AniList** de la aplicación, y no importa nada del manga.
 - **Abrir un relacionado o una recomendación** pasa por `__open_related()`: si está guardado, **su fila** vía
   `open_saved_anime(..., history=…)` (trampa 13); si no, un hilo `strict=True` con número de petición. La ficha nueva
   abre en Episodios con **«← Volver a …»**, que reconstruye la anterior desde su `SheetVisit` **sin red**, también si
@@ -680,7 +687,7 @@ saber antes de tocar nada:
   ([regla R30](docs/10-invariantes-y-trampas.md)).
 - 🔴 **Lo que llega de un hilo no se pinta en el otro medio**: se mira `main_window.current_media`
   ([regla R29](docs/10-invariantes-y-trampas.md)).
-- **Qué sale de la máquina**: a AniList, el título o el id de una obra, también de las sospechosas que no se han abierto; a MangaDex, cómo fue la descarga de cada página que
+- **Qué sale de la máquina**: a AniList, el título o el id de una obra —también de un anime, al abrir «Te puede interesar»— y las sospechosas que no se han abierto; a MangaDex, cómo fue la descarga de cada página que
   sirva su red, porque lo piden sus condiciones. Está contado en `LEEME.txt`: si cambia, se cambia allí.
 
 Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`docs/14 §1.10, §1.7 y §2b.6`](docs/14-manga.md).
@@ -743,7 +750,7 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
 
 ## Notas de mantenimiento
 
-- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **108** nombres desde el 2026-12-25 —los 107 módulos de `src/` y
+- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **111** nombres desde el 2026-12-25 —los 110 módulos de `src/` y
   `mpv`, que `video_player.py` importa **dentro** de `load_mpv()` y el análisis estático no ve—. ✅ Auditado con AST en las
   dos direcciones: todos resuelven a ficheros reales y **ningún módulo queda sin declarar** salvo `app.py`, que es el script
   de entrada. 🔴 **Todo módulo nuevo bajo `src/` hay que declararlo aquí**, o el `.exe` compila y revienta: al arrancar o,
@@ -827,6 +834,7 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
 | 2026-10-28 | 0.5.0: temporadas y relacionados, «Te puede interesar» y vistas conservadas | `plan-050/` |
 | 2026-12-24 | **0.6.0: leer manga en la aplicación**, y el cruce entre anime y manga | `plan-manga/` |
 | 2026-12-25 | **0.7.0: «Inicio»**, el arranque sin esperar a la red, y apartar lo explícito que LeerCapitulo no marca | `plan-manga/`, cerrado |
+| 2026-12-25 | **0.8.0: «Te puede interesar» por lo que caracteriza a la obra** y por tipo de manga, y el orden de «Buscar» en AnimeAV1 | `plan-generos/` |
 
 **No hay nada más ordenado por el usuario.** Ideas abiertas, sin orden:
 
@@ -858,7 +866,7 @@ Guía de colaboración (cómo plantear una tarea en este repo, qué asumo por de
 cambian mi comportamiento): [`.claude/COMO-PEDIR-TAREAS.md`](COMO-PEDIR-TAREAS.md).
 
 **Antes de tocar cualquier cosa, lee [`docs/10-invariantes-y-trampas.md`](docs/10-invariantes-y-trampas.md)**
-— **46** trampas con su síntoma observable y **30** reglas que sostienen arreglos. Lo que no es
+— **46** trampas con su síntoma observable y **31** reglas que sostienen arreglos. Lo que no es
 del código vive en su documento: el comportamiento de los sitios y los hosters, en
 [`docs/05`](docs/05-proveedores-y-scraping.md); lo que engaña a un script de verificación o a una
 medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
@@ -875,7 +883,7 @@ medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
 | [docs/07-concurrencia-e-hilos.md](docs/07-concurrencia-e-hilos.md) | Qué corre en qué hilo, reglas y carreras conocidas |
 | [docs/08-convenciones-y-estilo.md](docs/08-convenciones-y-estilo.md) | Cabecera obligatoria, singletons, **plantillas copiables** |
 | [docs/09-verificacion-y-pruebas.md](docs/09-verificacion-y-pruebas.md) | Cómo probar cada capa sin GUI; scripts listos; **lo que engaña a un script (§6m)**; checklist manual |
-| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** **46** trampas con síntoma observable y **30** reglas |
+| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** **46** trampas con síntoma observable y **31** reglas |
 | [docs/11-playbooks.md](docs/11-playbooks.md) | Recetas: añadir vista, columna, proveedor, campo, **resolutor**; empaquetar |
 | [docs/12-deuda-tecnica-y-roadmap.md](docs/12-deuda-tecnica-y-roadmap.md) | TODOs con `fichero:línea`, discrepancias, riesgos, roadmap técnico **y licencia/cumplimiento de la distribución (§7)** |
 | [docs/13-selector-de-proveedor.md](docs/13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14). **Léelo antes de tocar `animeProviderMgr.py`, `main_window.py` o `anime_window.py`** |

@@ -27,6 +27,11 @@ class UnknownProviderError(Exception):
     """Se lanza al pedir un proveedor con un PROVIDER_ID no registrado."""
 
 
+def has_native_letters(title: str) -> bool:
+    """:return: Si lleva algo en japonés, coreano o chino, aunque también lleve letras latinas."""
+    return any(char.isalpha() and ord(char) > 0x2E7F for char in unicodedata.normalize("NFKC", title))
+
+
 class ProviderBase(ABC):
     """Identidad de un proveedor, comprobada al importar su módulo.
 

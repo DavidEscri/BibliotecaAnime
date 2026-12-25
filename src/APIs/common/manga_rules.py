@@ -7,7 +7,7 @@ acabe dos veces en su biblioteca dependen de lo que contesten.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.common"
 __module__ = "manga_rules.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import difflib
@@ -20,7 +20,7 @@ from enum import Enum
 from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from APIs.common.manga_models import ChapterInfo, MangaInfo, MangaProviderId, PublicationStatus
-from APIs.common.provider_base import ProviderRegistry
+from APIs.common.provider_base import ProviderRegistry, has_native_letters
 
 # ------------------------------------------------------------------
 # Textos
@@ -176,11 +176,6 @@ def _shared_title(titles_a: List[str], titles_b: List[str]) -> Optional[str]:
             if difflib.SequenceMatcher(None, text, other).ratio() >= SAME_WORK_THRESHOLD:
                 return title
     return None
-
-
-def has_native_letters(title: str) -> bool:
-    """:return: Si lleva algo en japonés, coreano o chino, aunque también lleve letras latinas."""
-    return any(char.isalpha() and ord(char) > 0x2E7F for char in unicodedata.normalize("NFKC", title))
 
 
 def _native_titles(titles: List[str]) -> Set[str]:

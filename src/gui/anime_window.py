@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_window.py"
-__version__ = "0.24"
+__version__ = "0.25"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Ficha de detalle de un anime: la pantalla desde la que se ve un episodio.
@@ -27,19 +27,23 @@ import customtkinter as ctk
 from collections import OrderedDict
 from dataclasses import replace
 from tkinter import messagebox
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 from PIL import Image
 
 from APIs.common.models import AnimeFormat, AnimeGenreFilter, AnimeInfo, AnimeOrderFilter, AnimeProviderId, \
     AnimeRelationType, EpisodeInfo, MediaType, RelatedAnime, ServerInfo
 from APIs.common.animeProviderMgr import AnimeProviderManager, AnimeProviderManagerSingleton
+from APIs.metadata.anilist import AniListClient, MediaNode
+from APIs.metadata.identity_rules import pick_certain_anime
 from APIs.resolvers import registry
 from APIs.resolvers.base import MediaSource
 from dataPersistence.animesPersistence import AnimeStatus, AnimeRecord
 from gui.components.counterpart_panel import CounterpartPanel
 from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, RelatedCard, RelatedGrid, \
     SeasonCarousel, SeasonLink, format_chip
-from gui.components.recommendations_tab import RECOMMENDATION_POSTER, Exclusion, RecommendationsTab
+from gui.components.order_menu import OrderMenu
+from gui.components.recommendations_tab import (RECOMMENDATION_MENU_H, RECOMMENDATION_POSTER, Exclusion, GenreOffer,
+                                                RecommendationsTab, Search)
 from gui.components.seen_bar import SeenBar
 from gui.components.sheet_flow import SheetFlow
 from gui.components.sheet_header import SheetHeader
@@ -50,11 +54,13 @@ from gui.components.status_pill import StatusPill
 from gui.components.tab_bar import TabBar
 from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished, player_icon
 from gui.franchise_service import FormatHint, FranchiseLine, closest_related, deduce_format_from_title
+from gui.genre_offers import offer_from_site, offer_from_work
 from gui.library_item import statuses_of
 from gui.media_mode import MANGA_ENABLED
 from gui.media_source import CatalogItem
 from gui.sheet_history import SheetVisit
 from gui.theme import Metrics, Theme
+from utils.site_client import SiteError
 from utils.threads import start_thread
 from utils.utils import refactor_genre_text, download_poster, find_cached_poster_path, \
     load_rounded_image, download_anime_poster_by_status, move_anime_poster_by_status, \
@@ -156,8 +162,11 @@ END_CARD_TITLE_W = 150
 TAB_EPISODES = "episodes"
 TAB_RELATIONS = "relations"
 TAB_RECOMMENDATIONS = "recommendations"
-#: «Te puede interesar»: por cuántos géneros del anime se busca.
-RECOMMENDATION_GENRES = 2
+#: «Te puede interesar»: en qué orden se recomienda, y el ancho del desplegable que lo elige.
+RECOMMENDATION_ORDERS = {AnimeOrderFilter.POPULARIDAD: "Más populares", AnimeOrderFilter.RECIENTES: "Más recientes"}
+RECOMMENDATION_ORDER_W = 150
+#: Lo que ha contestado cada búsqueda de «Te puede interesar»: por géneros, orden y página.
+RecommendationPages = Dict[Tuple[Tuple[AnimeGenreFilter, ...], AnimeOrderFilter, int], Tuple[List[AnimeInfo], int]]
 #: Separación entre los bloques de la pestaña de relacionados.
 RELATIONS_BLOCK_GAP = 26
 RELATIONS_GROUP_GAP = 20
@@ -444,6 +453,20 @@ def open_found_anime(main_window, anime_id: Union[str, int], provider_id: AnimeP
     start_thread(_load)
 
 
+def _look_up_in_anilist(client: AniListClient, info: AnimeInfo) -> Optional[MediaNode]:
+    """Busca un anime en AniList. Sale a la red en el hilo que llama.
+
+    :return: None si no aparece, si hay duda de cuál es o si AniList no contesta.
+    """
+    try:
+        if info.mal_id:
+            return client.anime_by_mal_id(info.mal_id)
+        return pick_certain_anime(client.search(info.title, MediaType.ANIME), [info.title, *(info.alt_titles or [])], info.year)
+    except SiteError as exc:
+        print(f"[anilist] {exc}")
+        return None
+
+
 class EpisodeRow(ctk.CTkFrame):
     """Una fila de la lista de episodios: número, línea de estado e interruptor «Visto».
 
@@ -636,7 +659,7 @@ class AnimeWindowViewer:
                  anime_record: AnimeRecord | None = None,
                  focus_episode: Optional[int] = None, force_ascending: bool = False,
                  history: Optional[List[SheetVisit]] = None, tab: Optional[str] = None,
-                 rec_pages: Optional[Dict[int, Tuple[List[AnimeInfo], int]]] = None):
+                 rec_pages: Optional[RecommendationPages] = None):
         """Construye la ficha. anime_record es obligatorio cuando la ficha puede
         venir de un proveedor distinto al que guardó el anime: sin él se asume
         que anime_info es también lo guardado.
@@ -650,7 +673,7 @@ class AnimeWindowViewer:
         :param history: Fichas de las que se viene abriendo relacionados, la más
             reciente al final. Vive solo en la cadena de fichas: cambiar de vista la olvida.
         :param tab: Pestaña con la que se abre, si no es la de episodios.
-        :param rec_pages: Lo que ya contestó la búsqueda de «Te puede interesar», por página, para no repetirla.
+        :param rec_pages: Lo que ya contestó la búsqueda de «Te puede interesar», para no repetirla.
         """
         if anime_info is None:
             raise ValueError("AnimeWindowViewer requiere un AnimeInfo; se recibió None")
@@ -727,9 +750,9 @@ class AnimeWindowViewer:
         self.__line_titles: Dict[str, str] = {}
 
         # --- Te puede interesar --------------------------------------------
-        #: Géneros por los que se busca: los primeros del anime que tienen equivalente común.
+        #: Géneros del anime por los que sabe filtrar su proveedor.
         self.__rec_genres: List[AnimeGenreFilter] = []
-        self.__rec_pages: Dict[int, Tuple[List[AnimeInfo], int]] = rec_pages if rec_pages is not None else {}
+        self.__rec_pages: RecommendationPages = rec_pages if rec_pages is not None else {}
         #: Pestaña con la que se abre la ficha; None para la de episodios.
         self.__first_tab: Optional[str] = tab
 
@@ -1731,30 +1754,61 @@ class AnimeWindowViewer:
     # ------------------------------------------------------------------
     def __build_recommendations_tab(self, body: ctk.CTkFrame, _tools: ctk.CTkFrame) -> None:
         """La búsqueda por géneros se pide aquí, al abrir la pestaña: abrir la ficha no sale a la red."""
-        genres, provider_id = list(self.__rec_genres), self.provider_id
+        manager, main_window, provider_id, anime_info = self.anime_provider_mgr, self.main_window, self.provider_id, self.anime_info
+        can_combine, pages = manager.get(provider_id).can_combine, self.__rec_pages
 
-        def _search(page: int) -> Tuple[List[AnimeInfo], int]:
-            if page not in self.__rec_pages:
-                # strict=True: los slugs tienen que ser del proveedor de la ficha, que es con el que se abren.
-                found = self.anime_provider_mgr.search_animes_by_genres_and_order(
-                    genres, AnimeOrderFilter.CALIFICACIÓN.value, page, provider_id=provider_id, strict=True)
-                if not found[0]:
+        def _search_by(order: AnimeOrderFilter) -> Search:
+            def _page(genres: Sequence[AnimeGenreFilter], page: int) -> Optional[Tuple[List[AnimeInfo], int]]:
+                key = (tuple(genres), order, page)
+                if key not in pages:
+                    # strict=True: los slugs tienen que ser del proveedor de la ficha, que es con el que se abren.
+                    found = manager.search_animes_by_genres_and_order(list(genres), order.value, page, provider_id=provider_id,
+                                                                      strict=True)
+                    if not found[0]:
+                        return None
+                    pages[key] = found
+                return pages[key]
+
+            def _search(genres: Sequence[AnimeGenreFilter], page: int) -> Tuple[Optional[List[AnimeInfo]], int]:
+                found = _page(genres, page)
+                if found is not None:
                     return found
-                self.__rec_pages[page] = found
-            return self.__rec_pages[page]
+                # El gestor devuelve lo mismo cuando el sitio falla que cuando no hay nada. De un género solo siempre
+                # hay algo; de dos puede no haberlo, y entonces el sitio sí contesta por el primero.
+                return [] if len(genres) > 1 and _page(genres[:1], 1) is not None else None, page
+            return _search
 
-        RecommendationsTab(
+        def _find_offer() -> Optional[GenreOffer]:
+            site_genres = [genre.value for genre in manager.genre_filters(anime_info.genres or [], provider_id)]
+            return offer_from_work(_look_up_in_anilist(main_window.anilist, anime_info), site_genres, AnimeGenreFilter, can_combine)
+
+        def _on_order(text: str) -> None:
+            chosen = next(order for order, name in RECOMMENDATION_ORDERS.items() if name == text)
+            if chosen is not main_window.recommended_order:
+                main_window.recommended_order = chosen
+                tab.restart("animes", _search_by(chosen))
+
+        def _build_menu(parent: ctk.CTkFrame) -> OrderMenu:
+            menu = OrderMenu(parent, list(RECOMMENDATION_ORDERS.values()), _on_order, width=RECOMMENDATION_ORDER_W,
+                             height=RECOMMENDATION_MENU_H)
+            menu.set(RECOMMENDATION_ORDERS[main_window.recommended_order])
+            return menu
+
+        tab = RecommendationsTab(
             body,
-            genres=[refactor_genre_text(genre.name) for genre in genres],
             noun="animes",
-            provider_name=self.anime_provider_mgr.get_provider_name(provider_id),
-            search=_search,
+            provider_name=manager.get_provider_name(provider_id),
+            offer=offer_from_site(self.__rec_genres, can_combine),
+            find_offer=_find_offer,
+            can_combine=can_combine,
+            search=_search_by(main_window.recommended_order),
             judge=self.__judge_recommendations,
             find_cover=lambda item: find_cached_poster_path(item.key),
             load_covers=lambda items, on_cover: self.__load_posters(
                 [(item.key, item.payload.poster or None, None) for item in items], on_cover, RECOMMENDATION_POSTER),
             # Por el camino de los relacionados: su fila si la tiene, y esta ficha en el historial.
-            on_open=lambda item: self.__open_related(item.payload.id, item.title)
+            on_open=lambda item: self.__open_related(item.payload.id, item.title),
+            build_menu=_build_menu
         )
 
     def __judge_recommendations(self, animes: List[AnimeInfo]) -> List[Tuple[CatalogItem, Optional[Exclusion]]]:
@@ -1794,9 +1848,10 @@ class AnimeWindowViewer:
                             count=len(self.anime_info.episodes))
         if self.anime_info.related:
             self.__tabs.add_tab(TAB_RELATIONS, "Temporadas y relacionados", self.__build_relations_tab)
-        if self.provider_id is not None:
-            self.__rec_genres = self.anime_provider_mgr.genre_filters(self.anime_info.genres or [],
-                                                                      self.provider_id)[:RECOMMENDATION_GENRES]
+        if self.provider_id in self.anime_provider_mgr.list_providers():
+            can_combine = self.anime_provider_mgr.get(self.provider_id).can_combine
+            self.__rec_genres = [genre for genre in self.anime_provider_mgr.genre_filters(self.anime_info.genres or [], self.provider_id)
+                                 if can_combine([genre])]
         if self.__rec_genres:
             self.__tabs.add_tab(TAB_RECOMMENDATIONS, "Te puede interesar", self.__build_recommendations_tab)
         if self.__first_tab is not None:

@@ -6,7 +6,7 @@ no como HTML navegable por selectores. Se extraen con regex, con fallback al DOM
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.anime.animeav1"
 __module__ = "animeav1.py"
-__version__ = "0.8"
+__version__ = "0.10"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import json
@@ -28,6 +28,18 @@ BASE_URL = "https://animeav1.com"
 CATALOG_URL = f"{BASE_URL}/catalogo"
 MEDIA_URL = f"{BASE_URL}/media"
 COVER_URL = "https://cdn.animeav1.com/covers/{id}.jpg"
+
+# Con cualquier otro valor, el sitio da su orden de siempre: lo último que se ha estrenado.
+_SITE_ORDERS: Dict[str, str] = {
+    AnimeOrderFilter.ALFABÉTICAMENTE.value: "title",
+    AnimeOrderFilter.CALIFICACIÓN.value: "score",
+    AnimeOrderFilter.POPULARIDAD.value: "popular",
+    AnimeOrderFilter.RECIENTES.value: "latest_released",
+}
+
+# Géneros del catálogo común que el sitio no tiene: si se le piden, los ignora.
+_MISSING_GENRES = frozenset({AnimeGenreFilter.DEMENCIA, AnimeGenreFilter.DEMONIOS, AnimeGenreFilter.JUEGOS,
+                             AnimeGenreFilter.MAGIA, AnimeGenreFilter.POLICÍA, AnimeGenreFilter.YAOI, AnimeGenreFilter.YURI})
 
 # Fragmento que identifica el <script> de hidratación de SvelteKit con los datos de la página.
 _SVELTE_PAYLOAD_MARKER = "kit.start(app, element, {"
@@ -102,6 +114,8 @@ class AnimeAV1(AnimeProvider):
                                           page: int = None) -> Tuple[List[AnimeInfo], int]:
         """Busca animes en animeav1.com filtrando por género y orden.
 
+        Con varios géneros el sitio devuelve los que tienen alguno de ellos, no todos.
+
         :param genres: Lista de géneros por los que filtrar.
         :param order: Valor de AnimeOrderFilter.
         :param page: Página del listado a consultar.
@@ -110,6 +124,8 @@ class AnimeAV1(AnimeProvider):
         genre_values = [genre.value for genre in genres]
 
         query_pairs = [("genre", genre) for genre in genre_values]
+        if order in _SITE_ORDERS:
+            query_pairs.append(("order", _SITE_ORDERS[order]))
         if page is not None:
             query_pairs.append(("page", page))
         query_string = urlencode(query_pairs)
@@ -120,9 +136,12 @@ class AnimeAV1(AnimeProvider):
 
         query_animes = self.__parse_anime_cards(soup)
         last_page = self.__get_last_page(soup)
-        query_animes = self.__apply_client_side_order(query_animes, order)
 
         return query_animes, last_page
+
+    def can_combine(self, genres: List[AnimeGenreFilter]) -> bool:
+        """:return: True con un género que el sitio conozca: con varios da los que tienen alguno, no todos."""
+        return len(genres) == 1 and genres[0] not in _MISSING_GENRES
 
     def search_animes_by_query(self, query: str = None, page: int = None) -> Tuple[List[AnimeInfo], int]:
         """Busca en animeav1.com por texto libre.
@@ -529,24 +548,6 @@ class AnimeAV1(AnimeProvider):
                 if depth == 0:
                     return payload[open_pos + 1:pos]
         return None
-
-    @staticmethod
-    def __apply_client_side_order(animes: List[AnimeInfo], order: str) -> List[AnimeInfo]:
-        """Ordena en el cliente la lista de animes, ya que el sitio no lo hace por sí mismo.
-
-        :param animes: Animes a ordenar.
-        :param order: Valor de AnimeOrderFilter.
-        :return: Lista ordenada (o sin cambios si el orden no está soportado).
-        """
-        if order == AnimeOrderFilter.ALFABÉTICAMENTE.value:
-            return sorted(animes, key=lambda anime: anime.title.lower())
-        if order == AnimeOrderFilter.CALIFICACIÓN.value:
-            # AnimeAV1 no incluye la puntuación en las tarjetas del listado, por lo
-            # que no se puede ordenar por calificación sin pedir cada ficha individual.
-            print("Aviso: AnimeAV1 no permite ordenar por calificación en el listado; "
-                  "se devuelve el orden por defecto del sitio.")
-            return animes
-        return animes
 
 
 class AnimeAV1Singleton:

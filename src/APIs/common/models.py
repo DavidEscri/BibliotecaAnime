@@ -5,7 +5,7 @@ Ningún proveedor debe redefinir estas clases: se importan siempre desde aquí.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.models"
 __module__ = "models.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 from dataclasses import dataclass
@@ -28,6 +28,14 @@ class MediaType(Enum):
     """Medio al que pertenece un proveedor, una vista o una fila de la biblioteca."""
     ANIME = "anime"
     MANGA = "manga"
+
+
+class PublicationStatus(Enum):
+    """Estado de publicación de una obra, tal como lo declara un sitio."""
+    ONGOING = "ongoing"
+    FINISHED = "finished"
+    PAUSED = "paused"
+    CANCELLED = "cancelled"
 
 
 @dataclass(frozen=True)
@@ -96,6 +104,8 @@ class AnimeOrderFilter(Enum):
     POR_DEFECTO = "default"
     ALFABÉTICAMENTE = "title"
     CALIFICACIÓN = "rating"
+    POPULARIDAD = "popularity"
+    RECIENTES = "recent"
 
 
 class AnimeFormat(Enum):

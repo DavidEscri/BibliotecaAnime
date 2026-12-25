@@ -19,8 +19,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Dict, FrozenSet, List, Optional
 
-from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaGenre, MangaInfo, MangaOrder,
-                                      MangaProviderId, RelatedManga, SearchPage, Suspect)
+from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaFormat, MangaGenre, MangaInfo,
+                                      MangaOrder, MangaProviderId, RelatedManga, SearchPage, Suspect)
 from APIs.common.manga_rules import number_single_chapter
 from APIs.common.provider_base import ProviderBase, ProviderRegistry
 from utils.site_client import SiteError
@@ -119,15 +119,17 @@ class MangaProvider(ProviderBase, ABC):
         raise UnsupportedError(f"{self.PROVIDER_NAME} no tiene portada de novedades")
 
     def search_by_genres_and_order(self, genres: List[MangaGenre], order: MangaOrder = MangaOrder.RELEVANCE,
-                                   page: int = 1) -> SearchPage:
+                                   page: int = 1, work_format: Optional[MangaFormat] = None) -> SearchPage:
         """Catálogo con todos los géneros pedidos a la vez.
 
-        Lanza UnsupportedError si no sabe filtrar por alguno, combinarlos u ordenar
-        así: devolver otra cosa sin decirlo sería peor.
+        Lanza UnsupportedError si no sabe filtrar por alguno, combinarlos, ordenar
+        así o separar ese tipo de obra: devolver otra cosa sin decirlo sería peor.
 
         :param genres: Géneros que tiene que cumplir cada obra; vacío para todo el catálogo.
         :param order: Criterio de orden.
         :param page: Página, desde 1.
+        :param work_format: Tipo de obra, o None para todos. Exige Capability.FORMATS, que
+            asegura los tres orígenes: manga, manhwa y manhua.
         """
         raise UnsupportedError(f"{self.PROVIDER_NAME} no filtra por género")
 

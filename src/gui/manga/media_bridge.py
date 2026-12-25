@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "media_bridge.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """El puente entre los dos medios: qué manga es el de un anime y qué anime, el de un manga.
@@ -27,8 +27,8 @@ from APIs.common.manga_rules import Match, counted_numbers
 from APIs.common.models import AnimeInfo, AnimeProviderId, MediaType
 from APIs.common.provider_base import ProviderRegistry
 from APIs.metadata.anilist import MediaNode
-from APIs.metadata.bridge_rules import (SAME_ANIME_THRESHOLD, Choice, choose_anime, choose_manga, earlier_anime, pick_anime,
-                                        pick_manga)
+from APIs.metadata.bridge_rules import Choice, choose_anime, choose_manga, earlier_anime, pick_manga, to_manga_info
+from APIs.metadata.identity_rules import SAME_ANIME_THRESHOLD, pick_anime
 from dataPersistence.animesPersistence import AnimeRecord
 from dataPersistence.manga_records import USER, MangaRecord, MediaLink, now
 from gui.manga.manga_catalog import FoundWork
@@ -265,7 +265,7 @@ class MediaBridge:
 
         :return: El cruce con su sitio, o sin él si ninguno lo tiene.
         """
-        info = manga.to_manga_info()
+        info = to_manga_info(manga)
         record, match = self.__hub.last_library.find(info, thorough=True)
         if match is Match.SAME:
             return replace(link, work_id=record.id)
@@ -444,6 +444,16 @@ class MediaBridge:
             on_done(twin)
 
         self.__run(("identity", work_id), lambda _why: None, lambda: _Found((), self.__identify(manga)), _apply)
+
+    def look_up(self, manga: MangaRef) -> Optional[MediaNode]:
+        """Busca un manga en AniList sin guardar nada. Sale a la red en el hilo que llama.
+
+        :return: None si no aparece, si hay duda de cuál es o si AniList no contesta.
+        """
+        try:
+            return self.__identify(manga)
+        except _Unknown:
+            return None
 
     def __identify(self, manga: MangaRef) -> Optional[MediaNode]:
         """:return: El manga en AniList, por su id o reconocido por su título. Sale a la red."""

@@ -15,7 +15,7 @@ import re
 from enum import Enum
 from typing import Iterable, List, Sequence
 
-from APIs.common.manga_rules import has_native_letters
+from APIs.common.provider_base import has_native_letters
 from APIs.metadata.anilist import MediaRating
 
 #: En AniList la marca de adultos abarca mucho más en Japón que en Corea: allí hace falta además este género.

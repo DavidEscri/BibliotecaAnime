@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_hub.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La puerta del modo manga: todo lo suyo se importa, se crea y se conecta desde aquí.
@@ -17,7 +17,7 @@ from datetime import date
 from tkinter import messagebox
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from APIs.common.manga_models import Capability, MangaInfo, MangaProviderId
+from APIs.common.manga_models import Capability, MangaFormat, MangaInfo, MangaProviderId
 from APIs.common.manga_provider_mgr import MangaProviderManager, MangaProviderManagerSingleton
 from APIs.common.manga_rules import ChapterEntry, Evidence, Match, Verdict, merge_chapters, publication_verdict
 from APIs.common.models import AnimeInfo, AnimeProviderId, MediaType, ProviderInfo
@@ -93,9 +93,10 @@ class MangaHub:
 
         self.__index: WorkIndex = WorkIndex([], {})
         self.covers.rename_numbered((record.id, record.cover_name, record.created_at) for record in self.library().records)
+        #: Tipo de obra elegido en «Te puede interesar», o None para todos. Vale para las demás fichas de la sesión.
+        self.recommended_format: Optional[MangaFormat] = None
         self.catalog: MangaCatalog = MangaCatalog(self.post, self.provider_mgr, self.persistence, self.covers)
-        #: Uno para todos: el límite de peticiones de AniList es de toda la aplicación.
-        self.anilist: AniListClient = AniListClient()
+        self.anilist: AniListClient = main_window.anilist
         self.adult_filter: AdultFilter = AdultFilter(self.post, self.provider_mgr, self.catalog, self.anilist)
         self.adult_filter.subscribe(self.__repaint_counts)
         self.refresher: ChapterRefresher = ChapterRefresher(self)
