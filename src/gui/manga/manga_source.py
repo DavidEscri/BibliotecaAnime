@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_source.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """El manga, tal y como lo reciben las vistas: su biblioteca y su catálogo.
@@ -25,9 +25,10 @@ from APIs.common.manga_provider_mgr import Answer, Outcome
 from APIs.common.manga_rules import Match
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
-from dataPersistence.manga_records import MangaRecord
+from dataPersistence.manga_records import ChapterProgress, MangaRecord
 from gui.components.media_icons import manga_nav_icon
-from gui.library_item import LibraryItem, Progress, ReadingPlace, statuses_of
+from gui.library_item import (LibraryItem, NewsItem, Progress, ReadingPlace, ResumeItem, StartContent, news_caption,
+                              sort_pending, statuses_of)
 from gui.manga.manga_catalog import FeedStatus, FoundWork, SearchState
 from gui.manga.manga_texts import (FORMAT_NAMES, PUBLICATION_NAMES, chapter_name, chapter_number, chapters_text,
                                    genre_name, join_names, left_text, plural, position_text, the_chapter, volume_of)
@@ -71,6 +72,11 @@ _TEXTS = MediaTexts(
     side_panel="LO ÚLTIMO QUE LEÍAS",
     start="Empezar",
     no_match="Ningún manga de esta pestaña coincide con la búsqueda",
+    one_work="manga",
+    many_works="mangas",
+    units="Capítulos",
+    no_news_title="Ningún capítulo nuevo",
+    no_news_text="Cuando salga uno de lo que estás leyendo o tienes pendiente, aparecerá aquí.",
     search_placeholder="Título del manga",
     search_intro="Busca por título en todos los sitios a la vez, o elige un género para explorar el catálogo",
     searching="Buscando en todos los sitios…"
@@ -127,6 +133,13 @@ def _progress(record: MangaRecord) -> Progress:
     )
 
 
+def _chapter_fraction(position: ChapterProgress) -> float:
+    """:return: Qué parte de un capítulo se ha leído: con páginas, contando la que se tiene delante."""
+    if position.strips or not position.total_pages:
+        return position.ratio
+    return (position.page + 1) / position.total_pages
+
+
 def _place(record: MangaRecord) -> Optional[ReadingPlace]:
     """:return: Por dónde retomar la obra, para la tarjeta grande; None si no queda nada por leer."""
     upcoming = record.next_chapter() if record.total_count else None
@@ -142,7 +155,7 @@ def _place(record: MangaRecord) -> Optional[ReadingPlace]:
         by_pages = not position.strips and position.total_pages
         text = f"{where[0].upper()}{where[1:]}{'' if by_pages else ' del capítulo'}"
         steps = min(position.total_pages, _RULE_STEPS) if by_pages else _RULE_STEPS
-        ratio = (position.page + 1) / position.total_pages if by_pages else position.ratio
+        ratio = _chapter_fraction(position)
     volume = volume_of(record.volumes, key)
     return ReadingPlace(
         when=left_text(record.last_read_at, datetime.now()),
@@ -232,16 +245,16 @@ class MangaLibrarySource(_MangaFace, LibrarySource):
         return self.to_items(record for record in self.__hub.library().records if getattr(record, status.value))
 
     def __recently_read(self) -> List[MangaRecord]:
-        """:return: Lo último que se ha leído y tiene por dónde seguir, lo más reciente primero."""
+        """:return: Todo lo que se ha abierto y tiene por dónde seguir, lo más reciente primero."""
         records = [record for record in self.__hub.last_library.records
                    if record.last_read_at is not None and not record.resume_hidden and record.next_chapter() is not None]
-        return sorted(records, key=lambda record: record.last_read_at, reverse=True)[:self.RESUME_LIMIT]
+        return sorted(records, key=lambda record: record.last_read_at, reverse=True)
 
     def recent_keys(self) -> List[str]:
-        return [str(record.id) for record in self.__recently_read()]
+        return [str(record.id) for record in self.__recently_read()[:self.RESUME_LIMIT]]
 
     def recently_opened(self) -> List[LibraryItem]:
-        return self.to_items(self.__recently_read())
+        return self.to_items(self.__recently_read()[:self.RESUME_LIMIT])
 
     def subtitle(self, destination: DestinationKey, items: Sequence[LibraryItem]) -> str:
         text = plural(len(items), "manga", "mangas")
@@ -260,11 +273,60 @@ class MangaLibrarySource(_MangaFace, LibrarySource):
         return self.__hub.last_library.get(int(item.key))
 
     # ------------------------------------------------------------------
+    # «Inicio»
+    # ------------------------------------------------------------------
+    def start_content(self) -> StartContent:
+        records = self.__hub.library().records
+        reading = [record for record in records if record.is_watching]
+        resume = self.__recently_read()
+        shown = {record.id for record in resume}
+        resume += [record for record in reading if record.id not in shown and not record.resume_hidden
+                   and record.next_chapter() is not None]
+        shown = {record.id for record in resume}
+        # Lo pendiente que ya se ha abierto sale arriba, por donde se dejó.
+        pending = [record for record in records if record.is_pending]
+        news = [record for record in [*reading, *pending] if record.new_count]
+
+        wanted = {record.id: record for record in [*resume, *pending, *news]}
+        items = dict(zip(wanted, self.to_items(wanted.values())))
+        return StartContent(
+            resume=tuple(self.__resume_item(record, items[record.id]) for record in resume),
+            news=tuple(NewsItem(items[record.id], self.__news_text(record)) for record in news),
+            pending=tuple(sort_pending([items[record.id] for record in pending if record.id not in shown],
+                                       self.get_order(DestinationKey.PENDING))),
+            ongoing=len(reading),
+            has_works=bool(records)
+        )
+
+    @staticmethod
+    def __resume_item(record: MangaRecord, item: LibraryItem) -> ResumeItem:
+        position = record.next_chapter()[1]
+        return ResumeItem(item, item.progress.next_caption,
+                          item.progress.fraction if position is None else _chapter_fraction(position),
+                          item.progress.news, is_unsaved=not item.statuses)
+
+    @staticmethod
+    def __news_text(record: MangaRecord) -> str:
+        last, reached = record.chapters.last_number(), record.read.last_key()
+        newest = str(last) if last in record.chapters.numbers else record.chapters.last_key()
+        return news_caption(chapter_name(newest), f"{chapters_text(record.new_count)}, hasta el {chapter_number(newest)}",
+                            record.new_count, record.is_pending, record.chapters.count_new(reached, record.read),
+                            chapter_number(reached) if reached is not None else "")
+
+    def hide_from_resume(self, key: str) -> None:
+        self.__hub.persistence.set_resume_hidden(int(key), True)
+        self.__hub.library()
+
+    def check_news(self, retry: bool = False) -> None:
+        self.__hub.check_news(retry)
+
+    # ------------------------------------------------------------------
     # Acciones
     # ------------------------------------------------------------------
-    def open(self, key: str, at_next: bool = False) -> None:
+    def open(self, key: str, at_next: bool = False, on_failed: Optional[Callable[[], None]] = None) -> None:
         """Abre la ficha de una obra guardada. Si se pide lo siguiente, con el capítulo que toca ya en el lector."""
-        self.__hub.open_work(int(key), self.__next_key(key) if at_next else None, read=at_next)
+        if not self.__hub.open_work(int(key), self.__next_key(key) if at_next else None, read=at_next) and on_failed is not None:
+            on_failed()
 
     def __next_key(self, key: str) -> Optional[str]:
         """:return: Clave del capítulo por el que toca seguir una obra."""

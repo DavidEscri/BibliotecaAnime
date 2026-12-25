@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "library_item.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Una obra de la biblioteca tal y como se pinta, sea anime o manga.
@@ -15,10 +15,12 @@ una vista decide si su página conservada sigue valiendo.
 """
 
 from dataclasses import dataclass
-from typing import Any, FrozenSet, Optional, Tuple
+from typing import Any, FrozenSet, List, Optional, Sequence, Tuple
 
 from APIs.common.models import MediaType
+from APIs.common.provider_base import ProviderRegistry
 from dataPersistence.library_status import LibraryStatus
+from dataPersistence.userPersistence import UserPersistence
 
 
 @dataclass(frozen=True)
@@ -89,6 +91,78 @@ class LibraryItem:
     progress: Progress
     #: Por dónde retomarla. None si no se ha empezado, no queda nada o el medio no lo dice.
     place: Optional[ReadingPlace] = None
+
+
+@dataclass(frozen=True)
+class ResumeItem:
+    """Una obra a medias en «Inicio», con el sitio por el que se sigue."""
+
+    item: LibraryItem
+    #: Por dónde: «Episodio 13 de 24», «Capítulo 49 · por el 42 %».
+    caption: str
+    #: De 0 a 1: de la obra, o del capítulo si se dejó a medias.
+    fraction: float
+    #: Lo que ha salido y aún no se ha mirado: «1 nuevo». Vacío si no hay nada.
+    news: str = ""
+    #: Si se empezó sin guardarla: entonces se puede quitar de aquí.
+    is_unsaved: bool = False
+
+
+@dataclass(frozen=True)
+class NewsItem:
+    """Una obra de la que ha salido algo desde la última vez que se miró su ficha."""
+
+    item: LibraryItem
+    #: «Episodio 1180 · vas por el 1164».
+    caption: str
+
+
+@dataclass(frozen=True)
+class StartContent:
+    """Lo que pone una biblioteca en «Inicio». Todo sale de lo guardado."""
+
+    #: Lo que se puede seguir, lo último que se abrió primero.
+    resume: Tuple[ResumeItem, ...]
+    news: Tuple[NewsItem, ...]
+    #: Lo pendiente de empezar, en el orden que tenga elegido esa pestaña.
+    pending: Tuple[LibraryItem, ...]
+    #: Cuántas obras hay en curso.
+    ongoing: int
+    #: False si no hay ni una obra en la biblioteca.
+    has_works: bool = True
+
+
+def news_caption(name: str, many: str, count: int, is_pending: bool, ahead: int, reached: str) -> str:
+    """Compone la línea de una novedad.
+
+    :param name: Lo último que ha salido: «Episodio 1180».
+    :param many: Lo mismo si han sido varios: «3 episodios, hasta el 1180».
+    :param count: Cuántos son nuevos.
+    :param ahead: Cuántos quedan por delante de donde se va, nuevos o no.
+    :param reached: Número por el que se va, vacío si no se ha empezado.
+    """
+    if is_pending:
+        where = "pendiente"
+    elif not reached:
+        where = "sin empezar"
+    elif ahead <= count:
+        where = "con él te pones al día" if count == 1 else "con ellos te pones al día"
+    else:
+        where = f"vas por el {reached}"
+    return f"{name if count == 1 else many} · {where}"
+
+
+def sort_pending(items: Sequence[LibraryItem], order: str) -> List[LibraryItem]:
+    """Ordena lo pendiente. Una obra de la que no se sabe el total no es corta ni larga: va al final.
+
+    :param order: Uno de UserPersistence.PENDING_ORDERS.
+    """
+    if order == UserPersistence.PENDING_ORDER_TITLE:
+        return sorted(items, key=lambda item: ProviderRegistry.normalize_title(item.title))
+    known = [item for item in items if item.progress.total]
+    unknown = [item for item in items if not item.progress.total]
+    known.sort(key=lambda item: item.progress.total, reverse=(order == UserPersistence.PENDING_ORDER_LONGEST))
+    return known + unknown
 
 
 def statuses_of(record: Any) -> FrozenSet[LibraryStatus]:

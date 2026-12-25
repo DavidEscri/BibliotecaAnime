@@ -1,9 +1,10 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "DataPersistence"
 __module__ = "userPersistence.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
+import json
 import os
 from dataclasses import dataclass
 from datetime import datetime
@@ -71,6 +72,9 @@ class UserSettingKey(Enum):
     #: Mangas que se dieron por terminados y han vuelto, "obra=capítulo" separados
     #: por comas, hasta que el usuario haga algo con ellos.
     RETURNED_MANGA = "returned_manga"
+    #: Hasta qué episodio se conocía cada anime que se sigue, la última vez que se abrió su
+    #: ficha: un objeto JSON de anime_id a número. Lo que pase de ahí es nuevo.
+    SEEN_ANIME_EPISODES = "seen_anime_episodes"
 
 
 # ---------------------------------------------------------------------------
@@ -429,6 +433,19 @@ class UserPersistence(ServiceDB):
     def set_returned_manga(self, returned: Dict[int, str]) -> bool:
         return self.set_setting(UserSettingKey.RETURNED_MANGA,
                                 ",".join(f"{work_id}={key}" for work_id, key in returned.items()) or None)
+
+    def get_seen_episodes(self) -> Dict[str, int]:
+        """:return: Hasta qué episodio se conocía cada anime, por anime_id. Vacío si no hay nada o no se entiende."""
+        try:
+            seen = json.loads(self.get_setting(UserSettingKey.SEEN_ANIME_EPISODES) or "{}")
+            return {str(anime_id): int(episode) for anime_id, episode in seen.items()}
+        except (ValueError, TypeError, AttributeError):
+            print("No se entiende hasta qué episodio se conocía cada anime; se empieza de cero")
+            return {}
+
+    def set_seen_episodes(self, seen: Dict[str, int]) -> bool:
+        return self.set_setting(UserSettingKey.SEEN_ANIME_EPISODES,
+                                json.dumps(seen, ensure_ascii=False, separators=(",", ":")) if seen else None)
 
     def push_last_opened_media(self, media: str, key: str) -> bool:
         """Pone una obra la primera de lo último que se ha abierto. Si ya lo era, no escribe nada.

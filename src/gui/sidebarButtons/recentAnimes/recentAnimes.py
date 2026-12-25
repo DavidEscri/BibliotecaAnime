@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "sidebarButtons"
 __module__ = "recentAnimes.py"
-__version__ = "0.10"
+__version__ = "0.11"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import customtkinter as ctk
@@ -21,7 +21,7 @@ from utils.buttons import utilsButtons
 
 
 class RecentAnimeButton(utilsButtons.SidebarButton):
-    """Portada de la aplicación: lo que acaba de salir, y lo que dejaste a medias.
+    """Portada de un medio: lo que acaba de salir, y lo que dejaste a medias.
 
     La vista se compone de arriba abajo: cabecera, banda «Retomar donde lo
     dejaste» (solo si hay algo que retomar), rejilla de seis columnas y
@@ -46,8 +46,6 @@ class RecentAnimeButton(utilsButtons.SidebarButton):
         library.subscribe(self.__on_item_refreshed)
 
     def show_frame(self):
-        """Revela la barra lateral (oculta durante la carga) y pinta esta vista."""
-        self.main_window.sidebar_frame.grid(row=0, column=0, rowspan=8, sticky="nsew")
         self.__show_home()
 
     # ------------------------------------------------------------------

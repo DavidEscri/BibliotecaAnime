@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "media_mode.py"
-__version__ = "0.4"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """El anime y el manga vistos desde el hub: el interruptor, sus nombres y lo que la barra necesita de cada uno.
@@ -20,7 +20,7 @@ from typing import Callable, Dict, List
 
 from APIs.common.models import MediaType, ProviderInfo
 from APIs.common.provider_base import ProviderRegistry
-from gui.theme import Accent
+from gui.theme import ANIME_ACCENT, MANGA_ACCENT, Accent
 from utils.buttons.utilsButtons import SidebarButton
 from utils.utils import get_resource_path
 
@@ -32,12 +32,17 @@ MANGA_ENABLED: bool = os.environ.get("BIBLIOTECA_MANGA") != "0"
 #: Cómo se llama cada medio en el selector.
 MEDIA_NAMES: Dict[MediaType, str] = {MediaType.ANIME: "Anime", MediaType.MANGA: "Manga"}
 
+#: El acento de cada medio, para lo que enseña los dos a la vez.
+MEDIA_ACCENTS: Dict[MediaType, Accent] = {MediaType.ANIME: ANIME_ACCENT, MediaType.MANGA: MANGA_ACCENT}
 
-def is_manga_known(anime_provider_id: str, anime_id: str) -> bool:
-    """Mira si ya se buscó el manga de un anime, sin cargar nada del modo manga. Solo lee: vale desde un hilo.
+#: La vista común a los dos medios.
+START_TITLE: str = "Inicio"
 
-    :param anime_provider_id: Valor de AnimeProviderId.
-    :return: False también si la biblioteca de manga no existe todavía.
+
+def _is_in_manga_library(sql: str, params: tuple = ()) -> bool:
+    """Mira si una consulta encuentra algo en la biblioteca de manga, sin cargar nada de ese modo. Vale desde un hilo.
+
+    :return: False también si la biblioteca no existe todavía: no se crea.
     """
     path = Path(get_resource_path("resources/DB/DB_Mangas.db"))
     if not path.is_file():
@@ -45,13 +50,25 @@ def is_manga_known(anime_provider_id: str, anime_id: str) -> bool:
     try:
         connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=1)
         try:
-            return connection.execute("SELECT 1 FROM MEDIA_LINKS WHERE anime_provider_id = ? AND anime_id = ? LIMIT 1",
-                                      (anime_provider_id, anime_id)).fetchone() is not None
+            return connection.execute(sql, params).fetchone() is not None
         finally:
             connection.close()
     except sqlite3.Error as exc:
-        print(f"No se ha podido mirar si ya se conoce el manga de {anime_id}: {exc}")
+        print(f"No se ha podido mirar en la biblioteca de manga: {exc}")
         return False
+
+
+def has_mangas() -> bool:
+    """:return: True si el usuario tiene algún manga guardado o empezado."""
+    return _is_in_manga_library("SELECT 1 FROM MANGAS LIMIT 1")
+
+
+def is_manga_known(anime_provider_id: str, anime_id: str) -> bool:
+    """:param anime_provider_id: Valor de AnimeProviderId.
+    :return: True si ya se buscó el manga de ese anime.
+    """
+    return _is_in_manga_library("SELECT 1 FROM MEDIA_LINKS WHERE anime_provider_id = ? AND anime_id = ? LIMIT 1",
+                                (anime_provider_id, anime_id))
 
 
 class DestinationKey(Enum):
@@ -60,6 +77,8 @@ class DestinationKey(Enum):
     Se navega por clave y no por etiqueta: «Favoritos» existe en los dos medios, y
     «Viendo» se llama de otra forma en el manga.
     """
+    #: Es la misma en los dos medios.
+    START = "start"
     HOME = "home"
     FAVOURITES = "favourites"
     WATCHING = "watching"
@@ -70,6 +89,7 @@ class DestinationKey(Enum):
 
 #: Vistas del modo manga. Están aquí porque la barra las enseña mientras se carga lo demás.
 MANGA_TITLES: Dict[DestinationKey, str] = {
+    DestinationKey.START:      START_TITLE,
     DestinationKey.HOME:       "Nuevos capítulos",
     DestinationKey.FAVOURITES: "Favoritos",
     DestinationKey.WATCHING:   "Leyendo",

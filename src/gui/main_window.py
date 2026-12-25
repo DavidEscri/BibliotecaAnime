@@ -1,13 +1,14 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "main_window.py"
-__version__ = "0.16"
+__version__ = "0.17"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import copy
 import ctypes
 import os
 import threading
+import time
 import tkinter
 import customtkinter as ctk
 
@@ -15,7 +16,6 @@ from tkinter import messagebox
 from ctypes import wintypes
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
-from PIL import Image, ImageSequence
 
 from APIs.anime.animeav1.animeav1 import AnimeAV1Singleton
 from APIs.anime.animeflv.animeflv import AnimeFLVSingleton
@@ -38,16 +38,18 @@ from gui.components.media_icons import manga_nav_icon
 from gui.components.sheet_header import SheetHeader
 from gui.components.sidebar import Sidebar
 from gui.components.view_header import ViewHeader
+from gui.episode_news import EpisodeNews
 from gui.episode_refresher import EpisodeRefresher
 from gui.franchise_service import FranchiseService
-from gui.media_mode import MANGA_ENABLED, MANGA_TITLES, DestinationKey, MediaContext, is_manga_known
+from gui.media_mode import MANGA_ENABLED, MANGA_TITLES, DestinationKey, MediaContext, has_mangas, is_manga_known
 from gui.media_source import SearchPage
 from gui.sheet_history import SheetVisit
+from gui.start_view import StartView
 from gui.theme import ANIME_ACCENT, MANGA_ACCENT, Metrics, Theme
 
 from utils.buttons.utilsButtons import SidebarButton
 from utils.threads import start_thread
-from utils.utils import get_resource_path, download_images_progress, download_animes_poster
+from utils.utils import get_resource_path, download_animes_poster
 
 
 @dataclass
@@ -93,6 +95,14 @@ class MainWindow(ctk.CTk):
     MAIN_WINDOW_ANCHO = 1440
     MAIN_WINDOW_LARGO = 910
 
+    #: Lo que se espera antes de decir que se está abriendo: casi siempre termina antes, y sería un parpadeo.
+    LOADING_TEXT_DELAY_MS = 400
+    #: Lo que se deja a Tk para dibujar «Inicio» antes de salir a la red: atiende lo que llega de un hilo antes que
+    #: a dibujar, y una respuesta rápida retrasaría la primera pantalla.
+    HOME_REQUEST_DELAY_MS = 60
+    #: Veces que insiste el hilo de arranque en entregar lo leído. Cada una espera hasta 1 s a que empiece el bucle de Tk.
+    STARTUP_ATTEMPTS = 30
+
     #: True mientras falte mostrar por primera vez una ventana que no cabe a su
     #: tamaño de diseño. De clase, porque CTk puede llamar a deiconify() al construirse.
     __start_maximized: bool = False
@@ -133,7 +143,7 @@ class MainWindow(ctk.CTk):
 
         self.__recent_animes_button: RecentAnimeButton | None = None
 
-        #: Medio que se está enseñando. Se arranca en el último que se usó.
+        #: Medio de la barra. Se arranca en el último que se usó.
         self.__media: MediaType = self.__starting_media()
         self.__contexts: Dict[MediaType, MediaContext] = {}
         #: Todo lo del manga. No existe hasta que se entra en ese modo.
@@ -145,7 +155,7 @@ class MainWindow(ctk.CTk):
         self.__manga_waiters: List[Callable[[Any], None]] = []
         #: True si se ha llegado al anime por la ficha de un manga y su portada aún no se ha pedido.
         self.__is_anime_home_pending: bool = False
-        #: True si se arrancó en el manga y los estrenos de anime aún no han llegado.
+        #: True si los estrenos de anime aún no han llegado: se piden con «Inicio» ya a la vista.
         self.is_waiting_for_recent_animes: bool = False
         self.__saving_mode_lock = threading.Lock()
 
@@ -156,15 +166,19 @@ class MainWindow(ctk.CTk):
         self.pending_animes: List[AnimeRecord] = []
         self.last_search_instance: SearchPage | None = None
         self.images_path = get_resource_path("resources/images/recent_animes")
-        # Antes que las vistas: se suscriben a él al construirse.
+        # Antes que las vistas: los usan, y se suscriben al refresco al construirse.
+        self.episode_news: EpisodeNews = EpisodeNews(self.user_persistence)
         self.episode_refresher: EpisodeRefresher = EpisodeRefresher(self, self.anime_provider_mgr,
                                                                     self.animes_persistence)
         self.franchise_service: FranchiseService = FranchiseService(self, self.anime_provider_mgr)
 
+        #: «Inicio», que es la misma vista en los dos medios.
+        self.start_view: StartView = StartView(self)
+
         self.load_sidebar_buttons()
         self.protocol("WM_DELETE_WINDOW", self.__on_close)
         self.__bind_window_configure()
-        self.show_loading_screen()
+        self.__open_libraries()
 
     def deiconify(self) -> None:
         """Muestra la ventana; la primera vez, maximizada si el tamaño de diseño no cabe en la pantalla.
@@ -554,12 +568,14 @@ class MainWindow(ctk.CTk):
         self.destroy()
 
     def load_sidebar_buttons(self) -> None:
-        """Instancia las seis vistas y construye la barra lateral con ellas."""
+        """Instancia las vistas y construye la barra lateral con ellas, sin colocarla todavía."""
         library, catalog = AnimeLibrarySource(self), AnimeCatalogSource(self)
         self.__recent_animes_button: RecentAnimeButton = RecentAnimeButton(self, library, catalog)
+        self.start_view.add_library(library)
         context = MediaContext(
             media=MediaType.ANIME,
             destinations={
+                DestinationKey.START:      self.start_view,
                 DestinationKey.HOME:       self.__recent_animes_button,
                 DestinationKey.FAVOURITES: FavouritesButton(self, library),
                 DestinationKey.WATCHING:   WatchingAnimeButton(self, library),
@@ -569,7 +585,8 @@ class MainWindow(ctk.CTk):
             },
             # Los contadores salen de las listas cacheadas del hub, no de la BD.
             counters={
-                DestinationKey.HOME:       lambda: len(self.recent_animes),
+                # En blanco hasta que lleguen: un 0 diría que no hay ninguno.
+                DestinationKey.HOME:       lambda: len(self.recent_animes) or None,
                 DestinationKey.FAVOURITES: lambda: len(self.favourite_animes),
                 DestinationKey.WATCHING:   lambda: len(self.watching_animes),
                 DestinationKey.PENDING:    lambda: len(self.pending_animes),
@@ -588,8 +605,6 @@ class MainWindow(ctk.CTk):
         if self.__media is MediaType.MANGA:
             context = self.__waiting_manga_context()
         self.sidebar_frame = Sidebar(self, context, on_media=self.set_mode if MANGA_ENABLED else None)
-        self.sidebar_frame.grid(row=0, column=0, rowspan=8, sticky="nsew")
-        self.sidebar_frame.set_active(context.destinations[DestinationKey.HOME])
         self.sidebar_frame.refresh_pin_button()
         ctk.set_appearance_mode("System")
 
@@ -624,8 +639,8 @@ class MainWindow(ctk.CTk):
     def set_active_sidebar_destination(self, destination) -> None:
         """Marca qué destino está activo cuando la navegación no viene de un clic.
 
-        El arranque y la recarga de proveedor llaman a ``show_frame()``
-        directamente, y sin esto la barra se quedaría señalando otra vista.
+        La recarga de proveedor llama a ``show_frame()`` directamente, y sin esto
+        la barra se quedaría señalando otra vista.
         """
         if self.sidebar_frame is not None:
             self.sidebar_frame.set_active(destination)
@@ -687,6 +702,9 @@ class MainWindow(ctk.CTk):
         def _destination(key: DestinationKey) -> SidebarButton:
             def _want() -> None:
                 self.__wanted_manga_view = key
+                if key is DestinationKey.START:
+                    # Es la única que no necesita nada del manga.
+                    self.start_view.show_frame()
 
             return SidebarButton(MANGA_TITLES[key], _want, lambda size: manga_nav_icon(key, size))
 
@@ -755,9 +773,7 @@ class MainWindow(ctk.CTk):
                 messagebox.showwarning("Aviso!", "No se ha podido abrir el modo manga.")
                 self.set_mode(MediaType.ANIME)
             return
-        if self.__manga is None:
-            self.__manga = hub
-            self.__contexts[MediaType.MANGA] = hub.build_context()
+        self.__connect_manga(hub)
         for waiter in waiters:
             waiter(self.__manga)
         if self.__media is not MediaType.MANGA:
@@ -765,11 +781,36 @@ class MainWindow(ctk.CTk):
         self.sidebar_frame.set_context(self.__contexts[MediaType.MANGA])
         self.navigate_to(self.__wanted_manga_view)
         if not hub.persistence.available:
-            messagebox.showwarning("Aviso!", "No se ha podido abrir tu biblioteca de manga.\n\n"
-                                             "Puedes seguir viendo la portada y buscando, pero no se guardará nada.")
+            self.__warn_manga_unavailable()
+
+    @staticmethod
+    def __warn_manga_unavailable() -> None:
+        messagebox.showwarning("Aviso!", "No se ha podido abrir tu biblioteca de manga.\n\n"
+                                         "Puedes seguir viendo la portada y buscando, pero no se guardará nada.")
+
+    def __connect_manga(self, hub: Any) -> None:
+        """Suma al hub el modo manga recién preparado, si no lo estaba ya."""
+        if self.__manga is None:
+            self.__manga = hub
+            self.__contexts[MediaType.MANGA] = hub.build_context()
+            hub.catalog.subscribe(self.__on_manga_feed)
+            self.start_view.add_library(hub.library_source)
+
+    def __on_manga_feed(self, _feed: Any) -> None:
+        """Cuenta a «Inicio» si el sitio de la portada ha contestado. Con el anime puesto, quien lo dice son los estrenos."""
+        if self.__media is MediaType.MANGA:
+            self.start_view.set_connection(self.__manga.home_problem())
+
+    def retry_connection(self) -> None:
+        """Vuelve a pedir la portada del medio en uso. Lo llama «Reintentar» de «Inicio»."""
+        if self.__media is MediaType.MANGA and self.__manga is not None:
+            self.__manga.catalog.load_feed(force=True)
+        else:
+            self.is_waiting_for_recent_animes = True
+            self.__reload_recent_animes()
 
     def __load_anime_home_if_missing(self) -> None:
-        """Pide los estrenos la primera vez que se entra en el anime habiendo arrancado en el manga."""
+        """Pide los estrenos si aún no se han pedido en toda la sesión."""
         if self.__is_anime_home_missing():
             self.is_waiting_for_recent_animes = True
             self.__reload_recent_animes()
@@ -780,13 +821,15 @@ class MainWindow(ctk.CTk):
     # ------------------------------------------------------------------
     # De una ficha a la del otro medio
     # ------------------------------------------------------------------
-    def enter_media(self, media: MediaType, waiting_for: Optional[str] = None, history: Sequence[SheetVisit] = ()) -> None:
+    def enter_media(self, media: MediaType, waiting_for: Optional[str] = None, history: Sequence[SheetVisit] = (),
+                    active: Optional[DestinationKey] = None) -> None:
         """Pasa a un medio para abrir una ficha suya, sin enseñar ninguna de sus vistas. Si ya se está en él, no hace nada.
 
         No pide la portada del anime si aún no la hay: se pedirá al ir a verla.
 
         :param waiting_for: Título de lo que se va a abrir, si puede tardar: se dice mientras llega.
         :param history: Fichas de las que se viene, para poder volver mientras tanto.
+        :param active: Vista desde la que se abre, si la hay también en ese medio: se queda marcada en la barra.
         """
         if media is self.__media:
             return
@@ -796,7 +839,7 @@ class MainWindow(ctk.CTk):
         if media is MediaType.ANIME and self.__is_anime_home_missing():
             self.is_waiting_for_recent_animes = self.__is_anime_home_pending = True
         self.sidebar_frame.set_context(self.__contexts[media])
-        self.sidebar_frame.set_active(None)
+        self.sidebar_frame.set_active(self.__contexts[media].destinations[active] if active is not None else None)
         if waiting_for is not None:
             self.content_frame._parent_canvas.yview_moveto(0)
             header = SheetHeader(self.content_frame, history)
@@ -961,7 +1004,9 @@ class MainWindow(ctk.CTk):
             return
         self.__reloading_recent_animes = True
         self.__recent_animes_generation += 1
-        self.configure(cursor="watch")
+        if not self.is_waiting_for_recent_animes:
+            # Los primeros no los ha pedido nadie con un clic: quien mire otra cosa no tiene que esperar por ellos.
+            self.configure(cursor="watch")
         start_thread(self.__reload_recent_animes_worker, self.__recent_animes_generation)
 
     def __reload_recent_animes_worker(self, generation: int) -> None:
@@ -980,7 +1025,11 @@ class MainWindow(ctk.CTk):
         except Exception as e:
             print(f"Error al recargar los animes recientes: {e}")
             recent_animes = []
-        self.after(0, self.__on_recent_animes_reloaded, recent_animes, generation)
+        try:
+            self.after(0, self.__on_recent_animes_reloaded, recent_animes, generation)
+        except RuntimeError:
+            # La ventana se ha cerrado mientras llegaban.
+            pass
 
     def __on_recent_animes_reloaded(self, recent_animes: List[AnimeInfo], generation: int) -> None:
         """Parte de UI de la recarga. Corre en el hilo de Tkinter."""
@@ -996,7 +1045,8 @@ class MainWindow(ctk.CTk):
             return
         if not recent_animes:
             if was_waiting:
-                # Nadie ha cambiado de proveedor: la propia portada dice que no hay conexión.
+                # Nadie ha cambiado de proveedor: lo dicen «Inicio» y la propia portada.
+                self.start_view.set_connection("Sin conexión.")
                 if self.is_view_shown(self.__recent_animes_button):
                     self.navigate_to(DestinationKey.HOME)
                 return
@@ -1008,9 +1058,9 @@ class MainWindow(ctk.CTk):
             return
         self.recent_animes = recent_animes
         self.refresh_sidebar_counts()
-        if was_waiting:
-            self.episode_refresher.refresh(self.watching_animes + self.pending_animes)
-        # Si se arrancó en el manga y se ha ido a otra vista mientras llegaban, no se le quita de delante.
+        # Detrás de los estrenos: así «Viendo» y «Pendientes» encuentran el recuento al día cuando se entra en ellas.
+        self.start_view.set_connection(None)
+        # Si nadie los ha pedido con un clic, no quitan de delante lo que se esté viendo.
         if not was_waiting or self.is_view_shown(self.__recent_animes_button):
             self.set_active_sidebar_destination(self.__recent_animes_button)
             self.__recent_animes_button.show_frame()
@@ -1020,122 +1070,66 @@ class MainWindow(ctk.CTk):
         """Cambia el tema claro/oscuro; CustomTkinter repinta todos los widgets."""
         ctk.set_appearance_mode(new_appearance_mode)
 
-    def show_loading_screen(self):
-        """Pinta la pantalla de carga (GIF + barra de progreso) y lanza el arranque en un hilo daemon."""
-        self.sidebar_frame.grid_forget()
-        loading_frame = ctk.CTkFrame(self, corner_radius=0, fg_color=Theme.BG)
-        loading_frame.place(relx=0, rely=0, relwidth=1, relheight=1)
+    # ------------------------------------------------------------------
+    # Arranque
+    # ------------------------------------------------------------------
+    def __open_libraries(self) -> None:
+        """Lee lo guardado en un hilo y enseña «Inicio». La red no interviene: se le pide después."""
+        cover = ctk.CTkFrame(self, corner_radius=0, fg_color=Theme.BG)
+        cover.place(relx=0, rely=0, relwidth=1, relheight=1)
 
-        loading_content = ctk.CTkFrame(loading_frame, fg_color=Theme.TRANSPARENT)
-        loading_content.place(relx=0.5, rely=0.5, anchor=ctk.CENTER)
+        def _say_so() -> None:
+            if cover.winfo_exists():
+                ctk.CTkLabel(cover, text="Abriendo tu biblioteca…", font=Theme.font(*Theme.T_VIEW), text_color=Theme.TXT
+                             ).place(relx=0.5, rely=0.5, anchor=ctk.CENTER)
 
-        loading_label = ctk.CTkLabel(
-            loading_content,
-            text=f"Cargando biblioteca de {self.__media.value}",
-            font=Theme.font(*Theme.T_VIEW),
-            text_color=Theme.TXT
-        )
-        loading_label.pack(pady=20)
+        self.after(self.LOADING_TEXT_DELAY_MS, _say_so)
 
-        loading_image_path = get_resource_path("resources/images/utils/loading-image.gif")
-        gif_image = Image.open(loading_image_path)
-        gif_frames = [ctk.CTkImage(frame.copy(), size=(400, 400)) for frame in ImageSequence.Iterator(gif_image)]
-        loading_image_label = ctk.CTkLabel(loading_content, text="", font=Theme.font(*Theme.T_UI))
-        loading_image_label.pack(pady=20)
+        def _open() -> None:
+            self.load_animes()
+            # A quien no tiene ningún manga no se le carga nada de ese modo.
+            needs_manga = self.__media is MediaType.MANGA or (MANGA_ENABLED and has_mangas())
+            hub = self.__open_manga() if needs_manga else None
+            for _ in range(self.STARTUP_ATTEMPTS):
+                try:
+                    self.after(0, self.__on_libraries_open, hub, cover)
+                    return
+                except RuntimeError:
+                    # after() se rinde si el bucle de Tk tarda más de 1 s en empezar, y la ventana se quedaría tapada.
+                    time.sleep(0.05)
 
-        progress_bar = ctk.CTkProgressBar(
-            loading_content,
-            width=400,
-            fg_color=Theme.LINE,
-            progress_color=Theme.ACCENT if self.__media is MediaType.ANIME else Theme.MANGA_ACCENT
-        )
-        progress_bar.set(0)
-        progress_bar.pack(pady=10)
-        progress_label = ctk.CTkLabel(
-            loading_content,
-            text="0 %",
-            font=Theme.font(*Theme.T_UI),
-            text_color=Theme.TXT_2
-        )
-        progress_label.pack(pady=5)
+        start_thread(_open)
 
-        def update_gif(frame=0):
-            if not loading_image_label.winfo_exists():
-                return
-            loading_image_label.configure(image=gif_frames[frame])
-            frame = (frame + 1) % len(gif_frames)
-            self.after(100, update_gif, frame)
+    def __on_libraries_open(self, hub: Any, cover: ctk.CTkFrame) -> None:
+        """Coloca la barra, enseña «Inicio» y pide la portada del medio en uso.
 
-        update_gif()
-
-        def paint_progress(fraction: float) -> None:
-            if progress_bar.winfo_exists():
-                progress_bar.set(fraction)
-                progress_label.configure(text=f"{int(fraction * 100)} %")
-
-        def set_progress(fraction: float) -> None:
-            # Llega desde el hilo de arranque y desde los de descarga: la barra se pinta en el de Tk.
-            self.after(0, paint_progress, fraction)
-
-        start_thread(self.download_images_and_show_animes, set_progress, loading_frame)
-
-    def download_images_and_show_animes(self, on_progress: Callable[[float], None],
-                                        loading_frame: ctk.CTkFrame):
-        """Parte lenta del arranque: carga la BD, pide los estrenos y baja sus pósters.
-
-        Arrancando en el modo manga abre lo suyo y no pide nada de anime.
-
-        Corre en un hilo daemon y no toca widgets: la portada la revela
-        __on_startup_loaded() en el hilo de Tkinter.
-
-        :param on_progress: Recibe la fracción completada, de 0 a 1.
-        :param loading_frame: Pantalla de carga que hay que retirar al terminar.
+        :param hub: MangaHub, o None si no hace falta o no se ha podido abrir.
+        :param cover: Lo que tapa la ventana mientras tanto.
         """
-        self.load_animes(on_progress)
-        if self.__media is MediaType.MANGA:
-            self.after(0, self.__on_startup_in_manga, self.__open_manga(), loading_frame)
-            return
-        recent_animes = self.anime_provider_mgr.get_recent_animes()
-        if recent_animes:
-            on_progress(0.9)
-            download_images_progress(self.images_path, recent_animes, on_progress)
-        self.after(0, self.__on_startup_loaded, recent_animes, loading_frame)
-
-    def __on_startup_in_manga(self, hub: Any, loading_frame: ctk.CTkFrame) -> None:
-        """Parte de UI del arranque en el modo manga: retira la pantalla de carga y enseña su portada."""
-        loading_frame.destroy()
+        if hub is not None:
+            self.__connect_manga(hub)
+        could_not_open = hub is None and self.__media is MediaType.MANGA
+        if could_not_open:
+            self.__media = MediaType.ANIME
+        if self.__media is MediaType.MANGA or could_not_open:
+            self.sidebar_frame.set_context(self.__contexts[self.__media])
+        # destroy() y no place_forget(): no se vuelve a usar.
+        cover.destroy()
         self.sidebar_frame.grid(row=0, column=0, rowspan=8, sticky="nsew")
-        self.__on_manga_ready(hub)
-
-    def __on_startup_loaded(self, recent_animes: List[AnimeInfo], loading_frame: ctk.CTkFrame) -> None:
-        """Parte de UI del arranque: retira la pantalla de carga y revela la portada.
-
-        La pantalla de carga se retira también cuando no hay estrenos, para no
-        dejarla tapando la ventana para siempre.
-
-        :param recent_animes: Estrenos obtenidos; vacío si ningún proveedor respondió.
-        :param loading_frame: Pantalla de carga que hay que retirar.
-        """
-        self.recent_animes = recent_animes
-        # destroy() y no place_forget(): la pantalla de carga no se reutiliza, y
-        # mientras siga viva su animación se sigue reprogramando con after().
-        loading_frame.destroy()
-        if not recent_animes:
-            messagebox.showwarning("Aviso!",
-                                   "La conexión con los proveedores de anime es muy lenta, por lo que no se "
-                                   "pudieron obtener los animes recientes.")
         self.refresh_sidebar_counts()
-        self.set_active_sidebar_destination(self.__recent_animes_button)
-        self.__recent_animes_button.show_frame()
-        if not recent_animes:
-            return
+        self.navigate_to(DestinationKey.START)
+        if could_not_open:
+            messagebox.showwarning("Aviso!", "No se ha podido abrir el modo manga.")
+        elif hub is not None and not hub.persistence.available:
+            self.__warn_manga_unavailable()
+        self.after_idle(self.after, self.HOME_REQUEST_DELAY_MS, self.__request_home)
 
-        # Precarga el detalle de cada anime en segundo plano para que el clic
-        # del usuario sea instantáneo en vez de bloquear la UI.
-        start_thread(self.__preload_recent_animes_info, self.__recent_animes_generation)
-        # Con la portada ya pintada no retrasa el arranque, y así «Viendo» y
-        # «Pendientes» encuentran el recuento al día cuando el usuario entra.
-        self.episode_refresher.refresh(self.watching_animes + self.pending_animes)
+    def __request_home(self) -> None:
+        """Pide la portada del medio en uso, con «Inicio» ya pintado. Lo que siga a su respuesta lo lanza ella."""
+        if self.__media is MediaType.MANGA:
+            self.__manga.catalog.load_feed()
+        else:
+            self.__load_anime_home_if_missing()
 
     def __preload_recent_animes_info(self, generation: int):
         """Rellena synopsis, géneros y episodios de los animes recientes, en segundo plano.
@@ -1157,17 +1151,10 @@ class MainWindow(ctk.CTk):
             except Exception as e:
                 print(f"Error al precargar info del anime {anime.id}: {e}")
 
-    def load_animes(self, on_progress: Callable[[float], None]):
-        """Carga desde BD las cuatro listas de biblioteca, avisando del progreso.
-
-        :param on_progress: Recibe la fracción completada, de 0,1 a 0,4.
-        """
+    def load_animes(self) -> None:
+        """Carga desde BD las cuatro listas de biblioteca."""
         self.animes_persistence.start()
         self.favourite_animes = self.animes_persistence.get_favourite_animes()
-        on_progress(0.1)
         self.finished_animes = self.animes_persistence.get_finished_animes()
-        on_progress(0.2)
         self.watching_animes = self.animes_persistence.get_watching_animes()
-        on_progress(0.3)
         self.pending_animes = self.animes_persistence.get_pending_animes()
-        on_progress(0.4)

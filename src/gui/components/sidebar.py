@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "sidebar.py"
-__version__ = "0.6"
+__version__ = "0.7"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Barra lateral del rediseño: navegación, proveedor y apariencia.
@@ -29,15 +29,11 @@ from PIL import Image
 
 from APIs.common.models import MediaType
 from dataPersistence.userPersistence import UserPersistence
-from gui.components.media_icons import media_icon
+from gui.components.media_icons import MEDIA_GLYPHS, media_icon
 from gui.media_mode import MEDIA_NAMES, DestinationKey, MediaContext
 from gui.theme import Accent, Metrics, Theme
 from utils.buttons.utilsButtons import SidebarButton
 from utils.utils import get_resource_path, load_dual_image
-
-
-#: Icono de cada medio en la barra plegada.
-_MEDIA_GLYPHS: Dict[MediaType, str] = {MediaType.ANIME: "play", MediaType.MANGA: "book"}
 
 
 class _NavItem:
@@ -57,6 +53,8 @@ class _NavItem:
         self.show_counter: bool = key in context.counters
         self.__accent: Accent = context.accent
         self.__on_click = on_click
+        #: «Inicio» va algo separado: es de los dos medios, y lo demás, del que esté puesto.
+        self.__gap_below: int = Metrics.NAV_START_GAP if key is DestinationKey.START else 0
         self.__active = False
         self.__count: Optional[int] = None
 
@@ -198,7 +196,7 @@ class _NavItem:
     def set_active(self, active: bool) -> None:
         """Marca el ítem como activo o no, y repinta solo si cambia.
 
-        Cambiar de vista solo cambia dos ítems: repintar los seis cuesta más que
+        Cambiar de vista solo cambia dos ítems: repintarlos todos cuesta más que
         volver a enseñar una vista conservada.
         """
         if active == self.__active:
@@ -241,20 +239,18 @@ class _NavItem:
     def grid_expanded(self, row: int) -> None:
         """Coloca la variante desplegada del ítem en esa fila, y esconde la plegada."""
         self.collapsed_frame.grid_forget()
-        self.expanded_frame.grid(row=row, column=0, sticky="ew", padx=10, pady=1)
+        self.expanded_frame.grid(row=row, column=0, sticky="ew", padx=10, pady=(1, 1 + self.__gap_below))
 
     def grid_collapsed(self, row: int) -> None:
         """Coloca la variante plegada del ítem en esa fila, y esconde la desplegada."""
         self.expanded_frame.grid_forget()
-        self.collapsed_frame.grid(row=row, column=0, pady=3)
+        self.collapsed_frame.grid(row=row, column=0, pady=(3, 3 + self.__gap_below))
 
 
 class Sidebar(ctk.CTkFrame):
-    """Barra lateral completa: selector de medio, seis destinos, proveedor y apariencia.
+    """Barra lateral completa: selector de medio, destinos, proveedor y apariencia.
 
-    Es el ``sidebar_frame`` de ``MainWindow``: se sigue pudiendo ocultar con
-    ``grid_forget()`` durante la pantalla de carga y volver a mostrar con
-    ``grid()``, que es lo que hace ``RecentAnimeButton.show_frame()``.
+    Es el ``sidebar_frame`` de ``MainWindow``, que la coloca cuando hay algo que enseñar.
     """
 
     #: Fila del espaciador que empuja el pie al fondo. Los destinos van por
@@ -394,9 +390,9 @@ class Sidebar(ctk.CTkFrame):
         self.__media_rule.configure(fg_color=accent.base)
         self.__other_media_button.configure(text=f" {MEDIA_NAMES[other]}", image=media_icon("swap", 15, Theme.TXT_3))
         current_square, other_square = self.__media_squares
-        current_square.configure(text=MEDIA_NAMES[current], image=media_icon(_MEDIA_GLYPHS[current], 19, accent.ink),
+        current_square.configure(text=MEDIA_NAMES[current], image=media_icon(MEDIA_GLYPHS[current], 19, accent.ink),
                                  fg_color=accent.base, hover_color=accent.base, text_color=accent.ink)
-        other_square.configure(text=MEDIA_NAMES[other], image=media_icon(_MEDIA_GLYPHS[other], 17, Theme.TXT_3),
+        other_square.configure(text=MEDIA_NAMES[other], image=media_icon(MEDIA_GLYPHS[other], 17, Theme.TXT_3),
                                fg_color=Theme.TRANSPARENT, hover_color=Theme.CARD_HOVER, text_color=Theme.TXT_3)
 
     def __place_switch(self) -> None:

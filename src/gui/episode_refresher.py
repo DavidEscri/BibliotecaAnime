@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "episode_refresher.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Refresco en segundo plano de los episodios guardados en la biblioteca.
@@ -76,6 +76,10 @@ class EpisodeRefresher:
         self.__queue.add((ProviderTask(record.provider_id, str(record.anime_id))
                           for record in anime_records if record.provider_id is not None), urgent=urgent)
 
+    def forget_failures(self) -> None:
+        """Vuelve a preguntar a los proveedores que se habían dado por caídos."""
+        self.__queue.forget_failures()
+
     def cached_info(self, anime_id: str, provider_id: Optional[AnimeProviderId]) -> Optional[AnimeInfo]:
         """La ficha que trajo el último refresco, si es de ese proveedor y sigue fresca.
 
@@ -114,6 +118,8 @@ class EpisodeRefresher:
             return
         if len(anime_record.episodes) == len(episodes):
             return
+        # Antes de cambiarlo: es lo que había hasta ahora.
+        self.__main_window.episode_news.note_known([anime_record])
         if not self.__animes_persistence.update_anime_episodes(anime_id, episodes):
             return
         print(f"«{anime_record.title}» pasa de {len(anime_record.episodes)} a {len(episodes)} episodios")

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "media_icons.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Iconos de trazo del selector de medio y de las vistas de manga, dibujados con PIL.
@@ -66,6 +66,12 @@ class _Pen:
 
     def dot(self, x: float, y: float) -> None:
         self.line((x, y), (x + 0.01, y))
+
+
+def _home(pen: _Pen) -> None:
+    pen.line((4, 11), (12, 4.5), (20, 11))
+    pen.line((6, 10), (6, 19.5), (18, 19.5), (18, 10))
+    pen.line((10, 19.5), (10, 14), (14, 14), (14, 19.5))
 
 
 def _clock(pen: _Pen) -> None:
@@ -179,12 +185,16 @@ _GLYPHS: Dict[str, Callable[[_Pen], None]] = {
     "chevron_left": _chevron_left, "chevron_up": _chevron_up, "chevron_down": _chevron_down,
     "arrow_left": _arrow_left, "close": _close, "strip": _strip, "page": _page,
     "spread": _spread, "keyboard": _keyboard, "expand": _expand, "shrink": _shrink,
-    "clock": _clock, "heart": _heart, "book": _book, "list": _list, "check": _check,
+    "home": _home, "clock": _clock, "heart": _heart, "book": _book, "list": _list, "check": _check,
     "magnifier": _magnifier, "play": _play, "swap": _swap, "chevron": _chevron,
 }
 
-#: Icono y color de cada vista de manga en la barra lateral.
+#: Icono que distingue cada medio sin depender del color.
+MEDIA_GLYPHS: Dict[MediaType, str] = {MediaType.ANIME: "play", MediaType.MANGA: "book"}
+
+#: Icono y color de «Inicio» y de cada vista de manga en la barra lateral.
 _NAV: Dict[DestinationKey, Tuple[str, ColorToken]] = {
+    DestinationKey.START:      ("home", Theme.TXT_2),
     DestinationKey.HOME:       ("clock", Theme.TXT_2),
     DestinationKey.FAVOURITES: ("heart", Theme.NAV_RED),
     DestinationKey.WATCHING:   ("book", Theme.NAV_TEAL),
@@ -223,7 +233,7 @@ def media_icon(name: str, size: int, color: ColorToken, stroke: float = 1.9) -> 
 
 
 def manga_nav_icon(destination: DestinationKey, size: Tuple[int, int]) -> ctk.CTkImage:
-    """:return: Icono nuevo de una vista del modo manga, al tamaño pedido."""
+    """:return: Icono nuevo de «Inicio» o de una vista del modo manga, al tamaño pedido."""
     name, color = _NAV[destination]
     return media_icon(name, size[0], color)
 
