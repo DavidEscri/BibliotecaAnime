@@ -57,11 +57,13 @@ class MangaOrder(Enum):
 class Capability(Enum):
     """Lo que un sitio sabe hacer además de buscar por texto y dar una ficha.
 
-    VOLUMES es repartir los capítulos en tomos y PAGE_SIZES, decir cuánto mide cada
-    página de un capítulo sin tener que bajarlas.
+    FORMATS es filtrar su catálogo por el tipo de obra: manga, manhwa o manhua. VOLUMES,
+    repartir los capítulos en tomos, y PAGE_SIZES, decir cuánto mide cada página de un
+    capítulo sin tener que bajarlas.
     """
     LATEST = "latest"
     GENRES = "genres"
+    FORMATS = "formats"
     ORDER_TITLE = "order-title"
     ORDER_POPULARITY = "order-popularity"
     ORDER_RECENT = "order-recent"

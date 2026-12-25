@@ -130,8 +130,8 @@ class MangaDex(MangaProvider):
     PROVIDER_NAME = "MangaDex"
     PROVIDER_SHORT_NAME = "MD"
     BASE_URL = BASE_URL
-    CAPABILITIES = frozenset({Capability.LATEST, Capability.GENRES, Capability.ORDER_TITLE, Capability.ORDER_POPULARITY,
-                              Capability.ORDER_RECENT, Capability.VOLUMES})
+    CAPABILITIES = frozenset({Capability.LATEST, Capability.GENRES, Capability.FORMATS, Capability.ORDER_TITLE,
+                              Capability.ORDER_POPULARITY, Capability.ORDER_RECENT, Capability.VOLUMES})
     REQUEST_SPACING_S = 0.3
     DATES_ARE_REAL = True
 
@@ -174,7 +174,7 @@ class MangaDex(MangaProvider):
         return self.__catalogue({"title": query, "order[relevance]": "desc", "contentRating[]": _KNOWN_RATINGS}, page)
 
     def search_by_genres_and_order(self, genres: List[MangaGenre], order: MangaOrder = MangaOrder.RELEVANCE,
-                                   page: int = 1) -> SearchPage:
+                                   page: int = 1, work_format: Optional[MangaFormat] = None) -> SearchPage:
         tags, demographic = self.__genre_params(genres)
         field, direction = _ORDERS[order]
         params: Dict[str, Any] = {f"order[{field}]": direction, "contentRating[]": _LISTED_RATINGS, "hasAvailableChapters": "true"}
@@ -182,6 +182,12 @@ class MangaDex(MangaProvider):
             params.update({"includedTags[]": tags, "includedTagsMode": "AND"})
         if demographic:
             params["publicationDemographic[]"] = demographic
+        if work_format is not None:
+            # No tiene tipos: lo dice el idioma original.
+            languages = [language for language, one in _FORMATS.items() if one is work_format]
+            if not languages:
+                raise UnsupportedError(f"MangaDex no separa las obras de tipo «{work_format.value}»")
+            params["originalLanguage[]"] = languages
         return self.__catalogue(params, page)
 
     def can_combine(self, genres: List[MangaGenre]) -> bool:

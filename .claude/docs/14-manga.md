@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-12-25 · rama `release/0.7.0` |
-| **Última revisión** | 2026-12-25: §1.11, las obras explícitas que su sitio no marca; antes, §7, «Inicio». 2026-12-24 (**versión 0.6.0**): leído entero al publicarlo. Las trampas que son de Tk pasan a [10](10-invariantes-y-trampas.md) (38-45), y lo que comparten las dos fichas, a [06 §8](06-gui-y-vistas.md) |
+| **Última revisión** | 2026-12-25: §1.3 y §5.4, «Te puede interesar» por tipo de obra; §1.11, las obras explícitas que su sitio no marca; antes, §7, «Inicio». 2026-12-24 (**versión 0.6.0**): leído entero al publicarlo. Las trampas que son de Tk pasan a [10](10-invariantes-y-trampas.md) (38-45), y lo que comparten las dos fichas, a [06 §8](06-gui-y-vistas.md) |
 | **Cubre** | `APIs/manga/`, `APIs/metadata/`, los `manga_*` de `APIs/common/`, `dataPersistence/` (los cuatro de manga), `gui/manga/` y sus componentes, `utils/site_client.py` y `utils/covers.py` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -78,6 +78,7 @@ de un capítulo es su número normalizado (§1.5); una *tira*, un capítulo que 
 | Id de capítulo | el número | `<real_id>-<n>_<v>` | número interno | UUID | UUID en minúsculas | número |
 | Portada | 90 obras, con antigüedad | 35 capítulos | **no**: sin fechas ni carátulas | 100 capítulos, unas 50 obras: **2** peticiones | **no**: parada desde 2025 | 9 obras, con hora |
 | Géneros | uno, un tema y una demografía | varios, todos a la vez | **no**: sus listados no dicen qué es para adultos | varios y una demografía | **no**: su filtro no filtra | uno |
+| Tipo (`FORMATS`) | `type` | `tipo` | **no** | `originalLanguage[]`: no tiene tipos | **no** | `origins[]` |
 | Orden | A-Z | A-Z, popularidad | — | A-Z, popularidad, reciente | — | A-Z, popularidad |
 | Ficha y capítulos | **1** | **1** | 1 + 1 (hasta 12 s) | 1 + 1 cada 500 | 1 + 1 | 1 cada 100 |
 | Grupo | no | a veces | sí | sí | no | casi nunca |
@@ -169,7 +170,7 @@ hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar 
 
 1. Su miembro en `MangaProviderId`, en el puesto en que se prefiere. El `value` no se cambia nunca.
 2. `APIs/manga/<sitio>/<sitio>.py`, con los tres métodos obligatorios y su `SiteClient`. `chapters` va en la ficha solo si llega en la misma petición; si no, `get_chapters()`.
-3. `CAPABILITIES`: `LATEST` lo pone en el desplegable, `GENRES` en la búsqueda por género, `VOLUMES` y `PAGE_SIZES` son de §5.4 y §2b.6. Con `GENRES`, también `can_combine()`.
+3. `CAPABILITIES`: `LATEST` lo pone en el desplegable, `GENRES` en la búsqueda por género, `FORMATS` saca el desplegable de «Te puede interesar», `VOLUMES` y `PAGE_SIZES` son de §5.4 y §2b.6. Con `GENRES`, también `can_combine()`.
 4. Lo que no sea de fiar: `DECLARES_STATUS`, `DATES_ARE_REAL`, `CLEAN_WEBSITE`, `LARGE_CATALOGUE`.
 5. Una línea en `MangaHub.__init__` y otra en `hiddenimports`.
 6. Probarlo con `arnes/proveedores2.py` (`guardado`, `fallos`, `pares` y `red`), y **mirar los títulos y las páginas**: los dos fallos de identidad que ha habido salieron así.
@@ -699,6 +700,13 @@ Una fila por capítulo, sin corte: nombre, estado e interruptor. El estado dice,
 
 **«Te puede interesar»** pregunta al sitio elegido si da para recomendar: filtra por algún género de la obra, ordena por popularidad y tiene catálogo (`LARGE_CATALOGUE`). Si no, al primero registrado que cumpla, y si no hay ninguno, al que al menos filtre. Hoy, con LeerCapitulo elegido recomienda ManhwaWeb: LeerCapitulo solo ordena de la A a la Z y daría siempre los
 mismos títulos. Se busca por los dos primeros géneros que ese sitio sepa combinar (`can_combine()`).
+
+**El tipo de obra** (Todos · Manga · Manhwa · Manhua) se elige arriba a la derecha de esa pestaña, si el sitio tiene `Capability.FORMATS`. ✅ Hace falta porque ManhwaWeb ordena por popularidad y sus 30 primeras son 27 manhwa, 3 manhua y ningún manga.
+
+- 🔴 **Filtra el sitio, no nosotros** (`search_by_genres_and_order(…, work_format)`): cribar lo que llega dejaría la vista vacía.
+- Lo elegido vale para las demás fichas **hasta cerrar la aplicación** (`MangaHub.recommended_format`); no se guarda.
+- Que no haya ninguna es una respuesta buena: MangaDex no tiene manhwa que sea drama y seinen. Por eso la búsqueda que recibe `RecommendationsTab` da `[]` si no hay y `None` si ha fallado, y solo lo segundo ofrece «Reintentar».
+- ManhwaWeb lleva los *one-shot* aparte: salen con «Todos», no con «Manga».
 
 ### 5.5 · Leer
 

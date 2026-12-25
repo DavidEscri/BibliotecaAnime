@@ -75,6 +75,7 @@ _STATUSES = {"publicandose": PublicationStatus.ONGOING, "finalizado": Publicatio
              "pausado": PublicationStatus.PAUSED, "cancelado": PublicationStatus.CANCELLED}
 _FORMATS = {"manga": MangaFormat.MANGA, "manhwa": MangaFormat.MANHWA, "manhua": MangaFormat.MANHUA,
             "one_shot": MangaFormat.ONE_SHOT}
+_FORMAT_CODES = {work_format: code for code, work_format in _FORMATS.items()}
 _NOVEL = "novela"
 _NO_COVER = "sin_portada"
 
@@ -88,7 +89,8 @@ class ManhwaWeb(MangaProvider):
     PROVIDER_NAME = "ManhwaWeb"
     PROVIDER_SHORT_NAME = "MW"
     BASE_URL = BASE_URL
-    CAPABILITIES = frozenset({Capability.LATEST, Capability.GENRES, Capability.ORDER_TITLE, Capability.ORDER_POPULARITY})
+    CAPABILITIES = frozenset({Capability.LATEST, Capability.GENRES, Capability.FORMATS, Capability.ORDER_TITLE,
+                              Capability.ORDER_POPULARITY})
 
     def __init__(self):
         self.__client = SiteClient(API_URL, BROWSER_USER_AGENT, self.REQUEST_SPACING_S,
@@ -127,11 +129,11 @@ class ManhwaWeb(MangaProvider):
         return self.__library(page, MangaOrder.RELEVANCE, query=query)
 
     def search_by_genres_and_order(self, genres: List[MangaGenre], order: MangaOrder = MangaOrder.RELEVANCE,
-                                   page: int = 1) -> SearchPage:
+                                   page: int = 1, work_format: Optional[MangaFormat] = None) -> SearchPage:
         if order not in _ORDERS:
             raise UnsupportedError("ManhwaWeb no ordena por lo más reciente")
         codes, demographic = self.__genre_params(genres)
-        return self.__library(page, order, genres=codes, demographic=demographic)
+        return self.__library(page, order, genres=codes, demographic=demographic, kind=_FORMAT_CODES.get(work_format, ""))
 
     def can_combine(self, genres: List[MangaGenre]) -> bool:
         try:
@@ -196,11 +198,11 @@ class ManhwaWeb(MangaProvider):
         return data
 
     def __library(self, page: int, order: MangaOrder, query: str = "", genres: str = "",
-                  demographic: str = "") -> SearchPage:
+                  demographic: str = "", kind: str = "") -> SearchPage:
         """Una página del catálogo. El sitio cuenta las páginas desde 0."""
         order_item, order_dir = _ORDERS[order]
         data = self.__json("/manhwa/library", {
-            "buscar": query, "tipo": "", "demografia": demographic, "estado": "", "erotico": "no", "generes": genres,
+            "buscar": query, "tipo": kind, "demografia": demographic, "estado": "", "erotico": "no", "generes": genres,
             "order_item": order_item, "order_dir": order_dir, "page": page - 1})
         items = [MangaInfo(
             id=entry["real_id"], title=clean_text(entry["the_real_name"]), web_url=self.__web_url(entry["real_id"]),

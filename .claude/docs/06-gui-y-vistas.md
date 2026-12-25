@@ -35,7 +35,7 @@ gui/
 │   ├── status_pill.py       StatusPill — texto, colores y glifo de cada estado
 │   ├── genre_chips.py       GenreChips — fichas de género seleccionables
 │   ├── empty_state.py       EmptyState — icono, frase y acción cuando no hay nada que enseñar
-│   ├── order_menu.py        OrderMenu — el desplegable de orden de tres vistas
+│   ├── order_menu.py        OrderMenu — el desplegable de orden de tres vistas y el de tipo de obra del manga
 │   ├── tab_bar.py           TabBar — pestañas de la ficha, con cuerpo perezoso (0.5.0)
 │   ├── franchise_cards.py   SeasonLink, SeasonCarousel, RelatedCard… — la franquicia en la ficha (0.5.0)
 │   ├── video_player.py      VideoPlayer + PlayerControls — mpv incrustado, tarjetas de estado y barra (§12)
@@ -699,7 +699,7 @@ que se abren:
 
 **«Te puede interesar»** (`RecommendationsTab`, también en el manga): línea «Porque te gusta A · B», `PosterGrid` de 4 (216 × 324) con sello,
 «Ver otros 4» / «← Ver los primeros», y estados de cargando (las 4 celdas grises), vacío («No hay más
-animes de A y B que no tengas terminados») y error con **«Reintentar» a mano**. Sin la línea de
+animes de A y B que no tengas terminados», o «No hay … que recomendarte en X» si no se ha apartado nada) y error con **«Reintentar» a mano**. Sin la línea de
 géneros bajo cada póster de la maqueta: ningún resultado de búsqueda los trae.
 
 🆕 **Toda ficha se abre arriba del todo**, venga de donde venga ([regla R27](10-invariantes-y-trampas.md)).
