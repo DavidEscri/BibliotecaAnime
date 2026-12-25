@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
-| **Última revisión** | 2026-12-25 (**0.7.0**): §1 reescrito, el arranque sin pantalla de carga; §11 y §18, con «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §3a, §3c, §6 y §7 reescritos —describían las vistas de antes del rediseño—, §1, §3d, §5, §11 y §16-§18 al día con las fuentes y las piezas de la ficha, y **§19**, cambiar de medio. Los flujos del manga están en [14](14-manga.md). Los diagramas ya no llevan números de línea |
+| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Última revisión** | 2026-12-25 (**0.8.0**): §17, «Te puede interesar» por los géneros que caracterizan a la obra. 2026-12-25 (**0.7.0**): §1 reescrito, el arranque sin pantalla de carga; §11 y §18, con «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §3a, §3c, §6 y §7 reescritos —describían las vistas de antes del rediseño—, §1, §3d, §5, §11 y §16-§18 al día con las fuentes y las piezas de la ficha, y **§19**, cambiar de medio. Los flujos del manga están en [14](14-manga.md). Los diagramas ya no llevan números de línea |
 | **Cubre** | `main_window.py`, `anime_window.py`, `franchise_service.py`, `tab_bar.py`, `franchise_cards.py`, `recentAnimes.py`, `resume_card.py`, `searchAnimes.py`, las 4 vistas de estado, `animeProviderMgr.py`, `animesPersistence.py`, `utils.py`, `video_player.py`, `APIs/resolvers/` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.

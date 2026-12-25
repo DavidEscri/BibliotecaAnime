@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
-| **Última revisión** | 2026-12-25 (**0.7.0**): inventario recontado, seis módulos nuevos y el arranque de `main_window.py`. 2026-12-24 (**versión 0.6.0, el manga**): inventario rehecho de cero (43 → **101** módulos), proveedores de anime en `APIs/anime/`, fichas nuevas de `provider_base.py`, `media_source.py`, `library_item.py`, `anime_source.py`, `media_mode.py`, `provider_queue.py`, `sheet_history.py` y de los componentes de la ficha. Las citas `:línea` se han reubicado comparando el contenido; donde no se pudo, se ha quitado el número. **La ficha de cada módulo de manga está en [14](14-manga.md)** |
-| **Cubre** | los **138** ficheros `.py` de `src/`: `app.py`, **107** módulos y **30** `__init__.py`, todos vacíos |
+| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Última revisión** | 2026-12-25 (**0.8.0**): inventario recontado, con `genre_rules.py`, `identity_rules.py` y `genre_offers.py`. 2026-12-25 (**0.7.0**): inventario recontado, seis módulos nuevos y el arranque de `main_window.py`. 2026-12-24 (**versión 0.6.0, el manga**): inventario rehecho de cero (43 → **101** módulos), proveedores de anime en `APIs/anime/`, fichas nuevas de `provider_base.py`, `media_source.py`, `library_item.py`, `anime_source.py`, `media_mode.py`, `provider_queue.py`, `sheet_history.py` y de los componentes de la ficha. Las citas `:línea` se han reubicado comparando el contenido; donde no se pudo, se ha quitado el número. **La ficha de cada módulo de manga está en [14](14-manga.md)** |
+| **Cubre** | los **141** ficheros `.py` de `src/`: `app.py`, **110** módulos y **30** `__init__.py`, todos vacíos |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al último commit.
@@ -18,19 +18,19 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/app.py` | 17 | arranque |
 | `src/APIs/common/animeProviderMgr.py` | 353 | dominio |
 | `src/APIs/common/manga_models.py` | 243 | dominio |
-| `src/APIs/common/manga_provider_mgr.py` | 340 | dominio |
+| `src/APIs/common/manga_provider_mgr.py` | 342 | dominio |
 | `src/APIs/common/manga_rules.py` | 307 | dominio |
 | `src/APIs/common/models.py` | 183 | dominio |
 | `src/APIs/common/provider_base.py` | 271 | dominio |
-| `src/APIs/anime/animeav1/animeav1.py` | 558 | infraestructura · anime |
+| `src/APIs/anime/animeav1/animeav1.py` | 559 | infraestructura · anime |
 | `src/APIs/anime/animeflv/animeflv.py` | 246 | infraestructura · anime |
 | `src/APIs/anime/jkanime/jkanime.py` | 690 | infraestructura · anime |
-| `src/APIs/manga/animebbg/animebbg.py` | 294 | infraestructura · manga |
+| `src/APIs/manga/animebbg/animebbg.py` | 298 | infraestructura · manga |
 | `src/APIs/manga/heavenmanga/heavenmanga.py` | 227 | infraestructura · manga |
 | `src/APIs/manga/inmanga/inmanga.py` | 123 | infraestructura · manga |
-| `src/APIs/manga/leercapitulo/leercapitulo.py` | 429 | infraestructura · manga |
-| `src/APIs/manga/mangadex/mangadex.py` | 371 | infraestructura · manga |
-| `src/APIs/manga/manhwaweb/manhwaweb.py` | 262 | infraestructura · manga |
+| `src/APIs/manga/leercapitulo/leercapitulo.py` | 435 | infraestructura · manga |
+| `src/APIs/manga/mangadex/mangadex.py` | 377 | infraestructura · manga |
+| `src/APIs/manga/manhwaweb/manhwaweb.py` | 264 | infraestructura · manga |
 | `src/APIs/metadata/adult_rules.py` 🆕 | 71 | infraestructura · filtro +18 |
 | `src/APIs/metadata/anilist.py` | 306 | infraestructura · puente |
 | `src/APIs/metadata/bridge_rules.py` | 151 | infraestructura · puente |
@@ -76,7 +76,7 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/gui/components/rating_stars.py` | 206 | GUI · componente |
 | `src/gui/components/reader_controls.py` | 459 | GUI · componente |
 | `src/gui/components/reader_help.py` | 81 | GUI · componente |
-| `src/gui/components/recommendations_tab.py` | 457 | GUI · componente |
+| `src/gui/components/recommendations_tab.py` | 456 | GUI · componente |
 | `src/gui/components/release_section.py` | 211 | GUI · componente |
 | `src/gui/components/resume_card.py` | 197 | GUI · componente |
 | `src/gui/components/seen_bar.py` | 74 | GUI · componente |
@@ -95,11 +95,11 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/gui/manga/adult_filter.py` 🆕 | 268 | GUI · manga |
 | `src/gui/manga/bridge_sides.py` | 556 | GUI · manga |
 | `src/gui/manga/chapter_refresher.py` | 256 | GUI · manga |
-| `src/gui/manga/manga_catalog.py` | 533 | GUI · manga |
+| `src/gui/manga/manga_catalog.py` | 537 | GUI · manga |
 | `src/gui/manga/manga_home.py` | 330 | GUI · manga |
 | `src/gui/manga/manga_hub.py` | 408 | GUI · manga |
 | `src/gui/manga/manga_source.py` | 619 | GUI · manga |
-| `src/gui/manga/manga_texts.py` | 198 | GUI · manga |
+| `src/gui/manga/manga_texts.py` | 200 | GUI · manga |
 | `src/gui/manga/manga_window.py` | 941 | GUI · manga |
 | `src/gui/manga/media_bridge.py` | 529 | GUI · manga |
 | `src/gui/manga/reader_host.py` | 838 | GUI · manga |
@@ -127,8 +127,8 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/gui/start_view.py` 🆕 | 334 | GUI |
 | `src/gui/sheet_history.py` | 64 | GUI |
 
-**38 090 líneas** en `app.py` y **110 módulos** (más 30 `__init__.py`, ✅ **todos vacíos**). ✅ Contado el 2026-12-25 en
-`release/0.7.0`, línea a línea y sin contar los `__init__.py`. En la 0.6.0 eran 35 706 en 101, y en la 0.5.0, 16 995 en 43.
+**38 071 líneas** en `app.py` y **110 módulos** (más 30 `__init__.py`, ✅ **todos vacíos**). ✅ Contado el 2026-12-25 en
+`release/0.8.0`, línea a línea y sin contar los `__init__.py`. En la 0.7.0 eran 37 364 en 107, en la 0.6.0 eran 35 706 en 101, y en la 0.5.0, 16 995 en 43.
 
 ---
 

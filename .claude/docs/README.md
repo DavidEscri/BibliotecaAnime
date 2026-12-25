@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Fecha** | 2026-12-25 |
-| **Commit** | rama **`release/0.7.0`**, desde `develop` en `735ca5b` |
-| **Última revisión** | 2026-12-25 — **versión 0.7.0**: el arranque y «Inicio» en [03 §1](03-flujos-de-ejecucion.md), [06 §2](06-gui-y-vistas.md) y [14 §7](14-manga.md); el filtro +18 en [14 §1.11](14-manga.md); recuentos. La revisión completa anterior, 2026-12-24 (0.6.0) |
-| **Último cambio** | ✅ 2026-12-25 — «Te puede interesar» busca por los géneros que caracterizan a la obra, y se cambian con un clic, en las dos fichas ([03 §17](03-flujos-de-ejecucion.md)). Antes, el mismo día, la aplicación **se abre en «Inicio»**, con lo guardado de los dos medios y sin esperar a la red. LeerCapitulo deja de colar obras explícitas en los listados, y una obra ya no hereda la carátula de otra biblioteca |
+| **Commit** | rama **`release/0.8.0`**, desde `develop` en `9ef06db` |
+| **Última revisión** | 2026-12-25 — **versión 0.8.0**: «Te puede interesar» en [03 §17](03-flujos-de-ejecucion.md), [06 §8](06-gui-y-vistas.md) y [14 §5.4](14-manga.md); los órdenes de AnimeAV1 en [05 §3](05-proveedores-y-scraping.md); recuentos. Antes, el mismo día, **0.7.0**: el arranque y «Inicio» en [03 §1](03-flujos-de-ejecucion.md), [06 §2](06-gui-y-vistas.md) y [14 §7](14-manga.md); el filtro +18 en [14 §1.11](14-manga.md); recuentos. La revisión completa anterior, 2026-12-24 (0.6.0) |
+| **Último cambio** | ✅ 2026-12-25 — «Buscar» en AnimeAV1 ordena todo el catálogo por calificación o por título ([05 §3](05-proveedores-y-scraping.md)). Antes, el mismo día, «Te puede interesar» busca por los géneros que caracterizan a la obra, y se cambian con un clic, en las dos fichas ([03 §17](03-flujos-de-ejecucion.md)); y, en la 0.7.0, la aplicación **se abre en «Inicio»**, con lo guardado de los dos medios y sin esperar a la red. LeerCapitulo deja de colar obras explícitas en los listados, y una obra ya no hereda la carátula de otra biblioteca |
 | **Siguiente tarea** | Ninguna ordenada por el usuario. Abiertas: la correspondencia capítulo ↔ episodio, el aviso de nueva temporada (**P5**), **B14** y **B11** — [12 §4 y §6](12-deuda-tecnica-y-roadmap.md) |
-| **Cubre** | los **141** ficheros `.py` de `src/`: **111** con contenido (38 090 líneas) + 30 `__init__.py`, ✅ **todos vacíos** |
+| **Cubre** | los **141** ficheros `.py` de `src/`: **111** con contenido (38 071 líneas) + 30 `__init__.py`, ✅ **todos vacíos** |
 
 `.claude/CLAUDE.md` es el **resumen de entrada** (qué es el proyecto, comandos, arquitectura en una
 página). Esta carpeta es la **profundidad**: lo que hay que saber antes de tocar algo frágil.

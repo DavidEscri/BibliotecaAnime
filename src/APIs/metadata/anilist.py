@@ -31,7 +31,7 @@ from APIs.common.provider_base import has_native_letters
 from utils.site_client import SiteClient, SiteError
 
 API_URL = "https://graphql.anilist.co"
-USER_AGENT = "MiBiblioteca/0.7"
+USER_AGENT = "MiBiblioteca/0.8"
 
 _NODE = ("id idMal type format status title{romaji english native} synonyms popularity "
          "startDate{year month} coverImage{large}")

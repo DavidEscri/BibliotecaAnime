@@ -62,6 +62,10 @@ lateral. Está resumido en *Manga*, más abajo; todo lo demás de este fichero e
 Desde la **0.7.0** (2026-12-25) **se abre en «Inicio»** (`gui/start_view.py`): lo que está a medias, lo que ha salido nuevo de lo
 que sigues y lo pendiente, de los dos medios. Se pinta con lo guardado, sin esperar a la red.
 
+Desde la **0.8.0** (2026-12-25) **«Te puede interesar» busca por los géneros que más caracterizan a la obra**, según AniList, que
+salen como fichas y se cambian con un clic. En el manga se elige además el tipo de obra, y «Buscar» en AnimeAV1 ordena de verdad
+por calificación y por título.
+
 ---
 
 ## Comandos
@@ -830,6 +834,7 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
 | 2026-10-28 | 0.5.0: temporadas y relacionados, «Te puede interesar» y vistas conservadas | `plan-050/` |
 | 2026-12-24 | **0.6.0: leer manga en la aplicación**, y el cruce entre anime y manga | `plan-manga/` |
 | 2026-12-25 | **0.7.0: «Inicio»**, el arranque sin esperar a la red, y apartar lo explícito que LeerCapitulo no marca | `plan-manga/`, cerrado |
+| 2026-12-25 | **0.8.0: «Te puede interesar» por lo que caracteriza a la obra** y por tipo de manga, y el orden de «Buscar» en AnimeAV1 | `plan-generos/` |
 
 **No hay nada más ordenado por el usuario.** Ideas abiertas, sin orden:
 
