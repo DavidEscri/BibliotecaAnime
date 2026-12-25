@@ -672,7 +672,9 @@ saber antes de tocar nada:
 - 🔴 **Identidad**: dentro del manga, `same_work()`, y lo dudoso se pregunta. **Entre un anime y su manga, nunca
   `title_similarity()`**, que da 0 a toda segunda temporada: se va por el id de MyAnimeList y las relaciones de AniList
   (`bridge_rules.py`).
-- 🔴 **Las obras para adultos no se enseñan nunca** y no hay ajuste. Solo cuenta lo que el sitio marca como +18.
+- 🔴 **Las obras para adultos no se enseñan nunca** y no hay ajuste. Cuenta lo que el sitio marca como +18 y, desde el
+  2026-12-25, lo que LeerCapitulo solo insinúa si AniList lo confirma (`AdultFilter`). Eso último **se filtra al pintar los
+  listados**: una obra guardada se abre y se refresca igual. La regla, en [`docs/14 §1.11`](docs/14-manga.md).
 - 🔴 **Nada de saltarse protecciones**: un sitio que ponga un reto se retira. Un 403 o un 429 lo deja en pausa 30 minutos.
 - **La ficha** (`manga_window.py`) usa las piezas de la del anime; quién es la obra y qué se escribe lo decide `Work`
   (`work.py`, sin Tk). La lista de capítulos es **un lienzo**: One Piece tiene 1 280 filas.
@@ -684,7 +686,7 @@ saber antes de tocar nada:
   ([regla R30](docs/10-invariantes-y-trampas.md)).
 - 🔴 **Lo que llega de un hilo no se pinta en el otro medio**: se mira `main_window.current_media`
   ([regla R29](docs/10-invariantes-y-trampas.md)).
-- **Qué sale de la máquina**: a AniList, el título o el id de una obra; a MangaDex, cómo fue la descarga de cada página que
+- **Qué sale de la máquina**: a AniList, el título o el id de una obra, también de las sospechosas que no se han abierto; a MangaDex, cómo fue la descarga de cada página que
   sirva su red, porque lo piden sus condiciones. Está contado en `LEEME.txt`: si cambia, se cambia allí.
 
 Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`docs/14 §1.10, §1.7 y §2b.6`](docs/14-manga.md).
@@ -747,7 +749,7 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
 
 ## Notas de mantenimiento
 
-- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **102** nombres desde el 2026-12-24 —los 101 módulos de `src/` y
+- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **108** nombres desde el 2026-12-25 —los 107 módulos de `src/` y
   `mpv`, que `video_player.py` importa **dentro** de `load_mpv()` y el análisis estático no ve—. ✅ Auditado con AST en las
   dos direcciones: todos resuelven a ficheros reales y **ningún módulo queda sin declarar** salvo `app.py`, que es el script
   de entrada. 🔴 **Todo módulo nuevo bajo `src/` hay que declararlo aquí**, o el `.exe` compila y revienta: al arrancar o,

@@ -2,14 +2,14 @@
 Carátulas de manga en disco, aparte de los pósters de anime: un mismo nombre puede
 ser las dos cosas, y «one-piece.jpg» ya es del anime.
 
-library/ guarda la de cada obra de la biblioteca, por su número, y no se borra sola.
+library/ guarda la de cada obra de la biblioteca, por su nombre, y no se borra sola.
 catalog/ guarda las de portadas y búsquedas, por sitio, y se borra lo que lleve días
 sin usarse: nunca por no estar en la lista de ahora.
 """
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "utils"
 __module__ = "covers.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import hashlib
@@ -19,8 +19,9 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime
 from io import BytesIO
-from typing import Callable, Dict, Hashable, Iterable, List, Optional, Set
+from typing import Callable, Dict, Hashable, Iterable, List, Optional, Set, Tuple
 
 import requests
 from PIL import Image, ImageOps
@@ -70,21 +71,43 @@ class CoverStore:
     # ------------------------------------------------------------------
     # Dónde está cada una
     # ------------------------------------------------------------------
-    def library_path(self, work_id: int) -> str:
-        """:return: Ruta de la carátula de una obra guardada, exista o no."""
-        return os.path.join(self.__library, f"{work_id}.jpg")
+    def library_path(self, name: str) -> str:
+        """:param name: El de la carátula de la obra (MangaRecord.cover_name).
+        :return: Ruta de la carátula de una obra guardada, exista o no.
+        """
+        return os.path.join(self.__library, f"{name}.jpg")
+
+    def rename_numbered(self, works: Iterable[Tuple[int, str, Optional[str]]]) -> None:
+        """Pone su nombre a las carátulas guardadas solo con el número de la obra, si son suyas.
+
+        Una anterior a la obra es de otra biblioteca en la que ese número era de otra: no se usa ni se borra.
+
+        :param works: Número de cada obra, nombre de su carátula y cuándo se creó.
+        """
+        for work_id, name, created_at in works:
+            old, path = self.library_path(str(work_id)), self.library_path(name)
+            if created_at is None or old == path or os.path.exists(path) or not os.path.exists(old):
+                continue
+            try:
+                # Las dos fechas: usarla renueva la de modificación, y copiar la carpeta, la de creación.
+                saved_at = min(os.path.getctime(old), os.path.getmtime(old))
+                if saved_at >= datetime.fromisoformat(created_at).timestamp():
+                    os.replace(old, path)
+            except (OSError, ValueError) as exc:
+                print(f"No se pudo renombrar la carátula de la obra {work_id}: {exc}")
 
     def catalog_path(self, site: str, manga_id: str) -> str:
         """:return: Ruta de la carátula de una obra de un sitio, exista o no. El id puede llevar barras: va su huella."""
         digest = hashlib.sha1(manga_id.encode("utf-8")).hexdigest()[:16]
         return os.path.join(self.__catalog, f"{site}_{digest}.jpg")
 
-    def adopt(self, work_id: int, site: str, manga_id: str) -> bool:
+    def adopt(self, name: str, site: str, manga_id: str) -> bool:
         """Da a una obra guardada la carátula que ya se bajó para el catálogo.
 
+        :param name: El de la carátula de la obra (MangaRecord.cover_name).
         :return: True si ya la tiene, de antes o de ahora.
         """
-        target = self.library_path(work_id)
+        target = self.library_path(name)
         if os.path.exists(target):
             return True
         source = self.catalog_path(site, manga_id)
@@ -93,7 +116,7 @@ class CoverStore:
         try:
             shutil.copyfile(source, target)
         except OSError as exc:
-            print(f"No se pudo guardar la carátula de la obra {work_id}: {exc}")
+            print(f"No se pudo guardar la carátula {name}: {exc}")
             return False
         return True
 

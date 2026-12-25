@@ -31,6 +31,7 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/APIs/manga/leercapitulo/leercapitulo.py` | 376 | infraestructura · manga |
 | `src/APIs/manga/mangadex/mangadex.py` | 371 | infraestructura · manga |
 | `src/APIs/manga/manhwaweb/manhwaweb.py` | 262 | infraestructura · manga |
+| `src/APIs/metadata/adult_rules.py` 🆕 | 71 | infraestructura · filtro +18 |
 | `src/APIs/metadata/anilist.py` | 225 | infraestructura · puente |
 | `src/APIs/metadata/bridge_rules.py` | 163 | infraestructura · puente |
 | `src/APIs/resolvers/base.py` | 67 | resolución |
@@ -87,6 +88,7 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/gui/components/tab_bar.py` | 243 | GUI · componente |
 | `src/gui/components/video_player.py` | 1 315 | GUI · componente |
 | `src/gui/components/view_header.py` | 80 | GUI · componente |
+| `src/gui/manga/adult_filter.py` 🆕 | 268 | GUI · manga |
 | `src/gui/manga/bridge_sides.py` | 555 | GUI · manga |
 | `src/gui/manga/chapter_refresher.py` | 240 | GUI · manga |
 | `src/gui/manga/manga_catalog.py` | 526 | GUI · manga |

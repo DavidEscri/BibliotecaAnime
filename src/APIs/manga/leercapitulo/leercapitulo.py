@@ -9,16 +9,19 @@ Particularidades del sitio:
 - Filtra por un género, un tema y una demografía a la vez, pero no por dos géneros.
 - Las tarjetas de sus listados no dicen si la obra es para adultos. Para quitarlas
   se recorren sus catálogos de adultos una vez y se reutiliza la lista unos días.
+- Marca como «smut» o «ecchi» mucha pornografía y también obras corrientes. Esas son
+  sus sospechosas: las da aparte, y se enseñan mientras no se sepa más.
 - Alguna obra está repetida en otro idioma y solo lo dice su título.
 """
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.manga.leercapitulo"
 __module__ = "leercapitulo.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import re
 import threading
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import parse_qsl, urljoin, urlsplit
@@ -26,7 +29,7 @@ from urllib.parse import parse_qsl, urljoin, urlsplit
 from bs4 import BeautifulSoup, Tag
 
 from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaFormat, MangaGenre, MangaInfo,
-                                      MangaOrder, MangaProviderId, PublicationStatus, SearchPage)
+                                      MangaOrder, MangaProviderId, PublicationStatus, SearchPage, Suspect)
 from APIs.common.manga_provider_mgr import ADULT_GENRES, AdultContentError, MangaProvider, UnsupportedError
 from APIs.common.manga_rules import chapter_key, clean_text
 from utils.site_client import BROWSER_USER_AGENT, SiteClient, SiteError
@@ -104,8 +107,10 @@ _GENRES_FROM_SLUG: Dict[str, MangaGenre] = {
 
 _ADULT_CATALOGUES = ("adult", "hentai", "lolicon", "shotacon")
 _ADULT_INDEX_DAYS = 7
-# Muy por encima de las 12 que tiene el mayor: solo evita un recorrido sin fin si la paginación cambia.
-_ADULT_MAX_PAGES = 60
+# Género y formato de los catálogos sospechosos. Delante los coreanos, que son los que más pornografía esconden.
+_SUSPECT_CATALOGUES = (("smut", "manhwa"), ("ecchi", "manhwa"), ("smut", "manga"), ("ecchi", "manga"))
+# Por encima de las 43 que tiene el mayor: solo evita un recorrido sin fin si la paginación cambia.
+_MAX_PAGES = 80
 
 _STATUSES = {"ongoing": PublicationStatus.ONGOING, "completed": PublicationStatus.FINISHED,
              "paused": PublicationStatus.PAUSED, "cancelled": PublicationStatus.CANCELLED}
@@ -136,6 +141,10 @@ class LeerCapitulo(MangaProvider):
         self.__adult_lock = threading.Lock()
         self.__adult_ids: Set[str] = set()
         self.__adult_ids_date: Optional[date] = None
+        self.__suspect_lock = threading.Lock()
+        #: Qué obras hay en cada catálogo sospechoso, y de qué día es la lista.
+        self.__suspect_ids: Dict[str, Tuple[date, List[str]]] = {}
+        self.__suspects: Dict[str, Suspect] = {}
 
     # ------------------------------------------------------------------
     # Contrato
@@ -256,20 +265,56 @@ class LeerCapitulo(MangaProvider):
                 return False
             ids: Set[str] = set()
             for genre in _ADULT_CATALOGUES:
-                for page in range(1, _ADULT_MAX_PAGES + 1):
-                    cards, has_more = self.__cards({"genre": genre}, page)
-                    ids.update(self.__manga_id(card.select_one("a.lc-card-name")["href"]) for card in cards)
-                    if not has_more:
-                        break
+                ids.update(self.__whole_catalogue({"genre": genre}))
             if not ids:
                 raise SiteError("parse", "sus catálogos de adultos no tienen la forma esperada")
             self.__adult_ids, self.__adult_ids_date = ids, date.today()
             return True
 
+    def refresh_suspects(self) -> bool:
+        """Recorre el primer catálogo sospechoso que falte o sea viejo. Son 75 peticiones entre los cuatro."""
+        for genre, kind in _SUSPECT_CATALOGUES:
+            name = f"{genre}:{kind}"
+            listed_on, _ = self.__suspect_ids.get(name, (date.min, []))
+            if (date.today() - listed_on).days < _ADULT_INDEX_DAYS:
+                continue
+            titles = self.__whole_catalogue({"genre": genre, "type": kind, "sort": "az"})
+            with self.__suspect_lock:
+                self.__suspect_ids[name] = date.today(), list(titles)
+                listed = dict.fromkeys(manga_id for catalogue in (f"{one}:{two}" for one, two in _SUSPECT_CATALOGUES)
+                                       for manga_id in self.__suspect_ids.get(catalogue, (None, []))[1])
+                # Lo ya averiguado se conserva; lo que ha salido de los catálogos se olvida.
+                self.__suspects = {manga_id: self.__suspects.get(manga_id) or Suspect(titles[manga_id]) for manga_id in listed}
+            return True
+        return False
+
+    def suspects(self) -> Dict[str, Suspect]:
+        with self.__suspect_lock:
+            return {manga_id: suspect for manga_id, suspect in self.__suspects.items() if manga_id not in self.__adult_ids}
+
+    def settle_suspect(self, manga_id: str, is_adult: Optional[bool]) -> None:
+        with self.__suspect_lock:
+            if manga_id in self.__suspects:
+                self.__suspects[manga_id] = replace(self.__suspects[manga_id], is_adult=is_adult, checked_at=date.today().isoformat())
+
+    def __whole_catalogue(self, params: Dict[str, str]) -> Dict[str, str]:
+        """:return: Todas las obras de un catálogo, página a página: su id y su título."""
+        titles: Dict[str, str] = {}
+        for page in range(1, _MAX_PAGES + 1):
+            cards, has_more = self.__cards(params, page)
+            for link in (card.select_one("a.lc-card-name") for card in cards):
+                titles[self.__manga_id(link["href"])] = clean_text(link.get_text())
+            if not has_more:
+                break
+        return titles
+
     def export_state(self) -> Optional[dict]:
         if self.__adult_ids_date is None:
             return None
-        return {"adult_ids": sorted(self.__adult_ids), "date": self.__adult_ids_date.isoformat()}
+        with self.__suspect_lock:
+            return {"adult_ids": sorted(self.__adult_ids), "date": self.__adult_ids_date.isoformat(),
+                    "suspect_ids": {name: [listed_on.isoformat(), ids] for name, (listed_on, ids) in self.__suspect_ids.items()},
+                    "suspects": {manga_id: [one.title, one.is_adult, one.checked_at] for manga_id, one in self.__suspects.items()}}
 
     def restore_state(self, state: Optional[dict]) -> None:
         try:
@@ -277,6 +322,14 @@ class LeerCapitulo(MangaProvider):
         except (KeyError, TypeError, ValueError):
             return
         self.__adult_ids, self.__adult_ids_date = ids, saved_on
+        try:
+            # Los estados de antes no traen sospechosas: se quedan sin lista y se recorren enseguida.
+            suspect_ids = {name: (date.fromisoformat(day), list(listed)) for name, (day, listed) in state.get("suspect_ids", {}).items()}
+            suspects = {manga_id: Suspect(*values) for manga_id, values in state.get("suspects", {}).items()}
+        except (AttributeError, TypeError, ValueError):
+            return
+        with self.__suspect_lock:
+            self.__suspect_ids, self.__suspects = suspect_ids, suspects
 
     def __ensure_adult_ids(self) -> None:
         """Hace la lista si no hay ninguna. Una vieja vale: renovarla es cosa de prepare()."""

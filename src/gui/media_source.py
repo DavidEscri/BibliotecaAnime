@@ -242,6 +242,8 @@ class SearchPage:
     notes: Tuple[str, ...] = ()
     #: Cuántos proveedores han contestado de verdad: que lo tienen, o que no.
     answered: int = 0
+    #: Resultados que se han quitado porque no se enseñan.
+    hidden: int = 0
 
 
 class CatalogSource(MediaFace):

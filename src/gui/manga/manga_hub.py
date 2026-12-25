@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_hub.py"
-__version__ = "0.4"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La puerta del modo manga: todo lo suyo se importa, se crea y se conecta desde aquí.
@@ -27,12 +27,14 @@ from APIs.manga.inmanga.inmanga import InMangaSingleton
 from APIs.manga.leercapitulo.leercapitulo import LeerCapituloSingleton
 from APIs.manga.mangadex.mangadex import MangaDexSingleton
 from APIs.manga.manhwaweb.manhwaweb import ManhwaWebSingleton
+from APIs.metadata.anilist import AniListClient
 from dataPersistence.chapter_set import ChapterSet
 from dataPersistence.library_status import LibraryStatus
 from dataPersistence.manga_records import APP, Link, MangaRecord
 from dataPersistence.mangasPersistence import MangasPersistence, MangasPersistenceSingleton
 from gui.components.page_pipeline import remove_stale_caches
 from gui.components.counterpart_panel import CounterpartPanel
+from gui.manga.adult_filter import AdultFilter
 from gui.manga.bridge_sides import MangaSide
 from gui.manga.chapter_refresher import ChapterRefresher
 from gui.manga.manga_catalog import Feed, FeedStatus, MangaCatalog
@@ -90,8 +92,12 @@ class MangaHub:
         remove_stale_caches()
 
         self.__index: WorkIndex = WorkIndex([], {})
-        self.library()
+        self.covers.rename_numbered((record.id, record.cover_name, record.created_at) for record in self.library().records)
         self.catalog: MangaCatalog = MangaCatalog(self.post, self.provider_mgr, self.persistence, self.covers)
+        #: Uno para todos: el límite de peticiones de AniList es de toda la aplicación.
+        self.anilist: AniListClient = AniListClient()
+        self.adult_filter: AdultFilter = AdultFilter(self.post, self.provider_mgr, self.catalog, self.anilist)
+        self.adult_filter.subscribe(self.__repaint_counts)
         self.refresher: ChapterRefresher = ChapterRefresher(self)
         self.__sheet: Optional["weakref.ref[MangaSheet]"] = None
         self.refresher.subscribe(self.__on_work_refreshed)
@@ -123,7 +129,7 @@ class MangaHub:
             },
             # Salen de la última lectura de la biblioteca, que se renueva al entrar en cualquier vista.
             counters={
-                DestinationKey.HOME:       lambda: len(self.catalog.feed().items) or None,
+                DestinationKey.HOME:       lambda: len(self.adult_filter.shown(self.catalog.feed().items)) or None,
                 DestinationKey.FAVOURITES: lambda: self.__index.counts()[LibraryStatus.FAVOURITE],
                 DestinationKey.WATCHING:   lambda: self.__index.counts()[LibraryStatus.WATCHING],
                 DestinationKey.PENDING:    lambda: self.__index.counts()[LibraryStatus.PENDING],
@@ -147,6 +153,7 @@ class MangaHub:
 
     def close(self) -> None:
         """Cierra la biblioteca de manga. Hay que llamarla al cerrar la ventana."""
+        self.adult_filter.close()
         self.persistence.close()
 
     def remember(self, save: Callable[[], Any]) -> None:
