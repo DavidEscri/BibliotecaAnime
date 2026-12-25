@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 |
-| **Commit** | rama **`release/0.6.0`**, desde `develop` en `8b45cfa` (la 0.5.4 y todo el manga) |
-| **Última revisión** | 2026-12-24 — **versión 0.6.0, el manga**. Documento nuevo: [14](14-manga.md). Revisados todos los demás menos lo que no toca el manga. Las citas `fichero:línea` se han reubicado comparando el contenido con el código de hoy; **donde no se pudo, se ha quitado el número y queda el nombre**. Lo de antes, en el historial de git de cada documento |
-| **Último cambio** | ✅ 2026-12-24 — **se lee manga dentro de la aplicación**. La barra lateral cambia de medio en su título; el manga tiene las mismas seis vistas, su biblioteca (`DB_Mangas.db`), una ficha que junta los capítulos de **seis sitios** y un lector en tira, por páginas o a doble página, en la ventana o a pantalla completa, que recuerda la página. Desde la ficha de un anime se abre su manga y al revés. De paso, las dos fichas llevan los estados sobre la carátula y la información alrededor de ella. 🔴 Quien no entre en el modo manga no paga nada: ni un módulo, ni una petición |
-| **Siguiente tarea** | La pantalla **«Inicio»**, para la 0.7.0 (fase 15 de `plan-manga/`). Sin fecha: el aviso de nueva temporada (**P5**), **B14** (hosters) y **B11** (iconos) — [12 §4 y §6](12-deuda-tecnica-y-roadmap.md) |
-| **Cubre** | los **132** ficheros `.py` de `src/`: **102** con contenido (35 706 líneas) + 30 `__init__.py`, ✅ **todos vacíos** |
+| **Fecha** | 2026-12-25 |
+| **Commit** | rama **`release/0.7.0`**, desde `develop` en `735ca5b` |
+| **Última revisión** | 2026-12-25 — **versión 0.7.0**: el arranque y «Inicio» en [03 §1](03-flujos-de-ejecucion.md), [06 §2](06-gui-y-vistas.md) y [14 §7](14-manga.md); el filtro +18 en [14 §1.11](14-manga.md); recuentos. La revisión completa anterior, 2026-12-24 (0.6.0) |
+| **Último cambio** | ✅ 2026-12-25 — la aplicación **se abre en «Inicio»**, con lo guardado de los dos medios y sin esperar a la red. LeerCapitulo deja de colar obras explícitas en los listados, y una obra ya no hereda la carátula de otra biblioteca |
+| **Siguiente tarea** | Ninguna ordenada por el usuario. Abiertas: la correspondencia capítulo ↔ episodio, el aviso de nueva temporada (**P5**), **B14** y **B11** — [12 §4 y §6](12-deuda-tecnica-y-roadmap.md) |
+| **Cubre** | los **138** ficheros `.py` de `src/`: **108** con contenido (37 364 líneas) + 30 `__init__.py`, ✅ **todos vacíos** |
 
 `.claude/CLAUDE.md` es el **resumen de entrada** (qué es el proyecto, comandos, arquitectura en una
 página). Esta carpeta es la **profundidad**: lo que hay que saber antes de tocar algo frágil.
@@ -40,7 +40,7 @@ Toda afirmación de comportamiento va marcada:
 | [07-concurrencia-e-hilos.md](07-concurrencia-e-hilos.md) | Qué corre en qué hilo, reglas y carreras conocidas |
 | [08-convenciones-y-estilo.md](08-convenciones-y-estilo.md) | Cabecera obligatoria, idioma, singletons + **plantillas copiables** |
 | [09-verificacion-y-pruebas.md](09-verificacion-y-pruebas.md) | Cómo arrancar y probar; scripts listos para pegar; **lo que engaña a un script o a una medición (§6m)**; checklist manual |
-| [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) | **Lee esto siempre.** **45** trampas con síntoma observable y **30** reglas que sostienen arreglos. Las de los sitios están en [05](05-proveedores-y-scraping.md); las que engañan a un script, en [09 §6m](09-verificacion-y-pruebas.md) |
+| [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) | **Lee esto siempre.** **46** trampas con síntoma observable y **30** reglas que sostienen arreglos. Las de los sitios están en [05](05-proveedores-y-scraping.md); las que engañan a un script, en [09 §6m](09-verificacion-y-pruebas.md) |
 | [11-playbooks.md](11-playbooks.md) | Recetas paso a paso con ficheros exactos y checklist |
 | [12-deuda-tecnica-y-roadmap.md](12-deuda-tecnica-y-roadmap.md) | TODOs con `fichero:línea`, discrepancias, riesgos, roadmap técnico **y §7: licencia GPL-3.0 y cumplimiento de la distribución** |
 | [13-selector-de-proveedor.md](13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14): decisiones de diseño, qué quedó fuera y **qué está verificado y qué no** |
@@ -53,14 +53,16 @@ Toda afirmación de comportamiento va marcada:
 | Vas a tocar… | Lee, en este orden |
 |---|---|
 | **Cualquier cosa** | [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) — 10 minutos que te ahorran un día |
-| **Cualquier cosa de la interfaz** | [06](06-gui-y-vistas.md) → trampas **16-21, 31-35 y 38-45** y reglas **R7, R8, R10-R13 y R20** (todas de CustomTkinter y de layout) → [11 §1 y §1b](11-playbooks.md) |
+| **Cualquier cosa de la interfaz** | [06](06-gui-y-vistas.md) → trampas **16-21, 31-35 y 38-46** y reglas **R7, R8, R10-R13 y R20** (todas de CustomTkinter y de layout) → [11 §1 y §1b](11-playbooks.md) |
 | **Un componente compartido, o crear uno** | [06 §6](06-gui-y-vistas.md) → [11 §1b](11-playbooks.md) → [02](02-mapa-de-modulos.md) |
 | **Colores, medidas o tipografía** | [06 §1](06-gui-y-vistas.md) → `plan-rediseno/DISENO.md`, que es la especificación |
 | **Colocar widgets a mano (`place()`), calcular anchos** | trampas **16 y 17** y regla **R10** → [06 §6](06-gui-y-vistas.md) → [09 §6d](09-verificacion-y-pruebas.md) |
 | **Que algo se adapte al ancho de la ventana** | trampa **19** y regla **R12** → [06 §6](06-gui-y-vistas.md) (`PosterGrid`) → [09 §6f](09-verificacion-y-pruebas.md) |
 | **Pintar texto que viene de un proveedor** | regla **R13** → [06 §8](06-gui-y-vistas.md) → [09 §6g](09-verificacion-y-pruebas.md) |
 | **Atar un clic o un hover encima de un widget de CustomTkinter** | trampas **21 y 20** y reglas **R11 y R8** → [06 §6](06-gui-y-vistas.md) → [09 §6b y §6e](09-verificacion-y-pruebas.md) |
-| 🆕 **Cualquier cosa del manga** | [14](14-manga.md), por su tabla de entrada → trampas **38-45** y reglas **R28-R30** |
+| 🆕 **«Inicio» o el arranque** | [14 §7](14-manga.md) → [03 §1](03-flujos-de-ejecucion.md) → [06 §2](06-gui-y-vistas.md) |
+| 🆕 **Qué obras de manga no se enseñan** | [14 §1.4 y §1.11](14-manga.md) |
+| 🆕 **Cualquier cosa del manga** | [14](14-manga.md), por su tabla de entrada → trampas **38-46** y reglas **R28-R30** |
 | 🆕 **Una vista, un componente o una pieza de la ficha** | Sirven a **dos medios**: [01 I13](01-arquitectura.md) → [06 §0 y §8](06-gui-y-vistas.md). Compruébalo en los dos |
 | 🆕 **Temporadas, relacionados o franquicia** (`franchise_service.py`, `franchise_cards.py`) | [03 §15 y §16](03-flujos-de-ejecucion.md) → [05 §3, §3b y §5b](05-proveedores-y-scraping.md) → trampa **30** → [04 §1c](04-modelo-de-datos.md) → [07 §1d](07-concurrencia-e-hilos.md) |
 | 🆕 **Las pestañas de la ficha o «Te puede interesar»** | [06 §8](06-gui-y-vistas.md) → [03 §17](03-flujos-de-ejecucion.md) → trampas **32 y 36** y regla **R20** → `plan-050/DISENO-VISUAL.html`, el diseño aprobado |

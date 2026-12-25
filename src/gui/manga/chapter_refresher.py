@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "chapter_refresher.py"
-__version__ = "0.2"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Refresco en segundo plano de los capítulos de la biblioteca de manga.
@@ -70,23 +70,36 @@ class ChapterRefresher:
         :param work_ids: Obras, en el orden en que interesan.
         :param urgent: Las pone delante de la cola: es lo que la vista tiene en pantalla.
         """
-        library = self.__hub.last_library
-        recent = now(timedelta(seconds=self.__queue.FRESH_FOR_S))
-        pending: List[Tuple[str, int, Link]] = []
-        for work_id in work_ids:
-            record = library.get(work_id)
-            link = self.__leading_link(library.links_by_work.get(work_id, []), record.not_found_in if record is not None else {})
-            if link is None or (link.checked_at or "") >= recent or self.__unchanged_in_feed(work_id, link):
-                continue
-            pending.append((link.checked_at or "", work_id, link))
+        pending = [(link.checked_at or "", work_id, link) for work_id, link in self.__stale_links(work_ids)
+                   if not self.__unchanged_in_feed(work_id, link)]
         # Lo que lleva más sin mirarse, primero: con más obras que el tope, a todas les llega el turno.
         pending.sort(key=lambda item: item[0])
         self.__queue.add([ProviderTask(link.provider_id, (work_id, link.manga_id))
                           for _, work_id, link in pending[:self.MAX_PER_PASS]], urgent=urgent)
 
+    def needs_check(self, work_ids: Iterable[int]) -> bool:
+        """:return: True si alguna de esas obras lleva un rato sin mirarse."""
+        return bool(self.__stale_links(work_ids))
+
+    def forget_failures(self) -> None:
+        """Vuelve a preguntar a los sitios que se habían dado por caídos."""
+        self.__queue.forget_failures()
+
     # ------------------------------------------------------------------
     # Qué merece una petición
     # ------------------------------------------------------------------
+    def __stale_links(self, work_ids: Iterable[int]) -> List[Tuple[int, Link]]:
+        """:return: De cada obra que no se haya mirado hace poco, el vínculo por el que hay que preguntar."""
+        library = self.__hub.last_library
+        recent = now(timedelta(seconds=self.__queue.FRESH_FOR_S))
+        stale: List[Tuple[int, Link]] = []
+        for work_id in work_ids:
+            record = library.get(work_id)
+            link = self.__leading_link(library.links_by_work.get(work_id, []), record.not_found_in if record is not None else {})
+            if link is not None and (link.checked_at or "") < recent:
+                stale.append((work_id, link))
+        return stale
+
     def __leading_link(self, links: List[Link], not_found_in: Dict[MangaProviderId, str]) -> Optional[Link]:
         """:param not_found_in: Cuándo dijo cada sitio que no tiene la obra.
         :return: El vínculo que va más adelantado de los que se pueden consultar, o None.
@@ -191,7 +204,10 @@ class ChapterRefresher:
 
     def __fetch_cover(self, work_id: int, info: MangaInfo) -> None:
         """Baja la carátula que da un sitio, si la obra no tiene ninguna, y avisa cuando llega."""
-        path = self.__hub.covers.library_path(work_id)
+        record = self.__hub.persistence.get_work(work_id)
+        if record is None:
+            return
+        path = self.__hub.covers.library_path(record.cover_name)
         if info.cover_url and not os.path.exists(path):
             self.__hub.covers.fetch([self.__hub.catalog.cover_request(work_id, info, path)],
                                     lambda _request: self.__hub.post(self.__tell, work_id))

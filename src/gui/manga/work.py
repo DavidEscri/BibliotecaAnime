@@ -616,8 +616,9 @@ class Work:
         work_id = self.__hub.persistence.create_work(self.info, links)
         if work_id is None:
             return False
+        cover_name = self.__hub.persistence.get_work(work_id).cover_name
         for link in links:
-            self.__hub.covers.adopt(work_id, link.provider_id.value, link.manga_id)
+            self.__hub.covers.adopt(cover_name, link.provider_id.value, link.manga_id)
             self.__hub.persistence.fill_details(work_id, link.info)
             self.__hub.refresher.save_ids(work_id, link.info.external_ids)
         for provider_id, manga_ids in self.__rejected.items():

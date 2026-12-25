@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): §1 reescrita —una vista nueva se registra por `DestinationKey` y lee de su fuente—, §3 con las rutas nuevas y el camino de un sitio de manga, y §6 con el recuento de hoy y lo que hay que probar del manga en el `.exe` |
+| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
+| **Última revisión** | 2026-12-25 (**0.7.0**): checklist del `.exe` y §1 con lo que pide «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §1 reescrita —una vista nueva se registra por `DestinationKey` y lee de su fuente—, §3 con las rutas nuevas y el camino de un sitio de manga, y §6 con el recuento de hoy y lo que hay que probar del manga en el `.exe` |
 | **Cubre** | recetas operativas sobre los módulos de `src/` + `MiBibliotecaAnime.spec` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -22,7 +22,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 | `src/gui/sidebarButtons/<vista>/__init__.py` | crear **vacío** |
 | `src/gui/sidebarButtons/<vista>/<vista>.py` | crear (plantilla en [08 §7.2](08-convenciones-y-estilo.md)) |
 | `src/gui/media_mode.py` | su miembro en `DestinationKey`, en el puesto en que sale en la barra |
-| `src/gui/media_source.py` | sus textos en `MediaTexts` y, si pide algo nuevo, un método en `LibrarySource` o `CatalogSource` |
+| `src/gui/media_source.py` | sus textos en `MediaTexts` y, si pide algo nuevo, un método en `LibrarySource` o `CatalogSource`. Una biblioteca nueva da también `start_content()` y `check_news()`, para «Inicio» |
 | `src/gui/anime_source.py` y `src/gui/manga/manga_source.py` | sus textos, su icono y ese método, en cada medio que la tenga |
 | `src/gui/main_window.py` (`load_sidebar_buttons()`) y `src/gui/manga/manga_hub.py` (`build_context()`) | instanciarla en el `MediaContext`, con su contador si lo lleva |
 | `MiBibliotecaAnime.spec` | añadir a `hiddenimports` |
@@ -484,7 +484,7 @@ la barra diagonal del icono «sin conexión».
 
 **Pasos**
 
-1. **Revisa `hiddenimports`.** ✅ **Al día el 2026-12-24**: **102** nombres, los 101 módulos de `src/` y `mpv`, que
+1. **Revisa `hiddenimports`.** ✅ **Al día el 2026-12-25**: **108** nombres, los 107 módulos de `src/` y `mpv`, que
    `video_player.py` importa dentro de `load_mpv()`. Auditados con AST en las dos direcciones: todos resuelven a un
    fichero real y ningún módulo queda sin declarar, salvo `app.py`, que es el script de entrada. 🔴 **Todo módulo nuevo se
    añade aquí**: `gui.manga` se importa dentro de una función, así que lo que falte no se nota al arrancar, sino al
@@ -536,10 +536,10 @@ la barra diagonal del icono «sin conexión».
 **Checklist**
 
 - [ ] `hiddenimports` corregido y completo.
-- [ ] El `.exe` arranca y muestra la pantalla de carga.
-- [ ] Las 6 vistas de la sidebar abren sin `ModuleNotFoundError`.
+- [ ] El `.exe` arranca y se abre en «Inicio».
+- [ ] «Inicio» y las 6 vistas de la barra abren sin `ModuleNotFoundError`.
 - [ ] El **buscador** abre.
-- [ ] Los iconos y el GIF de carga se ven (→ `datas` correcto).
+- [ ] Los iconos se ven (→ `datas` correcto).
 - [ ] La ficha de detalle abre y los servidores cargan.
 - [ ] 🆕 **Un episodio se ve y se oye dentro de la app** (un `HLS` de AnimeAV1 y un `Desu` de
       JKAnime), y un servidor con ↗ abre el navegador.

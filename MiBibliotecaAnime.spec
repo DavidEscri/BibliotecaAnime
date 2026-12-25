@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 
 block_cipher = None
 
@@ -59,6 +59,7 @@ a = Analysis(
         'APIs.manga.leercapitulo.leercapitulo',
         'APIs.manga.mangadex.mangadex',
         'APIs.manga.manhwaweb.manhwaweb',
+        'APIs.metadata.adult_rules',
         'APIs.metadata.anilist',
         'APIs.metadata.bridge_rules',
         'APIs.resolvers.base',
@@ -87,6 +88,7 @@ a = Analysis(
         'gui.components.franchise_cards',
         'gui.components.genre_chips',
         'gui.components.blurred_popup',
+        'gui.components.canvas_board',
         'gui.components.chapter_end',
         'gui.components.manga_reader',
         'gui.components.notice_card',
@@ -111,15 +113,18 @@ a = Analysis(
         'gui.components.sidebar',
         'gui.components.status_buttons',
         'gui.components.status_pill',
+        'gui.components.start_boards',
         'gui.components.tab_bar',
         'gui.components.video_player',
         'gui.components.view_header',
         'gui.anime_source',
         'gui.anime_window',
+        'gui.episode_news',
         'gui.episode_refresher',
         'gui.franchise_service',
         'gui.library_item',
         'gui.main_window',
+        'gui.manga.adult_filter',
         'gui.manga.bridge_sides',
         'gui.manga.chapter_refresher',
         'gui.manga.manga_catalog',
@@ -138,6 +143,7 @@ a = Analysis(
         'gui.media_source',
         'gui.provider_queue',
         'gui.sheet_history',
+        'gui.start_view',
         'utils.buttons.utilsButtons',
         'utils.covers',
         'utils.db.sqlite',

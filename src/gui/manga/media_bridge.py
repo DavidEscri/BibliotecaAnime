@@ -26,7 +26,7 @@ from APIs.common.manga_provider_mgr import Outcome
 from APIs.common.manga_rules import Match, counted_numbers
 from APIs.common.models import AnimeInfo, AnimeProviderId, MediaType
 from APIs.common.provider_base import ProviderRegistry
-from APIs.metadata.anilist import AniListClient, MediaNode
+from APIs.metadata.anilist import MediaNode
 from APIs.metadata.bridge_rules import (SAME_ANIME_THRESHOLD, Choice, choose_anime, choose_manga, earlier_anime, pick_anime,
                                         pick_manga)
 from dataPersistence.animesPersistence import AnimeRecord
@@ -120,7 +120,7 @@ class MediaBridge:
         :param hub: MangaHub, del que salen los sitios, la biblioteca y la ventana.
         """
         self.__hub = hub
-        self.__anilist = AniListClient()
+        self.__anilist = hub.anilist
         self.__animes = hub.main_window.anime_provider_mgr
         self.__persistence = hub.persistence
         #: Búsquedas en marcha y quién las espera: volver a la ficha mientras se busca no la repite.

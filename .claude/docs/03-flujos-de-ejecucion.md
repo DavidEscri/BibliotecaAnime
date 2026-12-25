@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): §3a, §3c, §6 y §7 reescritos —describían las vistas de antes del rediseño—, §1, §3d, §5, §11 y §16-§18 al día con las fuentes y las piezas de la ficha, y **§19**, cambiar de medio. Los flujos del manga están en [14](14-manga.md). Los diagramas ya no llevan números de línea |
+| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
+| **Última revisión** | 2026-12-25 (**0.7.0**): §1 reescrito, el arranque sin pantalla de carga; §11 y §18, con «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §3a, §3c, §6 y §7 reescritos —describían las vistas de antes del rediseño—, §1, §3d, §5, §11 y §16-§18 al día con las fuentes y las piezas de la ficha, y **§19**, cambiar de medio. Los flujos del manga están en [14](14-manga.md). Los diagramas ya no llevan números de línea |
 | **Cubre** | `main_window.py`, `anime_window.py`, `franchise_service.py`, `tab_bar.py`, `franchise_cards.py`, `recentAnimes.py`, `resume_card.py`, `searchAnimes.py`, las 4 vistas de estado, `animeProviderMgr.py`, `animesPersistence.py`, `utils.py`, `video_player.py`, `APIs/resolvers/` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -11,83 +11,47 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ---
 
-## 1. Arranque y pantalla de carga
+## 1. Arranque: lo guardado primero y la red después 🆕 *(reescrito el 2026-12-25, versión 0.7.0)*
 
-✅ Verificado: la app arranca, abre la ventana «Mi Biblioteca» y muestra los recientes sin
-traceback.
+✅ Verificado. «Inicio» se pinta con lo guardado; hasta la 0.6.0 se esperaba a los estrenos detrás de una pantalla de carga.
 
 ```mermaid
 sequenceDiagram
-    participant U as Usuario
-    participant APP as 🖥️ app.py
     participant MW as 🖥️ MainWindow
-    participant T as 🧵 hilo daemon
-    participant P as AnimesPersistence
-    participant MGR as AnimeProviderManager
-    participant NET as animeav1.com
-    participant FS as resources/images/recent_animes
+    participant T as 🧵 __open_libraries
+    participant SV as 🖥️ StartView
+    participant NET as el sitio de la portada
 
-    U->>APP: python src/app.py
-    APP->>MW: MainWindow()
-    MW->>MW: __config_main_window() (incluye fg_color=Theme.BG)
-    MW->>MW: __config_main_frames()
-    MW->>MGR: register(AnimeAV1, default=True)
-    MW->>MGR: register(JKAnime)
-    MW->>MGR: register(AnimeFLV)
-    MW->>MW: __registry_default_provider_id = get_default_provider_id()
-    MW->>MW: __apply_saved_provider_preference()
-    MW->>MW: load_sidebar_buttons()
-    MW->>MW: show_loading_screen()
-    MW->>MW: sidebar_frame.grid_forget()
-    Note over MW: loading_frame cubre la ventana entera con Theme.BG#59;<br/>GIF + barra a 0 %#59; update_gif se reprograma con self.after(100,...)
-    MW->>T: Thread(download_images_and_show_animes).start()
-    APP->>MW: mainloop()
-
-    T->>P: load_animes() → start()
-    P-->>T: favourite/finished/watching/pending
-    Note over T: progreso 10→40 % por on_progress<br/>🆕 la barra se pinta con after(0) en el hilo de Tk
-    T->>MGR: get_recent_animes()
-    MGR->>NET: GET https://animeav1.com
-    NET-->>MGR: HTML
-    MGR-->>T: List[AnimeInfo] (20 elementos ✅)
-
-    opt lista con datos
-        T->>FS: download_images_progress(..., on_progress)
+    MW->>MW: __init__: proveedores, UserPersistence y su pin, fuentes, vistas y barra (sin colocar)
+    MW->>MW: __open_libraries(): tapa la ventana con Theme.BG
+    MW->>T: start_thread(_open)
+    Note over MW: si tarda más de 0,4 s, «Abriendo tu biblioteca…»
+    T->>T: load_animes() (DB_Animes.db)
+    opt se arranca en manga, o has_mangas()
+        T->>T: __open_manga(): importa gui.manga y abre DB_Mangas.db
     end
-    T->>MW: after(0, __on_startup_loaded)
-    Note over MW: 🆕 2026-10-21: desde aquí, hilo de Tk
-    MW->>MW: loading_frame.destroy()
-    opt lista vacía
-        MW->>U: messagebox.showwarning(...)
-    end
-    MW->>MW: __recent_animes_button.show_frame()
-    opt lista con datos
-        MW->>T: Thread(__preload_recent_animes_info).start()
+    T->>MW: after(0, __on_libraries_open) — insiste hasta STARTUP_ATTEMPTS veces
+    MW->>MW: destroy() de lo que tapa, coloca la barra y navigate_to(START)
+    MW->>SV: show_frame(): pinta lo guardado
+    MW->>MW: a los 60 ms, ya dibujado, __request_home()
+    MW->>NET: la portada del medio en uso, en un hilo
+    NET-->>SV: set_connection(None, o por qué no contesta)
+    opt han contestado
+        SV->>SV: check_news() de cada biblioteca: §11 y [14 §4.8]
     end
 ```
 
-**Notas ancladas**
+**Notas**
 
-- 🆕 *(0.6.0)* **Se arranca en el último medio que se usó** (`last_media_mode`). Si fue el manga, no se piden los
-  estrenos de anime: llegan la primera vez que se pasa a él ([14 §4.4](14-manga.md)).
-- `show_frame()` de `RecentAnimeButton` (`recentAnimes.py:23-153`) **revela la sidebar** con
-  `sidebar_frame.grid(...)` antes de pintar. Es el único sitio donde reaparece.
-- ✅ 🆕 Desde el 2026-10-21 **ningún** paso del arranque toca Tk desde el hilo daemon: el progreso
-  llega por un callback que programa el pintado con `after(0, …)`, y la portada la construye
-  `__on_startup_loaded()` en el hilo de Tk, en ~200 ms en vez de 860-1 000
-  ([07, C1](07-concurrencia-e-hilos.md)).
-- 🆕 **La pantalla de carga no es una tarjeta: es la ventana entera pintada de `Theme.BG`**
- , con el bloque —título, GIF y barra— centrado con `place(relx=0.5, rely=0.5)` dentro
-  de un marco transparente. Antes era un `CTkFrame` del tamaño de su contenido y **sin
-  `fg_color`**, así que salía del gris por defecto de CustomTkinter y se recortaba como un rectángulo
-  sobre el fondo de la app. Es la [regla R7](10-invariantes-y-trampas.md). ✅ Medido el 2026-08-31:
-  `#14161A` en los cinco puntos muestreados en oscuro y `#F4F5F7` en claro, iguales a los de la
-  portada ya cargada.
-- 🆕 El paso `__registry_default_provider_id` va **antes** de aplicar la preferencia
-  guardada, y no es cosmético: `__apply_saved_provider_preference()` llama a `set_default()`, que lo
-  pisaría. Es la referencia contra la que se mide si el desplegable está desviado
-  ([13 §8](13-selector-de-proveedor.md)).
-- ✅ El arranque **no escribe** en la BD: el `LastWriteTime` de `DB_Animes.db` no cambió.
+- 🔴 **Quien no tiene ningún manga guardado no carga nada de ese modo**: `has_mangas()` mira la BD en modo de solo lectura.
+- Se arranca en el último medio que se usó (`last_media_mode`), con la misma vista en los dos.
+- 🔴 `__request_home()` va **después** del primer dibujado: Tk atiende lo que llega de un hilo antes que a dibujar.
+- Lo que tapa la ventana lleva `fg_color=Theme.BG` ([regla R7](10-invariantes-y-trampas.md)) y se destruye, no se esconde.
+- `__registry_default_provider_id` se captura **antes** de aplicar la preferencia guardada: es la referencia contra la que
+  se mide si el desplegable está desviado ([13 §8](13-selector-de-proveedor.md)).
+- La portada del anime ya no enseña la barra ni se pinta en el arranque: se ve al ir a ella, y si no ha llegado dice
+  «Pidiendo los estrenos…». Su precarga (§2) la lanza `__on_recent_animes_reloaded()`.
+- Todo lo de «Inicio», con sus medidas: [14 §7](14-manga.md).
 
 ---
 
@@ -488,7 +452,6 @@ flowchart TD
 | Tamaño en disco | exactamente **130×185 JPEG** |
 | Segunda llamada con los mismos animes | **0,00 s**, `mtime` intacto — no se re-descarga |
 | Llamada con la lista reducida | los pósters sobrantes **se borran** |
-| `download_images_progress` | idéntico + progreso `0.9 + 0.1·completados/total` |
 
 ⚠️ **La purga es agresiva**: `download_animes_poster` se usa también para `resources/images/search`
 (`searchAnimes.py`), así que **cada búsqueda borra los pósters de la búsqueda anterior**.
@@ -592,7 +555,7 @@ arreglaba la banda «Retomar», con su propio hilo (`__refresh_resume_episodes`,
 
 | Quién | Cuándo | Qué filas | Prioridad |
 |---|---|---|---|
-| `MainWindow.__on_startup_loaded()` | con la portada **ya pintada**, junto a la precarga de estrenos | «Viendo» + «Pendientes» | normal |
+| `StartView.set_connection()`, por `check_news()` 🆕 | al contestar la primera portada, sea del medio que sea | «Viendo» + «Pendientes» | normal |
 | `RecentAnimeButton` | al entrar | las ≤3 de la banda | `urgent=True` |
 | `WatchingAnimeButton` | al entrar | todo «Viendo» | `urgent=True` |
 | `PendingAnimeButton` | al entrar | todo «Pendientes», en el orden de pantalla | `urgent=True` |
@@ -641,7 +604,7 @@ sequenceDiagram
 
 1. **Ninguna vista espera a la red.** Pintan con lo guardado y se corrigen solas; `refresh()` solo
    encola. ✅ Entrar en «Viendo» cuesta lo mismo que en `develop` (414-511 ms frente a 414-471).
-2. **El primer refresco va tras la portada, no en el arranque.** Así no retrasa nada, y cuando el
+2. **El primer refresco va cuando ya ha contestado una portada, no en el arranque.** Así no retrasa nada, y cuando el
    usuario entra en «Viendo» lo normal es que el dato ya esté al día y no haya nada que corregir
    delante de él. Lo que sí hay que evitar es meterlo en `MainWindow.__init__` o en el hilo de carga.
 3. **Un hilo por proveedor, no un hilo por lote.** Dentro de un sitio, de una en una; entre sitios,
@@ -670,6 +633,10 @@ es construir la ficha.
 ⚠️ **La escritura sobrevive a que la vista se vaya.** Si el usuario cambia de vista mientras se piden
 los datos, `__apply()` **igualmente persiste**, y cada suscriptor comprueba `winfo_exists()` antes de
 repintar: la próxima visita leerá el dato bueno.
+
+🆕 *(0.7.0)* **Antes de escribir se anota hasta qué episodio se conocía** (`EpisodeNews.note_known()`): si no, todo lo de un anime
+del que no se sabía nada saldría como nuevo ([14 §7.4](14-manga.md)). Y «Reintentar» perdona a los sitios dados por caídos
+(`ProviderQueue.forget_failures()`).
 
 ⚠️ **No se refresca «Finalizados»**, a propósito: lo terminado casi nunca crece, y serían 24
 peticiones más por arranque.
@@ -1130,6 +1097,7 @@ invalidar: si cambió algo, la BD ya no coincide con lo pintado y la vista se re
 | Nuevos lanzamientos | los estrenos y su subtítulo (`HomeState`) + los `LibraryItem` de «Retomar» |
 | Favoritos · Finalizados · Pendientes | la tupla de sus `LibraryItem` (llevan la ruta del póster) |
 | Viendo | lo anterior + últimos vistos (deciden el panel lateral) + avisos (`LibraryNotice`, solo en el manga) |
+| Inicio 🆕 | lo **pintado**, no lo leído: lo que llega de la red cambia textos en su sitio ([14 §7.5](14-manga.md)) |
 | Buscar | `(anime_id, título, 4 estados)` de toda la biblioteca (deciden los sellos) |
 
 **Se conserva** al volver el texto del buscador local y su filtro, y la página del paginador; el

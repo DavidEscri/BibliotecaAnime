@@ -20,7 +20,6 @@ import customtkinter as ctk
 
 from typing import Dict, List, Optional
 
-from APIs.common.provider_base import ProviderRegistry
 from dataPersistence.library_status import LibraryStatus
 from dataPersistence.userPersistence import UserPersistence
 from gui.components.anime_row import AnimeRow, RowAction
@@ -28,7 +27,7 @@ from gui.components.empty_state import EmptyState, ICON_SIZE as EMPTY_ICON_SIZE
 from gui.components.order_menu import OrderMenu
 from gui.components.status_pill import StatusPill
 from gui.components.view_header import ViewHeader
-from gui.library_item import LibraryItem
+from gui.library_item import LibraryItem, sort_pending
 from gui.media_mode import DestinationKey
 from gui.media_source import LibrarySource
 from gui.theme import Metrics, Theme
@@ -195,21 +194,8 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
         self.__display_items(self.__displayed_items)
 
     def __sort_items(self, items: List[LibraryItem]) -> List[LibraryItem]:
-        """Ordena por el criterio elegido en la cabecera.
-
-        Una obra de la que no se sabe el total no es "corta", es desconocida: va
-        al final en los dos sentidos de la duración.
-
-        :param items: Pendientes a ordenar.
-        :return: Lista ordenada.
-        """
-        if self.__order == UserPersistence.PENDING_ORDER_TITLE:
-            return sorted(items, key=lambda item: ProviderRegistry.normalize_title(item.title))
-
-        known = [item for item in items if item.progress.total]
-        unknown = [item for item in items if not item.progress.total]
-        known.sort(key=lambda item: item.progress.total, reverse=(self.__order == UserPersistence.PENDING_ORDER_LONGEST))
-        return known + unknown
+        """:return: Las mismas obras, por el criterio elegido en la cabecera."""
+        return sort_pending(items, self.__order)
 
     # ------------------------------------------------------------------
     # Lista

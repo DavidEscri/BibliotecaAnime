@@ -78,6 +78,10 @@ tu biblioteca. Para conservarla al actualizar:
   2. Copia la carpeta _internal\resources de la versión anterior, entera, en el
      mismo sitio de la nueva, aceptando reemplazar los ficheros.
 
+Al abrirse, el programa enseña lo que tienes guardado y después pregunta por las
+novedades de lo que sigues: del anime y, si has guardado algún manga, también del
+manga.
+
 Navegar por tu biblioteca funciona sin conexión. Para lo demás (fichas,
 episodios, capítulos y portadas) el programa visita sitios web públicos, igual
 que lo haría tu navegador: esos sitios ven tu dirección IP y qué página pides.
@@ -88,6 +92,10 @@ Además, si usas el manga:
     pregunta al buscar el manga de un anime o el anime de un manga, y al guardar
     un manga en tu biblioteca o abrir uno guardado, para reconocerlo y saber si
     ha terminado. No se le dice quién eres ni qué has leído.
+    También se le pregunta, en segundo plano, por unas 2000 obras que tú no has
+    abierto: las que LeerCapitulo insinúa que son para adultos. Así se sabe
+    cuáles son explícitas, para no enseñarlas. Se hace la primera vez que usas el
+    manga, repartido en varios ratos, y después solo con las nuevas.
   - MangaDex pide a los programas que usan su red de servidores que le cuenten
     cómo ha ido cada página: su dirección, si ha llegado, cuánto pesaba y cuánto
     ha tardado. Solo se envía al leer capítulos de MangaDex.

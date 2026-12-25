@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
-| **Cubre** | los **102** módulos con contenido de `src/` (101 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): ocho trampas nuevas de Tk y CustomTkinter, de la **38** a la **45**, y las reglas **R29** (lo que llega tarde no se pinta en otro medio) y **R30** (las carátulas de manga, aparte). Se amplían la 8, la 11, la 12, la 21 y la 37. **45 trampas y 30 reglas.** Las trampas de los sitios de manga y del lector, en [14](14-manga.md) |
+| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
+| **Cubre** | los **108** módulos con contenido de `src/` (107 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
+| **Última revisión** | 2026-12-25 (**0.7.0**): trampa 46 y regla R30 ampliada. 2026-12-24 (**versión 0.6.0, el manga**): ocho trampas nuevas de Tk y CustomTkinter, de la **38** a la **45**, y las reglas **R29** (lo que llega tarde no se pinta en otro medio) y **R30** (las carátulas de manga, aparte). Se amplían la 8, la 11, la 12, la 21 y la 37. **45 trampas y 30 reglas.** Las trampas de los sitios de manga y del lector, en [14](14-manga.md) |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -226,7 +226,7 @@ esos tres.
 
 ### 11. La purga de pósters borra lo que no está en la lista actual ✅
 
-`download_animes_poster:97-105` y `download_images_progress:155-163` eliminan **todo** fichero del
+`download_animes_poster` elimina **todo** fichero del
 directorio que no corresponda a un anime de la lista recibida.
 
 **Consecuencias verificadas**:
@@ -248,7 +248,7 @@ directorio que no corresponda a un anime de la lista recibida.
 **a) Todo módulo nuevo bajo `src/` va en `hiddenimports`** 📖
 
 Un módulo de `src/` sin declarar compila sin error y revienta con `ModuleNotFoundError` **al
-arrancar el `.exe`**, no al compilar. Hoy son 102 nombres: los 101 módulos de `src/` —todos salvo
+arrancar el `.exe`**, no al compilar. Hoy son 108 nombres: los 107 módulos de `src/` —todos salvo
 `app.py`, que es el script de entrada— y `mpv`, que `load_mpv()` importa dentro de la función. 🔴 **Con el manga el
 síntoma engaña más**: `gui.manga` se importa dentro de una función, así que el `.exe` arrancaría perfecto y fallaría al
 **entrar en el modo manga** o al pulsar «Buscar el manga».
@@ -932,6 +932,11 @@ comparar con la última tecla sin soltar y no atender la misma orden en 0,6 s (`
 **Síntoma**: lo de debajo sale cientos de píxeles más abajo, a veces fuera de la ventana, y parece que no está. Le pasaba a
 «Reintentar» de «Te puede interesar». **Invariante**: `grid_remove()` a la rejilla cuando no hay nada que enseñar.
 
+### 46. `CTkFrame` ya usa `_canvas` y `_draw` ✅
+
+**Síntoma**: una clase que hereda de él y llama así a lo suyo pierde el fondo o revienta al redibujarse, lejos de donde está el
+error. **Invariante**: otros nombres para lo propio; en `CanvasBoard` son `_board` y `_paint`.
+
 ---
 
 ## Reglas que sostienen arreglos
@@ -1156,7 +1161,9 @@ manga. Lo que solo repinta su propia página conservada no lo necesita.
 ### R30. Las carátulas de manga no pasan por `utils.py`
 
 El mismo *slug* es un anime y un manga: `one-piece.jpg` ya es del anime. Las de manga van en `resources/images/manga/` con
-`CoverStore` (`utils/covers.py`), por número de obra. Con las funciones de siempre, la purga de un medio borraría las del
+`CoverStore` (`utils/covers.py`), por `MangaRecord.cover_name`: el número de la obra **y cuándo se creó**. 🔴 Solo con el número,
+una biblioteca nueva, que vuelve a contar desde el 1, hereda las de la anterior: pasó el 2026-12-25
+([14 §4.9](14-manga.md)). Con las funciones de siempre, la purga de un medio borraría las del
 otro (trampa 11) y cada ficha enseñaría la carátula ajena.
 
 ---

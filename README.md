@@ -4,7 +4,7 @@
 
 **Tu biblioteca de anime y manga: tu colección vive solo en tu equipo; el catálogo llega de proveedores web públicos.**
 
-[![Versión](https://img.shields.io/badge/Versi%C3%B3n-0.6.0-informational.svg?style=flat-square)](#)
+[![Versión](https://img.shields.io/badge/Versi%C3%B3n-0.7.0-informational.svg?style=flat-square)](#)
 [![Python Version](https://img.shields.io/badge/Python-3.10+-blue.svg?style=flat-square&logo=python)](https://www.python.org/)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-yellow.svg?style=flat-square)](LICENSE)
 [![OS: Windows](https://img.shields.io/badge/OS-Windows-lightgrey.svg?style=flat-square)](#)
@@ -24,6 +24,7 @@ A diferencia de plataformas como MyAnimeList o Anilist, este proyecto nace con u
 ## Características Principales
 
 - **Tu colección, solo en tu equipo:** La base de datos y las portadas se almacenan en local. Sin cuenta, sin registro y sin telemetría: la aplicación no tiene backend propio y tu biblioteca no sale de tu equipo ([qué sale](#origen-del-contenido)).
+- **«Inicio», lo tuyo de un vistazo:** Al abrir la aplicación ves lo que tienes a medias, lo que ha salido nuevo de lo que sigues y lo que tienes pendiente, del anime y del manga a la vez. Un clic retoma el episodio que toca, o el manga por su página.
 - **Catálogo de varios proveedores:** Los datos de los animes (fichas, episodios y enlaces) se obtienen por *web scraping* de sitios públicos de anime, con selección de proveedor y sistema de reserva si uno falla. **Esta parte sí requiere conexión a internet.**
 - **Rendimiento Nativo:** Una vez guardado un anime, navegar por tu biblioteca y buscar en ella es instantáneo y funciona sin conexión.
 - **Reproductor integrado:** Los episodios se ven dentro de la propia ventana, con pantalla completa, salto al episodio siguiente y marcado automático como visto al terminar. Los servidores que todavía no se pueden reproducir dentro se abren en el navegador.
@@ -124,7 +125,7 @@ MiBibliotecaAnime/
 │   │   │   └── manga_rules.py          # Qué capítulo es cuál, qué obra es cuál y si ha acabado
 │   │   ├── anime/                      # Un cliente de web scraping por sitio: AnimeAV1, JKAnime y AnimeFLV
 │   │   ├── manga/                      # LeerCapitulo, ManhwaWeb, HeavenManga, MangaDex, InManga y AnimeBBG
-│   │   ├── metadata/                   # AniList: qué anime y qué manga son la misma historia
+│   │   ├── metadata/                   # AniList: qué anime y qué manga son la misma historia, y qué obras no enseñar
 │   │   └── resolvers/                  # Del servidor del episodio al vídeo reproducible
 │   │       ├── base.py                 # Contrato común de los resolutores
 │   │       ├── registry.py             # Punto de entrada: elige el resolutor por dominio
@@ -135,6 +136,7 @@ MiBibliotecaAnime/
 │   │   └── userPersistence.py          # Capa de acceso a datos del usuario persistidos (SQLite)
 │   ├── gui/
 │   │   ├── main_window.py              # Ventana principal (CTk)
+│   │   ├── start_view.py               # «Inicio»: lo tuyo de los dos medios
 │   │   ├── anime_window.py             # Vista de detalle de un anime
 │   │   ├── media_source.py             # Lo que una vista pide a su medio, sea anime o manga
 │   │   ├── theme.py                    # Colores, tipografía y medidas de la interfaz
@@ -172,7 +174,7 @@ MiBibliotecaAnime/
 │   │   └── DB_user.db                  # Base de datos SQLite de configuración del usuario (generada en tiempo de ejecución)
 │   └── images/
 │       ├── manga/                      # Carátulas de manga
-│       ├── utils/                      # Iconos de la app (app_icon.ico, loading-image.gif, etc.)
+│       ├── utils/                      # Iconos de la app (app_icon.ico, buscar.png, etc.)
 │       ├── recent_animes/              # Posters en caché de animes recientes
 │       ├── favourite/                  # Posters de animes favoritos
 │       ├── finished/                   # Posters de animes finalizados
@@ -193,7 +195,6 @@ MiBibliotecaAnime/
 
 ## Próximos Pasos
  - Integración con mas servicios de streaming online de anime como MonosChinos2 o TioAnime.
- - Una pantalla de inicio con lo que ves y lees, y lo nuevo de lo que sigues.
  - Identificar el capítulo del manga por el que continuar tras terminar un anime.
  - Avisar de las temporadas nuevas de los animes que ya has terminado.
  - Reproducir dentro de la aplicación los servidores que hoy se abren en el navegador.
@@ -220,7 +221,8 @@ su contenido. Comprueba que el uso que le das es legal donde vives y, si una obr
 - **Correspondencia entre anime y manga**: [AniList](https://anilist.co).
 
 **Qué sale de tu equipo.** Las visitas a esos sitios, como con cualquier navegador. Si usas el manga, además, AniList recibe
-el título o el identificador de la obra que se busca, y MangaDex, cómo ha ido la descarga de cada página que sirve su red,
+el título o el identificador de la obra que se busca, y los de unas 2000 obras que LeerCapitulo insinúa que son para adultos,
+para no enseñar las que lo son; y MangaDex, cómo ha ido la descarga de cada página que sirve su red,
 porque lo piden sus condiciones. Nunca tu biblioteca ni lo que has visto o leído.
 
 ## Licencia

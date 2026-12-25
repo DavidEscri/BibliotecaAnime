@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_catalog.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Lo que dan los sitios de manga: la portada del elegido, las búsquedas en todos a la vez,
@@ -49,7 +49,7 @@ class FeedStatus(Enum):
 
 @dataclass(frozen=True)
 class Feed:
-    """La portada de un sitio, o en qué punto está pedirla."""
+    """La portada de un sitio, o en qué punto está pedirla. Viene entera: lo que no se enseña lo quita quien la pinta."""
 
     provider_id: MangaProviderId
     status: FeedStatus
@@ -140,6 +140,7 @@ class MangaCatalog:
         self.__by_genres: Dict[tuple, Answer] = {}
         #: Obras de las que ya se ha pedido el reparto en tomos.
         self.__volumes_asked: Set[int] = set()
+        self.__state_lock = threading.Lock()
         #: Lo que ha contestado el usuario de dos resultados parecidos: si son la misma obra.
         self.__answers: Dict[FrozenSet[Tuple[MangaProviderId, str]], bool] = {}
 
@@ -192,8 +193,14 @@ class MangaCatalog:
         """Deja al sitio listo para listar y guarda lo aprendido si es nuevo. Sale a la red."""
         answer = self.__provider_mgr.ask(provider_id, "prepare")
         if answer.ok and answer.value:
-            self.__persistence.save_provider_state(provider_id, self.__provider_mgr.get(provider_id).export_state())
+            self.save_provider_state(provider_id)
         return answer
+
+    def save_provider_state(self, provider_id: MangaProviderId) -> None:
+        """Guarda lo que un sitio quiere recordar entre sesiones. Vale desde cualquier hilo."""
+        # De uno en uno: si no, el que lo leyó antes podría escribir el último.
+        with self.__state_lock:
+            self.__persistence.save_provider_state(provider_id, self.__provider_mgr.get(provider_id).export_state())
 
     def __load_feed_worker(self, provider_id: MangaProviderId, first_time: bool) -> None:
         answer = self.__prepare(provider_id) if first_time else None

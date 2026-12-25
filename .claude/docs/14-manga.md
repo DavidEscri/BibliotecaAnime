@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0**): leído entero al publicarlo. Las trampas que son de Tk pasan a [10](10-invariantes-y-trampas.md) (38-45), y lo que comparten las dos fichas, a [06 §8](06-gui-y-vistas.md) |
+| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
+| **Última revisión** | 2026-12-25: §1.11, las obras explícitas que su sitio no marca; antes, §7, «Inicio». 2026-12-24 (**versión 0.6.0**): leído entero al publicarlo. Las trampas que son de Tk pasan a [10](10-invariantes-y-trampas.md) (38-45), y lo que comparten las dos fichas, a [06 §8](06-gui-y-vistas.md) |
 | **Cubre** | `APIs/manga/`, `APIs/metadata/`, los `manga_*` de `APIs/common/`, `dataPersistence/` (los cuatro de manga), `gui/manga/` y sus componentes, `utils/site_client.py` y `utils/covers.py` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -15,12 +15,14 @@ la ficha ([01 I13](01-arquitectura.md)). Aquí está **solo lo que es suyo**.
 |---|---|
 | Añadir un sitio | §1.2 y §1.10 |
 | Saber por qué un sitio ha dejado de funcionar | §1.7, y sus rarezas en §1.6 |
+| Saber por qué una obra no sale, o por qué sale | §1.4 y §1.11 |
 | Saber por qué un capítulo no abre | §2b.6; si es por las páginas, §2.4 |
 | Tocar el lector | §2 (el motor) y §2b (dentro de la aplicación) |
 | Tocar la biblioteca o el progreso | §3 |
 | Una vista, la portada o «Buscar» | §4 |
 | La ficha o la lista de capítulos | §5 |
 | Pasar del anime al manga y al revés | §6 |
+| «Inicio», o el arranque de la aplicación | §7 |
 
 **Palabras**: una *obra* es un manga de la biblioteca, con su número nuestro; un *vínculo*, esa obra en un sitio; la *clave*
 de un capítulo es su número normalizado (§1.5); una *tira*, un capítulo que se lee hacia abajo.
@@ -56,7 +58,7 @@ de un capítulo es su número normalizado (§1.5); una *tira*, un capítulo que 
 ### 1.2 · Reglas de todo proveedor
 
 1. 🔴 **Falla lanzando.** `[]` solo significa que el sitio contestó y no hay. Si el HTML no tiene la forma esperada, `SiteError("parse", …)`: es lo que evita la [trampa 9](10-invariantes-y-trampas.md).
-2. 🔴 **Quita lo que es para adultos**, en listados y en ficha. 🔴 **Solo cuenta lo que el sitio marca como +18** (decisión del usuario, 2026-12-23): un género de `ADULT_GENRES` o un «+18» en el título. `mature`, `smut` o `ecchi` no cuentan.
+2. 🔴 **Quita lo que es para adultos**, en listados y en ficha. 🔴 **Solo cuenta lo que el sitio marca como +18** (decisión del usuario, 2026-12-23): un género de `ADULT_GENRES` o un «+18» en el título. `mature`, `smut` o `ecchi` no cuentan **por sí solos**: si además lo dice AniList, la aplicación la aparta de los listados (§1.11).
 3. 🔴 **Solo capítulos en español.**
 4. Sin red al importar ni al construirse. Toda petición pasa por su `SiteClient`.
 5. Cabeceras: las de ese sitio y ninguna más ([05 §9](05-proveedores-y-scraping.md)).
@@ -96,7 +98,8 @@ de un capítulo es su número normalizado (§1.5); una *tira*, un capítulo que 
 - `export_state()` y `restore_state()` la conservan entre sesiones, en `PROVIDER_STATE` (§3.2).
 - Si sale vacía, **falla**: es preferible quedarse sin portada a enseñarlas.
 - `mature` y `smut` no cuentan: el primero lo llevan Berserk y 20th Century Boys; el segundo, romances corrientes.
-- Lo que el sitio no marca **se enseña**, aunque el título haga sospechar. Es a propósito.
+- Lo que el sitio no marca **se enseña**, aunque el título haga sospechar, salvo lo que averigüe §1.11.
+- 🔴 **`loli` no está en `ADULT_GENRES`, y no hay que añadirlo sin más.** ✅ En LeerCapitulo es un **tema** con 258 obras, y lo llevan *A Certain Magical Index*, *Bakemonogatari* o *Darwin's Game*: sus fichas dejarían de abrirse. *Immoral Guild* lo lleva junto a `adult`, y con eso ya se quita.
 
 En los demás: ManhwaWeb y AnimeBBG los apartan ellos; HeavenManga lo dice en la búsqueda y en la ficha, con sus géneros; InManga no dice nada. 🔴 En **MangaDex** la marca es `pornographic`; `erotica` no lo es, porque la llevan obras como Berserk: se encuentran buscándolas por su nombre y **no salen en portada ni en listados**.
 
@@ -170,6 +173,28 @@ hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar 
 4. Lo que no sea de fiar: `DECLARES_STATUS`, `DATES_ARE_REAL`, `CLEAN_WEBSITE`, `LARGE_CATALOGUE`.
 5. Una línea en `MangaHub.__init__` y otra en `hiddenimports`.
 6. Probarlo con `arnes/proveedores2.py` (`guardado`, `fallos`, `pares` y `red`), y **mirar los títulos y las páginas**: los dos fallos de identidad que ha habido salieron así.
+
+### 1.11 · Las explícitas que su sitio no marca
+
+🔴 **LeerCapitulo tiene cientos de obras pornográficas marcadas solo como `ecchi` o `smut`**, las mismas etiquetas que llevan obras corrientes. La regla la aprobó el usuario el 2026-12-25 y acierta sus 23 veredictos (`investigacion/adultos/`):
+
+> No se enseña lo que está en el catálogo `smut` o `ecchi` de LeerCapitulo si en AniList hay obras con **ese título exacto**, que no sean novela, y **todas** son `isAdult` y además **coreanas** o con el género **`Hentai`**. Si no la tiene, si no hay acuerdo o si aún no se ha preguntado, **se enseña**.
+
+| Pieza | Qué hace |
+|---|---|
+| `LeerCapitulo.refresh_suspects()` · `suspects()` · `settle_suspect()` | Da las sospechosas y recuerda lo averiguado. Un catálogo por llamada, cada 7 días. ✅ 1896 obras en 75 peticiones: 743 manhwa (28) y 1153 manga (47). Los manhua no se miran |
+| `APIs/metadata/adult_rules.py` | La regla, **pura**: `judge()` y `titles_to_ask()` |
+| `AniListClient.ratings()` · `has_room()` | Pregunta por un título. 🔴 **El puente manda**: quien no tiene prisa espera mientras haya otra pregunta en marcha o queden 8 peticiones o menos en el minuto |
+| `gui/manga/adult_filter.py` | `AdultFilter`, sin interfaz: un hilo que va averiguando, y `hides()`, que no sale a la red |
+
+- **Orden**: lo que se tiene delante, los catálogos de uno en uno, y el resto. Si por el título del listado no aparece, se pide su ficha y se prueba con el original y con uno en letras latinas.
+- **Empieza al ver la portada del manga o al buscar**, no al abrir la aplicación. ✅ Sin entrar en el manga, ni una petición.
+- ✅ **Lo que cuesta la primera vez**: lo coreano de la portada desaparece a los 40 s y lo japonés, a los 2 min. El resto va a unas 17 obras por minuto: ⚠️ calculado, unas 2 h con la aplicación abierta, que se reparten entre sesiones, y unas 900 fichas de LeerCapitulo.
+- Se guarda en `PROVIDER_STATE` cada 10 respuestas y al cerrar, también el «no está». Eso solo se vuelve a preguntar a los 30 días, y si se tiene delante.
+- Tres fallos seguidos lo paran 10 minutos. Mientras, todo se enseña.
+- 🔴 **Se filtra al pintar, nunca en el proveedor ni en `MangaCatalog`**: `Feed` viene entera, porque el refresco de la biblioteca deduce de ella qué no ha cambiado, y `find_in_site()` tiene que encontrar una guardada que cambie de id. Por eso tampoco lanza `AdultContentError`: **una guardada se abre, se refresca y se lee igual**, aunque no salga en la portada ni en «Buscar».
+- **En los demás sitios** se quita la que `same_work()` da por la misma, y un resultado juntado de varios se quita entero. ⚠️ Una que allí se llame de otra manera se sigue viendo.
+- Se comprueba con `arnes/gui_filtro.py` (sin red), `arnes/filtro_real.py` (con red; deja la lista de lo que quita) e `investigacion/adultos/comprobar_filtro.py` (la regla contra los veredictos).
 
 ---
 
@@ -400,7 +425,7 @@ Las que muerden aquí y son de Tk: teclas repetidas ([trampa 44](10-invariantes-
 | `CHAPTER_PROGRESS` | capítulo que se ha abierto | `work_id, chapter_key` |
 | `LATEST_SEEN` | obra vista en una portada; se olvida a los 3 días | `provider_id, manga_id` |
 | `MEDIA_LINKS` | pareja anime-manga, o constancia de que no la hay (§6.4) | `anime_provider_id, anime_id, target` |
-| `PROVIDER_STATE` | proveedor (§1.4) | `provider_id` |
+| `PROVIDER_STATE` | proveedor (§1.4 y §1.11) | `provider_id` |
 
 🔴 **El progreso cuelga de `MANGAS.id` y del número de capítulo**, nunca del id de un sitio. Por eso `relocate_link()`, `save_link()` y `remove_link()` no lo tocan. ✅ Comprobado cambiando ids, sumando sitios y separando el principal.
 
@@ -507,7 +532,7 @@ $env:BIBLIOTECA_MANGA = "0"; python src/app.py
 ### 4.3 · Quien no entra no paga nada
 
 🔴 **`MainWindow.__open_manga()` es el único `import` de `gui.manga` en todo el código**, y va en un hilo. Se llega a él al
-entrar en el modo o al pulsar «Buscar el manga» en la ficha de un anime. Hasta entonces no se importa ningún módulo de manga, no existen `DB_Mangas.db` ni `resources/images/manga/` y no se pide nada. ✅ Comprobado con `sys.modules` y contando peticiones, tras recorrer las seis vistas de
+arrancar **si ya hay alguna obra guardada** (§7.2), al entrar en el modo o al pulsar «Buscar el manga» en la ficha de un anime. Hasta entonces no se importa ningún módulo de manga, no existen `DB_Mangas.db` ni `resources/images/manga/` y no se pide nada. ✅ Comprobado con `sys.modules` y contando peticiones, tras recorrer las seis vistas de
 anime: encendido y sin entrar son 14 ventanas de Tk más (el selector) y la misma memoria.
 
 Primera entrada: la barra cambia ya y la página dice «Abriendo tu biblioteca de manga…» → en un hilo, `MangaHub(main_window)` → de vuelta en Tk, `build_context()` y la vista que se haya pulsado entretanto → la portada pinta **lo tuyo** → se pide lo del sitio.
@@ -554,7 +579,9 @@ Al entrar en la portada, «Leyendo» o «Pendientes». «Finalizados», no.
 
 ### 4.9 · Carátulas
 
-`resources/images/manga/library/<obra>.jpg` y `catalog/<sitio>_<huella del id>.jpg`. 🔴 **Nunca con las funciones de `utils.py`**: `one-piece.jpg` es del anime, y sus purgas borran lo que no está en la lista. `library/` no se borra sola; `catalog/`, a los 14 días sin usarse.
+`resources/images/manga/library/<obra>_<cuándo se creó>.jpg` (`MangaRecord.cover_name`) y `catalog/<sitio>_<huella del id>.jpg`. 🔴 **Nunca con las funciones de `utils.py`**: `one-piece.jpg` es del anime, y sus purgas borran lo que no está en la lista. `library/` no se borra sola; `catalog/`, a los 14 días sin usarse.
+
+🔴 **El número de la obra no basta para nombrarla**: si se borra o se cambia `DB_Mangas.db`, la nueva vuelve a contar desde el 1 y hereda las carátulas de la otra. ✅ Pasó el 2026-12-25: *Kanojo, Okarishimasu*, la obra 2, salía con la de *Callate dragona malvada…*. Las que dejó la 0.6.0, solo con el número, las renombra `CoverStore.rename_numbered()` al abrir el modo, y solo si no son anteriores a la obra; las demás ni se usan ni se borran.
 
 Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403 o un 429 deja de pedirlas a ese sitio 30 minutos. A una obra guardada sin carátula se le busca una al enseñarla, y se ve en la visita siguiente. Si su sitio no la da, vale la de cualquiera de los demás (`ChapterRefresher`), y en la ficha sale en cuanto llega.
 
@@ -567,6 +594,7 @@ Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403
 | Búsqueda | 1 por sitio | Igual, dentro del cerrojo de la búsqueda, para que lleguen en orden |
 | Carátulas | 1 que reparte entre 4 | Igual |
 | Refresco | 1 por sitio (`ProviderQueue`) | `after(0, …)` |
+| Obras explícitas (§1.11) | 1, mientras quede algo que averiguar | `MangaHub.post()`, solo si hay que quitar algo que se tiene delante |
 | Guardar el último modo | 1, **sin** `daemon` | No |
 
 Escriben en la BD desde un hilo solo `save_latest()` y `save_provider_state()`, que no leen antes de escribir. Todo lo demás, desde Tk.
@@ -822,3 +850,90 @@ No está hecho. **Falta un dato**: en qué capítulo acaba cada temporada. Lo pu
 ### 6.10 · Probarlo
 
 `.claude/plan-manga/arnes/`: `puente13.py informe`, las reglas contra las respuestas guardadas. `gui_puente.py`, la app: `cruces`, `ida`, `vuelta`, `corregir` (y otra vez con `--sigue`, tras reiniciar), `caida`, `identidad`, `pereza`, `reparto` y `fugas`, sin red y a la vez; `real`, con ella.
+---
+
+## 7. «Inicio»: lo tuyo de los dos medios
+
+Lo primero que se ve al arrancar, para todos. Es **una vista para los dos medios** y no cambia el que está puesto: solo lo hace abrir algo del otro.
+
+### 7.1 · Las piezas
+
+| Módulo | Qué es |
+|---|---|
+| `gui/start_view.py` | `StartView`: junta lo de las bibliotecas que haya y lo pinta. **No importa nada del manga**: recibe su fuente con `add_library()` |
+| `gui/components/start_boards.py` | `ResumeBoard`, `NewsBoard` y `PendingBoard`: las tres partes, en tres lienzos |
+| `gui/components/canvas_board.py` | `CanvasBoard`: la base de los lienzos de tarjetas (escala, tema, resalte, clic). También la de `ReleaseSection` (§4.5) |
+| `gui/episode_news.py` | `EpisodeNews`: hasta qué episodio conocías cada anime |
+| `LibrarySource.start_content()` | Lo que pone cada biblioteca: `StartContent`, con las frases hechas. `check_news()` mira si ha salido algo de lo que se sigue |
+
+### 7.2 · El arranque
+
+🔴 **«Inicio» no espera a la red.** `MainWindow.__open_libraries()` lee lo guardado en un hilo → `__on_libraries_open()` coloca la barra y pinta → `__request_home()` pide la portada del medio en uso → su respuesta llega a `StartView.set_connection()` → si han contestado, `check_news()` de cada biblioteca.
+
+- **El manga se abre al arrancar solo si hay alguna obra** (`has_mangas()`, que mira la BD en modo de solo lectura) o si es el medio en uso. Cuesta ~0,2 s. 🔴 Quien no lee manga no importa, no crea y no pide nada; en su sitio ve una invitación.
+- Ya no hay pantalla de carga con GIF: si tarda más de 0,4 s, dice «Abriendo tu biblioteca…».
+- La portada del anime se ve al ir a ella; si aún no ha llegado, «Pidiendo los estrenos…».
+
+### 7.3 · Qué sale en cada parte
+
+| Parte | Qué entra | Orden | El clic |
+|---|---|---|---|
+| Sigue donde lo dejaste (6) | Anime en «Viendo», o abierto hace poco y sin sección excluyente, con algo por ver. Manga abierto alguna vez, o en «Leyendo», con algo por leer | `last_opened_media`; detrás, lo demás, por turnos entre los dos medios | El episodio que toca · el lector, por su página |
+| Ha salido algo nuevo (3 por medio) | Lo de «Viendo» / «Leyendo» y «Pendientes» | Lo que sigues delante | La ficha |
+| Pendientes de empezar (las que quepan) | «Pendientes», sin lo que ya sale arriba | El de esa pestaña, por turnos | La ficha |
+
+La ✕ sale en lo empezado **sin guardar**: `set_resume_hidden()`, que no borra por dónde ibas.
+
+### 7.4 · «Nuevo» es nuevo para ti
+
+- **Manga**: los números mayores que `seen_until` y sin leer.
+- **Anime**: `seen_anime_episodes`, en `USER_SETTINGS`: el **último número de episodio** que había al abrir la ficha, por `anime_id`. `DB_Animes.db` no se toca.
+- 🔴 De un anime del que no se sabe nada, lo que hay hoy **se da por conocido** (`note_known()`), y hay que anotarlo **antes** de refrescarlo. Por eso la primera vez no se anuncia nada, ni al mudar una fila a otro sitio.
+- Lo que deja de seguirse se olvida. Abrir la ficha lo apaga (`mark_seen()`).
+
+### 7.5 · Nada se mueve
+
+🔴 Lo que llega de la red cambia textos y sellos **en su sitio**: ni el alto de nada, ni qué tarjetas hay, ni su orden. Lo que no quepa así —una obra que estaba al día y vuelve a tener algo— se ve en la visita siguiente. El alto de las novedades se decide **al pintar** (`news_rows`: las filas que hagan falta, una como poco) y no cambia hasta la visita siguiente: si llegan más, sale «y 2 más». Solo mueven algo la franja de «Sin conexión» y lo que hace el usuario.
+
+La firma de la vista es lo **pintado**, no lo leído: si no coinciden, al volver se rehace.
+
+### 7.6 · Peticiones
+
+| ✅ Quién | Al arrancar |
+|---|---|
+| Solo anime | Las de la 0.6.0, las mismas |
+| Los dos medios | Las de su medio y, detrás, lo que se sigue **del otro**, que antes se miraba al entrar en él: una por anime, o una portada y 12 obras como mucho |
+
+Lo de siempre: 30 minutos sin repetir, y el manga lo recuerda entre sesiones (`checked_at`).
+
+**Sin conexión**: lo dicen los tres sitios de anime, o el de la portada de manga si no contesta. Entonces no se pregunta a nadie más: dos fallos darían por caído a cada sitio media hora. «Reintentar» los perdona a todos (`forget_failures()`).
+
+### 7.7 · Medidas
+
+✅ 2026-12-25, 4 núcleos, sin red, alternando con la 0.6.0. Desde que se empieza a crear la ventana hasta ver la primera vista:
+
+| | 0.6.0 | Con «Inicio» |
+|---|---|---|
+| Solo anime | 1,6 s | **0,9 s** |
+| Los dos medios, en anime | 1,5-1,9 s | **0,9-1,2 s** |
+| Los dos medios, en manga | 1,2 s | 1,0-1,2 s |
+| Solo anime, con 400 ms por petición | 2,5 s | **0,8 s** |
+| Ventanas de Tk | 356 (276 en manga) | 243 |
+| Peticiones: solo anime · los dos, en anime · los dos, en manga | 41 · 41 · 27 | 41 · 51 · 46, sin imágenes en los dos últimos |
+
+⚠️ El `.exe` y el disco en frío, sin medir. Con red, ✅ una vez: 45 páginas, ningún rechazo.
+
+### 7.8 · Trampas
+
+| Trampa | Síntoma | Qué se hace |
+|---|---|---|
+| `CTkFrame` ya tiene `_canvas` y `_draw` | Heredar de él con esos nombres pisa su fondo | En `CanvasBoard` son `_board` y `_paint` |
+| Supermuestrear entero el fondo de una tarjeta | 25 ms cada tamaño | Solo las esquinas; lo de en medio se estira |
+| Tk atiende lo que llega de un hilo antes que a dibujar | Con la red rápida, 35 respuestas delante de la primera pantalla | `HOME_REQUEST_DELAY_MS`: la red se pide con «Inicio» ya dibujado |
+| Con el equipo muy cargado, el bucle de Tk empieza más de 1 s después que el hilo de arranque ([regla R26](10-invariantes-y-trampas.md)) | La ventana, tapada para siempre | El hilo insiste (`STARTUP_ATTEMPTS`) |
+| Mirar lo que se sigue con cada portada que llega | Cambiar de proveedor pide de más | `set_connection()` solo lo hace al conectar |
+| Reintentar y que falle igual: para la firma no ha cambiado nada | El botón se queda en «Probando…» | `set_connection()` rehace la franja aunque el motivo sea el mismo |
+
+### 7.9 · Probarlo
+
+`.claude/plan-manga/arnes/gui_inicio.sh`: `seguir`, `nuevo` (y su reinicio), `mudanza`, `pereza`, `caida`, `navegar` y `fugas`, sin red y a la vez; `gui_inicio.py fotos`, las capturas. `arranque.py`, los tiempos, a solas.
