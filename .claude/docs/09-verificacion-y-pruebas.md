@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): §6n nuevo (el arnés del manga), §6m con lo que ha engañado durante el plan, §4 arreglado —su script ya no funcionaba—, §7.9 con la ficha de hoy y **§7.14**, el checklist del manga |
+| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
+| **Última revisión** | 2026-12-25 (**0.7.0**): §1 y §7.1 con el arranque nuevo, §6m con lo que ha engañado y §6n con el arnés nuevo. 2026-12-24 (**versión 0.6.0, el manga**): §6n nuevo (el arnés del manga), §6m con lo que ha engañado durante el plan, §4 arreglado —su script ya no funcionaba—, §7.9 con la ficha de hoy y **§7.14**, el checklist del manga |
 | **Cubre** | procedimiento; scripts ejecutados el 2026-07-28 contra el código de `src/` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -37,9 +37,8 @@ este documento asumen la raíz del repo.
 
 `.vscode/launch.json` y `tasks.json` ya lo lanzan con el intérprete de `biblio_anime_env/`.
 
-✅ **Resultado esperado** (verificado el 2026-07-28): GIF de carga con barra de progreso →
-0 %→40 % (BD) → 90 % → 100 % (pósters) → rejilla de recientes y sidebar visible. Título de ventana
-«**Mi Biblioteca**» — perdió el «de Anime» en la fase 1 del rediseño. Único mensaje en consola:
+✅ **Resultado esperado** (2026-12-25): en ~1 s, la ventana «**Mi Biblioteca**» con la barra lateral e «Inicio» pintado con lo
+guardado. Los estrenos y las novedades llegan después. En consola puede salir:
 
 ```
 No se pudo borrar la imagen Chi.: [WinError 2] El sistema no puede encontrar el archivo
@@ -913,7 +912,7 @@ y `navigate_to()`, sin teclas ni clics—, más esto, **antes de importar la GUI
 | Tiempo de cada petición, por sitio e hilo | envolver `requests.adapters.HTTPAdapter.send` |
 | Handshakes TCP + TLS | envolver `urllib3.connection.HTTPSConnection.connect` y contar por `host` |
 | Que todas lleven timeout | anotar `kw.get("timeout")` en el envoltorio de `send` |
-| Precarga, pósters del arranque y refresco | envolver `MainWindow._MainWindow__preload_recent_animes_info`, `gui.main_window.download_images_progress` y `EpisodeRefresher._EpisodeRefresher__work` |
+| Precarga, pósters del arranque y refresco | envolver `MainWindow._MainWindow__preload_recent_animes_info`, `utils.utils.download_animes_poster` y `EpisodeRefresher._EpisodeRefresher__work` |
 | Pasos a Python del `<Configure>` de la raíz | envolver `MainWindow._MainWindow__on_window_configure` y `ctk.CTk._update_dimensions_event` **en la clase**, antes de crear la ventana |
 
 Para que el arranque **baje pósters de verdad**, vaciar `recent_animes/` en la copia. Esperar a que
@@ -990,6 +989,8 @@ script, **qué no mide** y si está validado. ⚠️ `.claude/plan-manga/` no va
 | Solo la ficha de anime | `gui_ficha.sh` |
 | El gestor de anime, sin red | `foto_anime.py` (sustituye al script de §4 para comparar dos versiones) |
 | La aplicación en el modo manga, sin red | `gui_manga.py`, `gui_ficha_manga.py`, `gui_lector.py`, `gui_sitios.py`, `gui_puente.py`, `gui_estado.py`, `gui_paginas.py` |
+| «Inicio», el filtro +18 y las carátulas, sin red 🆕 | `gui_inicio.sh`, `gui_filtro.py` y `gui_caratulas.py` |
+| Todo el manga de una vez 🆕 | `todo_manga.sh` (~6 min) |
 | Lo mismo contra los sitios de verdad | el modo `real` de cada uno. **Es el que encontró los fallos de identidad** |
 | Una caja de arena con 18 mangas de ejemplo, para usarla con las manos | `probar.py` |
 
@@ -1059,6 +1060,10 @@ Guarda el método de entrega (`deliver`), y con él `self`: la ficha.
 | Una caja de arena reutilizada | «Leído · 44 de 89» en vez de 41 | Borrarla al empezar |
 | Una respuesta guardada envejece | Una portada sin «Ayer» | Ver si falla también sin el cambio |
 | Esperar a «que haya panel» | Encuentra el de la ficha anterior | Esperar a que sea **otro** |
+| Un comparador al que le faltan las dos carpetas 🆕 | «0 distintos», y parece que todo está igual | Cero ficheros es un fallo |
+| El equipo ocupado por otra cosa 🆕 | Los tramos agotan su tope, también con el código de antes | `ALAVEZ=2 ARNES_TOPE=200`, y repetir con el código de antes |
+| El arnés sale del bucle de Tk entre tramos, y `after()` desde un hilo se rinde al segundo 🆕 | Una respuesta que a veces no llega: parece un fallo de la aplicación | `app_manga.py` insiste |
+| La caja de arena copia la biblioteca **real** 🆕 | Una prueba falla o pasa según lo que tenga guardado el usuario ese día | Comparar siempre con el código de antes, el mismo día |
 | Medir en un disco que no es el de la aplicación | 5 ms en C:, 125 en D:, que es mecánico | Medir donde vive la aplicación |
 
 ## 7. Checklist de regresión manual por vista
@@ -1081,19 +1086,17 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
 | Biblioteca | con datos · **vacía** (los estados vacíos solo se ven así) |
 
 ### 7.1 Arranque
-- [ ] GIF + barra avanzan 0→40→90→100 %.
-- [ ] La barra lateral aparece **solo** al terminar la carga.
-- [ ] 🆕 **El fondo del arranque es uno solo, y el mismo que el de la portada.** Ni recuadro gris
-      alrededor del GIF, ni banda vertical a la izquierda. Es la
-      [regla R7](10-invariantes-y-trampas.md), y **a ojo se falla**: capturar la ventana y muestrear
-      píxeles. Todo punto de fondo debe dar `#14161A` en oscuro y `#F4F5F7` en claro.
-- [ ] 🆕 **La pantalla de carga desaparece**. Si se queda tapando la portada, `__on_startup_loaded()` no la retira en alguna salida.
-- [ ] 🔴 **Sin conexión**: sale el aviso, **la pantalla de carga se retira igual** y la portada
-      muestra su estado vacío con «Reintentar». Es el caso que nadie prueba y el que estuvo roto.
-- [ ] 🆕 La barra recuerda si la dejaste plegada (`sidebar_collapsed` en `DB_user.db`).
+- [ ] 🆕 Se abre en **«Inicio»**, en ~1 s, con lo guardado y sin esperar a la red.
+- [ ] 🆕 Con la red en marcha, **nada cambia de sitio**: solo textos y sellos.
+- [ ] 🆕 Un clic en una tarjeta retoma: el episodio que toca, o el manga por su página.
+- [ ] 🆕 Sin ningún manga guardado: ni `DB_Mangas.db` ni una petición a esos sitios, y una invitación en su lugar.
+- [ ] **El fondo es uno solo** mientras se abre ([regla R7](10-invariantes-y-trampas.md)). A ojo se falla: muestrear píxeles;
+      `#14161A` en oscuro y `#F4F5F7` en claro.
+- [ ] 🔴 **Sin conexión**: «Inicio» sale entero, dice que no la hay y deja reintentar.
+- [ ] La barra recuerda si la dejaste plegada (`sidebar_collapsed` en `DB_user.db`).
 
 ### 7.2 Barra lateral
-- [ ] Los seis destinos en este orden: Nuevos lanzamientos · Favoritos · Viendo · Pendientes ·
+- [ ] «Inicio» y los seis destinos de siempre, en este orden: Inicio · Nuevos lanzamientos · Favoritos · Viendo · Pendientes ·
       Finalizados · Buscar. **Ninguno lleva la palabra «Anime»**.
 - [ ] El activo tiene fondo `CARD` y la barrita de 2 px en `ACCENT` a la izquierda.
 - [ ] 🔴 **Los seis se ven**. Si salen en blanco, es la [trampa 16](10-invariantes-y-trampas.md).

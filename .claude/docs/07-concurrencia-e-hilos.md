@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): §1 rehecho con los hilos de hoy, §6 agrupado y sin contar línea a línea. **Los hilos del manga están en [14](14-manga.md)**: §2.5 (el lector), §4.10 (las vistas), §5.6 (la ficha) y §6 (el puente) |
+| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
+| **Última revisión** | 2026-12-25 (**0.7.0**): §1, los hilos del arranque, de `EpisodeNews` y de `AdultFilter`. 2026-12-24 (**versión 0.6.0, el manga**): §1 rehecho con los hilos de hoy, §6 agrupado y sin contar línea a línea. **Los hilos del manga están en [14](14-manga.md)**: §2.5 (el lector), §4.10 (las vistas), §5.6 (la ficha) y §6 (el puente) |
 | **Cubre** | `src/gui/**` y `src/utils/**`, salvo `src/gui/manga/**` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -24,8 +24,8 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 |---|---|---|---|
 | 1 | `MainWindow.__reload_recent_animes` | recargar la portada al cambiar de proveedor. Con generación | ✅ |
 | 2 | `MainWindow.__on_recent_animes_reloaded` | precargar las fichas tras la recarga | — |
-| 3 | `MainWindow.show_loading_screen` | el arranque: BD, red y disco. Arrancando en manga, abre lo suyo y no pide nada de anime | ✅ |
-| 4 | `MainWindow.__on_startup_loaded` | precargar las fichas de los estrenos | — |
+| 3 | `MainWindow.__open_libraries` 🆕 | el arranque: leer la biblioteca, y abrir la de manga si hace falta. **Sin red** | ✅, insistiendo |
+| 4 | `EpisodeNews` 🆕 | guardar hasta qué episodio se conocía cada anime. **Sin `daemon`** | — |
 | 5 | `AnimeCatalogSource.__load_and_show` | la ficha de un estreno o de un resultado de búsqueda | ✅ |
 | 6 | `ProviderQueue.add` | **uno por proveedor**, que termina al vaciar su cola. Lo usan `EpisodeRefresher` y `ChapterRefresher` | ✅ |
 | 7 | `AnimeCatalogSource.search` | buscar **y bajar las carátulas** en el mismo hilo | ✅ |
@@ -45,6 +45,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 | 21 | `AnimeWindowViewer.__open_related` · `open_found_anime` | la ficha de un relacionado, o de un anime que ha encontrado el puente | ✅ |
 | 22 | `RecommendationsTab` | la búsqueda de «Te puede interesar» | ✅ |
 | 23 🆕 | `MainWindow.__ensure_manga` | importar `gui.manga` y abrir su biblioteca, **una vez** | ✅ |
+| 25 🆕 | `AdultFilter` | averiguar qué obras no enseñar, mientras quede algo ([14 §1.11](14-manga.md)) | ✅ |
 | 24 🆕 | `MainWindow.fill_manga_panel` | mirar en `DB_Mangas.db`, de solo lectura, si ese anime ya se cruzó. Solo si la BD existe | ✅ |
 
 > 🆕 **#12, #13, #14, #21 y #22 llevan número de petición.** ⚠️ **#18 y #19 no**: `FranchiseService`
@@ -55,9 +56,9 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 > ([03 §8 y §13](03-flujos-de-ejecucion.md)). Es la misma idea que la generación de la recarga de
 > recientes (#1).
 
-Más **dos `ThreadPoolExecutor(max_workers=8)`** para pósters:
+Más **un `ThreadPoolExecutor(max_workers=8)`** para pósters:
 
-`utils.download_animes_poster` y `utils.download_images_progress`.
+`utils.download_animes_poster`.
 
 ### 1b. El hilo que no es nuestro: eventos de mpv 🆕 *(2026-10-20)*
 
@@ -190,7 +191,6 @@ de resolver, y la ficha enseña «Cargando las librerías del reproductor» hast
 | Operación | Hilo | Anclaje |
 |---|---|---|
 | `mainloop()` y todos los callbacks de widget | 🖥️ UI | `app.py:14` |
-| Animación del GIF (`after(100, …)`) | 🖥️ UI | `main_window.py` |
 | Carga inicial de la BD (`load_animes`) | 🧵 daemon | `main_window.py` |
 | `get_recent_animes()` | 🧵 daemon | `main_window.py` |
 | Descarga de pósters de recientes | ⚙️ pool (8) | `utils.py` |
@@ -304,6 +304,8 @@ de resolver, y la ficha enseña «Cargando las librerías del reproductor» hast
 
 ### C1 — Widgets Tk manipulados desde hilos daemon 📖 ✅ *(resuelta 2026-10-21)*
 
+> *(Escrito para el arranque de entonces; desde la 0.7.0 es otro, §1 nº 3, y tampoco toca Tk desde el hilo.)*
+>
 > ✅ **Resuelta el 2026-10-21.** El arranque deja en el hilo daemon solo la BD, la red y el disco;
 > el progreso llega por un callback que pinta la barra con `after(0, …)`, y retirar la pantalla de
 > carga, el aviso y `show_frame()` van en `__on_startup_loaded()`, en el hilo de Tk. ✅ Medido: la
