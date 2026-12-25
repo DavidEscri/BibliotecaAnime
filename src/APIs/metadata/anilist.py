@@ -1,5 +1,6 @@
 """
-anilist.co, por su API pública de GraphQL: qué anime y qué manga son la misma historia.
+anilist.co, por su API pública de GraphQL: qué anime y qué manga son la misma historia, y
+qué obras son para adultos.
 
 Particularidades del servicio:
 - Unas 30 peticiones por minuto; lo que queda y cuándo se renueva lo dice en sus cabeceras.
@@ -13,7 +14,7 @@ Solo se le manda el título o el identificador de una obra.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.metadata"
 __module__ = "anilist.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import threading
@@ -35,6 +36,7 @@ USER_AGENT = "MiBiblioteca/0.6"
 _NODE = ("id idMal type format status title{romaji english native} synonyms popularity "
          "startDate{year month} coverImage{large}")
 _STAFF = "staff(perPage:6){edges{role node{name{full}}}}"
+_RATING = "isAdult countryOfOrigin format genres title{romaji english native} synonyms"
 _MEDIA = f"{_NODE} {_STAFF} relations{{edges{{relationType(version:2) node{{{_NODE} {_STAFF}}}}}}}"
 
 #: Papeles de quien escribe y de quien dibuja una obra. Traductores, rotulistas y ayudantes no son ninguno.
@@ -112,6 +114,17 @@ class MediaNode:
                          external_ids=ExternalIds(anilist=self.id, mal=self.mal_id))
 
 
+@dataclass(frozen=True)
+class MediaRating:
+    """Lo que dice AniList de para quién es un manga o una novela, y los títulos con los que reconocerlo."""
+    titles: Tuple[str, ...]
+    is_adult: bool
+    #: Código de dos letras: «JP», «KR»…
+    country: Optional[str] = None
+    format: Optional[str] = None
+    genres: Tuple[str, ...] = ()
+
+
 class AniListClient:
     """Pregunta a AniList. Todos los métodos salen a la red en el hilo que llama y lanzan SiteError si no puede contestar."""
 
@@ -119,11 +132,20 @@ class AniListClient:
     REQUEST_SPACING_S: float = 2.1
     #: Espera tras un «demasiadas peticiones» que no diga cuánto.
     DEFAULT_PAUSE_S: float = 60
+    #: Peticiones de cada minuto que lo que no corre prisa deja libres para lo demás.
+    RESERVED: int = 8
+    #: Lo que tarda en renovarse la cuenta de peticiones.
+    LIMIT_WINDOW_S: float = 60
 
     def __init__(self):
         self.__client = SiteClient(API_URL, USER_AGENT, spacing_s=self.REQUEST_SPACING_S)
         self.__lock = threading.Lock()
         self.__paused_until: float = float("-inf")
+        #: Preguntas que alguien está esperando ahora mismo.
+        self.__urgent: int = 0
+        #: Las que quedan en este minuto y desde cuándo se cuenta.
+        self.__remaining: int = self.RESERVED + 1
+        self.__window_at: float = float("-inf")
         #: Lo ya preguntado en esta sesión. Cambia tan poco que no merece caducar.
         self.__answers: Dict[Tuple[str, str], Any] = {}
 
@@ -139,6 +161,24 @@ class AniListClient:
     def search(self, title: str, media: MediaType) -> List[MediaNode]:
         """:return: Las obras de ese medio que se parecen al título, con sus relaciones. Siempre sale algo: hay que comparar."""
         return self.__remember((media.value, title), lambda: self.__search(title, media))
+
+    def ratings(self, title: str) -> List[MediaRating]:
+        """Los mangas y novelas que se parecen a un título, con lo que hace falta para saber si son para adultos.
+
+        No corre prisa: quien pregunte por muchos tiene que esperar a has_room() cada vez.
+        """
+        data = self.__post("query($s:String){Page(perPage:10){media(search:$s,type:MANGA){" + _RATING + "}}}", {"s": title})
+        try:
+            return [_to_rating(raw) for raw in data["Page"]["media"]] if data is not None else []
+        except (KeyError, TypeError, ValueError) as exc:
+            raise SiteError("parse", "contesta algo que no se entiende") from exc
+
+    def has_room(self) -> bool:
+        """:return: Si se puede preguntar ya algo que no corre prisa sin quitarle el sitio a lo que sí."""
+        with self.__lock:
+            moment = time.monotonic()
+            return (not self.__urgent and moment >= self.__paused_until
+                    and (self.__remaining > self.RESERVED or moment - self.__window_at > self.LIMIT_WINDOW_S))
 
     def __remember(self, key: Tuple[str, str], ask: Callable[[], _T]) -> _T:
         if key not in self.__answers:
@@ -161,6 +201,16 @@ class AniListClient:
             raise SiteError("parse", "contesta algo que no se entiende") from exc
 
     def __ask(self, query: str, variables: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Como __post(), pero apartando mientras tanto lo que no corre prisa."""
+        with self.__lock:
+            self.__urgent += 1
+        try:
+            return self.__post(query, variables)
+        finally:
+            with self.__lock:
+                self.__urgent -= 1
+
+    def __post(self, query: str, variables: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """:return: Los datos, o None si lo que se pide no existe."""
         with self.__lock:
             if time.monotonic() < self.__paused_until:
@@ -184,15 +234,31 @@ class AniListClient:
             self.__paused_until = time.monotonic() + seconds
 
     def __note_limit(self, response: requests.Response) -> None:
-        """Si era la última petición que quedaba en este minuto, no se pide más hasta que se renueve."""
-        if response.headers.get("X-RateLimit-Remaining") == "0":
+        """Anota cuántas peticiones quedan en este minuto. Si era la última, no se pide más hasta que se renueve."""
+        remaining = response.headers.get("X-RateLimit-Remaining", "")
+        if remaining.isdigit():
+            with self.__lock:
+                previous, self.__remaining = self.__remaining, int(remaining)
+                # Si quedan más que antes es que la cuenta se ha renovado. Si debía haberlo hecho y no, se espera otro tanto.
+                if self.__remaining > previous or time.monotonic() - self.__window_at > self.LIMIT_WINDOW_S:
+                    self.__window_at = time.monotonic()
+        if remaining == "0":
             self.__pause(self.DEFAULT_PAUSE_S)
 
 
-def _to_node(raw: Dict[str, Any]) -> MediaNode:
+def _titles(raw: Dict[str, Any]) -> List[str]:
+    """:return: Todos los títulos de una obra sin repetir, con el romanizado, el inglés y el original delante."""
     names = raw["title"]
-    titles = [title for title in (names["romaji"], names["english"], names["native"], *(raw["synonyms"] or [])) if title]
-    titles = list(dict.fromkeys(titles)) or [""]
+    titles = (names["romaji"], names["english"], names["native"], *(raw["synonyms"] or []))
+    return list(dict.fromkeys(title for title in titles if title))
+
+
+def _to_rating(raw: Dict[str, Any]) -> MediaRating:
+    return MediaRating(tuple(_titles(raw)), bool(raw["isAdult"]), raw["countryOfOrigin"], raw["format"], tuple(raw["genres"] or ()))
+
+
+def _to_node(raw: Dict[str, Any]) -> MediaNode:
+    titles = _titles(raw) or [""]
     start = raw["startDate"] or {}
     starts_at = None
     if start.get("year"):

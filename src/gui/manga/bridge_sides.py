@@ -333,17 +333,18 @@ class MangaSide(_Side):
 
     def _search_by_hand(self, text: str, show, on_cover) -> None:
         def _on_state(state: SearchState) -> None:
-            self.__found = {work.key: work for work in state.works}
+            works = self._hub.adult_filter.shown_works(state.works)
+            self.__found = {work.key: work for work in works}
             index, source = self._hub.last_library, self._hub.catalog_source
             rows = [PickRow(work.key, work.infos[0].title, self.__detail_of(work),
-                            source.cover_of(work.infos, index.find(work.infos[0])[0])) for work in state.works]
+                            source.cover_of(work.infos, index.find(work.infos[0])[0])) for work in works]
             names = [self._hub.provider_mgr.get_provider_name(provider_id) for provider_id in state.waiting]
             status = plural(len(rows), "obra", "obras") if rows else "" if names else f"Ningún sitio tiene «{text}»."
             if names:
                 status += f"{' · ' if status else ''}Esperando a {join_names(names)}…"
             show(rows, status)
             if not state.waiting:
-                items = source.with_library(source.found_items(state.works))
+                items = source.with_library(source.found_items(works))
                 source.load_covers([item for item in items if item.poster_path is None], on_cover)
 
         self._hub.catalog.search(text, (), MangaOrder.RELEVANCE, 1, _on_state)

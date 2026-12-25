@@ -7,7 +7,7 @@ En todos vale la misma regla: [] es «no tiene» y None es «no lo sé».
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.common"
 __module__ = "manga_models.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 from dataclasses import dataclass, field
@@ -202,6 +202,18 @@ class SearchPage:
     """Una página de un listado. No hay total: no todos los sitios lo dicen."""
     items: List[MangaInfo]
     has_more: bool = False
+
+
+@dataclass(frozen=True)
+class Suspect:
+    """Obra que su sitio insinúa que es para adultos sin decirlo.
+
+    is_adult es lo que se ha averiguado fuera, o None si no se sabe. checked_at es el día en
+    que se preguntó, en AAAA-MM-DD; None si aún no se ha hecho.
+    """
+    title: str
+    is_adult: Optional[bool] = None
+    checked_at: Optional[str] = None
 
 
 @dataclass

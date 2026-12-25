@@ -248,7 +248,7 @@ directorio que no corresponda a un anime de la lista recibida.
 **a) Todo módulo nuevo bajo `src/` va en `hiddenimports`** 📖
 
 Un módulo de `src/` sin declarar compila sin error y revienta con `ModuleNotFoundError` **al
-arrancar el `.exe`**, no al compilar. Hoy son 102 nombres: los 101 módulos de `src/` —todos salvo
+arrancar el `.exe`**, no al compilar. Hoy son 108 nombres: los 107 módulos de `src/` —todos salvo
 `app.py`, que es el script de entrada— y `mpv`, que `load_mpv()` importa dentro de la función. 🔴 **Con el manga el
 síntoma engaña más**: `gui.manga` se importa dentro de una función, así que el `.exe` arrancaría perfecto y fallaría al
 **entrar en el modo manga** o al pulsar «Buscar el manga».

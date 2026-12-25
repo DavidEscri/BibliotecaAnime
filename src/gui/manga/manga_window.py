@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_window.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La ficha de un manga, hermana de la del anime: las mismas piezas y en el mismo sitio.
@@ -880,12 +880,13 @@ class MangaSheet:
         return record if match is Match.SAME else None
 
     def __judge_recommendations(self, infos: List[MangaInfo]) -> List[Tuple[CatalogItem, Optional[Exclusion]]]:
-        """Quita la propia obra y las relacionadas, que tienen su pestaña, y aparta lo que ya has terminado."""
+        """Quita la propia obra, las relacionadas, que tienen su pestaña, y las explícitas, y aparta lo que ya has terminado."""
+        self.__hub.adult_filter.check(infos)
         work, index = self.__work, self.__hub.library()
         related = {ProviderRegistry.normalize_title(one.title) for _, one in work.related}
         own_ids = {(link.provider_id, link.manga_id) for link in work.links.values()}
         judged: List[Tuple[CatalogItem, Optional[Exclusion]]] = []
-        for info in infos:
+        for info in self.__hub.adult_filter.shown(infos):
             record, match = index.find(info)
             record = record if match is Match.SAME else None
             if ((info.provider_id, info.id) in own_ids or (record is not None and self.shows(record.id))

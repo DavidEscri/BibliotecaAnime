@@ -8,7 +8,7 @@ de «ha fallado». Quién combina las respuestas es cosa de quien lo usa.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.common"
 __module__ = "manga_provider_mgr.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import re
@@ -20,7 +20,7 @@ from enum import Enum
 from typing import Any, Dict, FrozenSet, List, Optional
 
 from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaGenre, MangaInfo, MangaOrder,
-                                      MangaProviderId, RelatedManga, SearchPage)
+                                      MangaProviderId, RelatedManga, SearchPage, Suspect)
 from APIs.common.manga_rules import number_single_chapter
 from APIs.common.provider_base import ProviderBase, ProviderRegistry
 from utils.site_client import SiteError
@@ -171,8 +171,28 @@ class MangaProvider(ProviderBase, ABC):
         """
         return False
 
+    def refresh_suspects(self) -> bool:
+        """Pone al día una parte de sus obras sospechosas, si falta o es vieja. Por defecto, nada.
+
+        Son las que el sitio insinúa que son para adultos sin decirlo. Se enseñan: quitarlas depende de lo
+        que diga otra fuente. Va por partes para que un fallo a medias no eche a perder lo anterior.
+
+        :return: True si ha cambiado algo y puede quedar más.
+        """
+        return False
+
+    def suspects(self) -> Dict[str, Suspect]:
+        """:return: Las obras sospechosas por su id, en el orden en que conviene preguntar por ellas."""
+        return {}
+
+    def settle_suspect(self, manga_id: str, is_adult: Optional[bool]) -> None:
+        """Anota lo que se ha averiguado de una sospechosa.
+
+        :param is_adult: None si se ha preguntado y no se ha podido saber.
+        """
+
     def export_state(self) -> Optional[dict]:
-        """:return: Lo aprendido con prepare(), en tipos de JSON, para guardarlo entre sesiones; None si no hay nada."""
+        """:return: Lo aprendido con prepare() y de las sospechosas, en tipos de JSON, para guardarlo entre sesiones; None si no hay nada."""
         return None
 
     def restore_state(self, state: Optional[dict]) -> None:

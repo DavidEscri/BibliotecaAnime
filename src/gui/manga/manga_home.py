@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_home.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La portada del modo manga: por dónde ibas, y lo que han publicado hoy y ayer.
@@ -79,6 +79,7 @@ class MangaHomeView(SidebarButton):
         self.__infos: Dict[str, MangaInfo] = {}
         self.__records: Dict[str, Optional[MangaRecord]] = {}
         hub.catalog.subscribe(self.__on_feed)
+        hub.adult_filter.subscribe(self.__on_hidden)
         self.__library.subscribe(self.__on_item_refreshed)
 
     def show_frame(self) -> None:
@@ -91,6 +92,7 @@ class MangaHomeView(SidebarButton):
             for section in self.__sections:
                 section.refresh_ages()
         self.__hub.catalog.load_feed()
+        self.__check_adults()
         if self.__hub.catalog.feed().status is not FeedStatus.LOADING:
             # Con la portada delante se sabe ya qué no ha cambiado; si está de camino, se espera a que llegue.
             self.__refresh_library()
@@ -121,7 +123,8 @@ class MangaHomeView(SidebarButton):
         yesterday = today - timedelta(days=1)
         self.__infos, self.__records = {}, {}
         groups: Dict[str, List[ReleaseCard]] = {"Hoy": [], "Ayer": [], "Antes": []}
-        for info, is_listed in [(info, True) for info in feed.items] + [(info, False) for info in feed.earlier]:
+        shown = self.__hub.adult_filter.shown
+        for info, is_listed in [(info, True) for info in shown(feed.items)] + [(info, False) for info in shown(feed.earlier)]:
             if not info.latest_chapters:
                 continue
             published = info.latest_chapters[0].published_at
@@ -262,7 +265,18 @@ class MangaHomeView(SidebarButton):
         self.__hub.main_window.refresh_sidebar_counts()
         if feed.provider_id is self.__hub.provider_mgr.get_default_provider_id() and self.__is_on_screen():
             self.__repaint()
+            self.__check_adults()
             self.__refresh_library()
+
+    def __check_adults(self) -> None:
+        """Pide que se averigüe qué obras de la portada no hay que enseñar."""
+        feed = self.__hub.catalog.feed()
+        if feed.status is FeedStatus.READY:
+            self.__hub.adult_filter.check([*feed.items, *feed.earlier])
+
+    def __on_hidden(self) -> None:
+        if self.__is_on_screen():
+            self.__repaint()
 
     def __on_item_refreshed(self, _item: LibraryItem) -> None:
         if self.__is_on_screen():
