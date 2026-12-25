@@ -699,9 +699,9 @@ Una fila por capítulo, sin corte: nombre, estado e interruptor. El estado dice,
 **El botón grande solo sale si la obra está empezada** («Continuar por el 49 · 42 %»). Sin empezar no hay ninguno: se entra por la lista (decisión del usuario, 2026-12-23).
 
 **«Te puede interesar»** pregunta al sitio elegido si da para recomendar: filtra por algún género de la obra, ordena por popularidad y tiene catálogo (`LARGE_CATALOGUE`). Si no, al primero registrado que cumpla, y si no hay ninguno, al que al menos filtre. Hoy, con LeerCapitulo elegido recomienda ManhwaWeb: LeerCapitulo solo ordena de la A a la Z y daría siempre los
-mismos títulos. Se busca por los dos primeros géneros que ese sitio sepa combinar (`can_combine()`).
+mismos títulos. **Por qué géneros** se empieza y cómo se cambian es común con el anime: [03 §17](03-flujos-de-ejecucion.md). Cuentan como «del sitio» los géneros que le ponga cualquiera de los que tienen la obra, no solo el principal.
 
-**El tipo de obra** (Todos · Manga · Manhwa · Manhua) se elige arriba a la derecha de esa pestaña, si el sitio tiene `Capability.FORMATS`. ✅ Hace falta porque ManhwaWeb ordena por popularidad y sus 30 primeras son 27 manhwa, 3 manhua y ningún manga.
+**El tipo de obra** (Todos · Manga · Manhwa · Manhua) se elige a la derecha de los géneros, debajo de la raya, si el sitio tiene `Capability.FORMATS`. ✅ Hace falta porque ManhwaWeb ordena por popularidad y sus 30 primeras son 27 manhwa, 3 manhua y ningún manga.
 
 - 🔴 **Filtra el sitio, no nosotros** (`search_by_genres_and_order(…, work_format)`): cribar lo que llega dejaría la vista vacía.
 - Lo elegido vale para las demás fichas **hasta cerrar la aplicación** (`MangaHub.recommended_format`); no se guarda.
@@ -724,6 +724,7 @@ Lo demás, en §2b.
 | Primera ficha de una obra nueva | 1 | `MangaHub.post()` |
 | Completarla | 1 por sitio | Igual |
 | Páginas de un capítulo | 1 | Igual, con número de petición |
+| Los géneros de la obra, al abrir «Te puede interesar» (`MediaBridge.look_up()`) | 1 | `after(0, …)`; si tarda 2,5 s, no se espera |
 | Carátula que no estaba en disco | 1 (`SheetPoster`) | `after(0, …)` |
 | El lector | Los de §2.5 | — |
 
@@ -770,8 +771,8 @@ Un panel a la derecha de las dos fichas, «El manga» y «El anime». Abrir una 
 
 | Módulo | Qué es |
 |---|---|
-| `APIs/metadata/anilist.py` | `AniListClient` y `MediaNode`: lo único que sabe hablar con AniList. Una petición cada 2,1 s; si pide esperar, se le hace caso. Lo preguntado no se repite en la sesión |
-| `APIs/metadata/bridge_rules.py` | Las reglas, **puras**: qué manga es el de un anime, qué anime el de un manga, y reconocer una obra por su título |
+| `APIs/metadata/anilist.py` | `AniListClient` y `MediaNode`: lo único que sabe hablar con AniList. Lo crea `MainWindow` y vale para los dos medios ([regla R31](10-invariantes-y-trampas.md)); la obra que se pide trae sus géneros y etiquetas. Una petición cada 2,1 s; si pide esperar, se le hace caso. Lo preguntado no se repite en la sesión |
+| `APIs/metadata/bridge_rules.py` | Las reglas, **puras**: qué manga es el de un anime, qué anime el de un manga, y reconocer un manga por su título. Un anime, en `identity_rules.py`, sin nada del manga |
 | `gui/manga/media_bridge.py` | `MediaBridge`: hilos, sitios y biblioteca. Sin interfaz. Es de `MangaHub` |
 | `gui/manga/bridge_sides.py` | `MangaSide` y `AnimeSide`: traducen lo que sabe el puente a lo que pinta el panel, y los clics |
 | `gui/components/counterpart_panel.py` | `CounterpartPanel`: solo pinta. No importa nada del manga, porque va en la ficha del anime |

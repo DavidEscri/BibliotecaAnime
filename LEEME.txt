@@ -86,19 +86,23 @@ Navegar por tu biblioteca funciona sin conexión. Para lo demás (fichas,
 episodios, capítulos y portadas) el programa visita sitios web públicos, igual
 que lo haría tu navegador: esos sitios ven tu dirección IP y qué página pides.
 
-Además, si usas el manga:
+Además:
 
-  - AniList (anilist.co) recibe el título o el identificador de una obra. Se le
-    pregunta al buscar el manga de un anime o el anime de un manga, y al guardar
-    un manga en tu biblioteca o abrir uno guardado, para reconocerlo y saber si
-    ha terminado. No se le dice quién eres ni qué has leído.
-    También se le pregunta, en segundo plano, por unas 2000 obras que tú no has
-    abierto: las que LeerCapitulo insinúa que son para adultos. Así se sabe
-    cuáles son explícitas, para no enseñarlas. Se hace la primera vez que usas el
-    manga, repartido en varios ratos, y después solo con las nuevas.
-  - MangaDex pide a los programas que usan su red de servidores que le cuenten
-    cómo ha ido cada página: su dirección, si ha llegado, cuánto pesaba y cuánto
-    ha tardado. Solo se envía al leer capítulos de MangaDex.
+  - AniList (anilist.co) recibe el título o el identificador de una obra, de
+    anime o de manga, cuando abres la pestaña «Te puede interesar» de su ficha:
+    así se sabe qué géneros la caracterizan. También se le pregunta al buscar el
+    manga de un anime o el anime de un manga, y al guardar un manga en tu
+    biblioteca o abrir uno guardado, para reconocerlo y saber si ha terminado.
+    No se le dice quién eres ni qué has visto o leído.
+    Si usas el manga, se le pregunta además, en segundo plano, por unas 2000
+    obras que tú no has abierto: las que LeerCapitulo insinúa que son para
+    adultos. Así se sabe cuáles son explícitas, para no enseñarlas. Se hace la
+    primera vez que usas el manga, repartido en varios ratos, y después solo con
+    las nuevas.
+  - Si usas el manga, MangaDex pide a los programas que usan su red de
+    servidores que le cuenten cómo ha ido cada página: su dirección, si ha
+    llegado, cuánto pesaba y cuánto ha tardado. Solo se envía al leer capítulos
+    de MangaDex.
 
 
 -------------------------------------------------------------------------------
@@ -117,8 +121,8 @@ disponibilidad. Eres tú quien debe comprobar que el uso que le das es legal
 donde vives. Si una obra tiene edición oficial en tu país, comprarla es la mejor
 forma de que haya más.
 
-Los datos y las páginas de manga vienen de LeerCapitulo, ManhwaWeb,
-HeavenManga, MangaDex, InManga y AnimeBBG, y las correspondencias entre anime y
-manga, de AniList. Las traducciones son obra de sus grupos de scanlation: el
-programa enseña siempre el sitio y, cuando el sitio lo dice, también el grupo.
-Gracias a todos ellos.
+Los datos y las páginas de manga vienen de LeerCapitulo, ManhwaWeb, HeavenManga,
+MangaDex, InManga y AnimeBBG, y las correspondencias entre anime y manga, de
+AniList, que también dice de qué géneros es cada obra. Las traducciones son obra
+de sus grupos de scanlation: el programa enseña siempre el sitio y, cuando el
+sitio lo dice, también el grupo. Gracias a todos ellos.

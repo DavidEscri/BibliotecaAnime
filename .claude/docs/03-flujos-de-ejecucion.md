@@ -1002,55 +1002,71 @@ force_ascending=True)`.
 
 ---
 
-## 17. «Te puede interesar» 🆕 *(2026-10-28)*
+## 17. «Te puede interesar» 🆕 *(2026-10-28; por género, 2026-12-25)*
 
-📖 `RecommendationsTab` (`gui/components/recommendations_tab.py`), que usan las dos fichas. Qué se aparta y por qué lo
-decide `AnimeWindowViewer.__judge_recommendations()`.
+📖 `RecommendationsTab` (`gui/components/recommendations_tab.py`), que usan las dos fichas y no sabe de proveedores ni de AniList.
+Los géneros que se proponen los prepara `gui/genre_offers.py` con las reglas de `APIs/metadata/genre_rules.py`; qué se aparta lo
+decide cada ficha (`__judge_recommendations()`).
 
-**Al construir la ficha, sin red**: `genre_filters(anime_info.genres, provider_id)[:2]` traduce los
-géneros al catálogo común; si no queda ninguno, **no hay pestaña**.
+**Al construir la ficha, sin red**: si ningún género de la obra se puede filtrar en el sitio, **no hay pestaña**.
 
 ```mermaid
 sequenceDiagram
     participant U as Usuario
-    participant AW as 🖥️ Ficha
-    participant T as 🧵 hilo de la búsqueda
-    participant MGR as AnimeProviderManager
+    participant T as 🖥️ RecommendationsTab
+    participant H as 🧵 hilos
+    participant AL as AniList
+    participant S as Sitio
 
-    U->>AW: abre «Te puede interesar»
-    AW->>AW: 4 celdas grises + «Buscando animes de A y B…»
-    AW->>T: Thread(_search) con número de petición
-    T->>MGR: search_animes_by_genres_and_order([A, B], CALIFICACIÓN, página, X, strict=True)
-    MGR-->>T: (animes, última página)
-    T->>AW: after(0, __on_found)
-    AW->>AW: descarta si no es la última petición o la rejilla ya no existe
-    alt vacío (fallo o 429: el manager no los distingue)
-        AW->>AW: «No se han podido buscar…» + «Reintentar» (solo a mano)
-    else
-        AW->>AW: quita el propio anime, la franquicia (known_franchise_ids) y lo finalizado
-        opt quedan < 4 y hay página siguiente (como mucho una vez)
-            AW->>T: la página siguiente
-        end
-        AW->>AW: PosterGrid de 4 con sello (library_status) + pósters en hilo
+    U->>T: abre la pestaña
+    T->>T: 3 fichas y 4 carátulas vacías
+    T->>H: find_offer()
+    H->>AL: por id, o por título si no lo hay
+    alt contesta en 2,5 s y es la obra sin duda
+        AL-->>T: géneros ordenados y hasta 3 propuestas
+    else falla, tarda, no la conoce o duda
+        T->>T: los del sitio, en su orden
     end
+    T->>T: coloca las fichas, una sola vez
+    T->>H: search(géneros, 1), con número de petición
+    H->>S: una página
+    S-->>T: after(0, __on_found): descarta si no es la última petición
+    opt la propuesta da menos de 8 y no hay más páginas
+        T->>H: la siguiente; si ninguna llega, la que más dio
+    end
+    T->>T: 4 carátulas con sello
+    U->>T: pulsa una ficha
+    T->>T: la enciende y vacía las carátulas ya
+    T->>H: 300 ms después, search(los nuevos, 1)
 ```
 
-- **Una petición al abrir la pestaña**, dos como mucho. AnimeAV1 combina los dos géneros con **O**
-  ([05 §3](05-proveedores-y-scraping.md)); JKAnime solo admite uno y usa el primero. Por eso la segunda petición es **la página
-  siguiente** y no «el primer género solo».
-- **«Ver otros 4»** enseña los candidatos 5-8 de lo **ya bajado** (20 por página en AnimeAV1, 30 en
-  JKAnime) y solo pide otra página si no llegan a 8; «← Ver los primeros» vuelve sin red.
-- **Lo que se quita**: solo lo **finalizado** (P4), el propio anime y su franquicia conocida. Lo
-  guardado se busca por slug y luego por título (`find_saved_duplicate`), y lo que quede en otro
-  estado lleva su sello, con la misma regla que «Buscar» (`library_status()`).
-- **Abrir una recomendación** es el mismo `__open_related()` de §16: fila guardada si la hay.
-- 🆕 **Cambiar de búsqueda** (2026-12-25) es `restart()`: olvida lo anterior y sube el número de petición, así que lo que
-  llegue tarde se descarta. Hoy solo la usa el manga, para el tipo de obra ([14 §5.4](14-manga.md)). El «vacío es un fallo»
-  de arriba lo decide la ficha del anime, que da `None`: la pieza distingue `None` (ha fallado) de `[]` (no hay).
+**Qué caracteriza a una obra** (`rank_genres()`): nota × rareza × 0,85 si su sitio no le pone ese género.
 
-✅ 2026-10-28: Dandadan (AnimeAV1) → 1 GET, 20 candidatos, «Ver otros 4» con 0 peticiones; Tokyo
-Revengers (JKAnime) → 1 GET, 30 → 27 tras quitar 3 finalizados. ⚠️ La segunda petición automática y el
-reintento tras un fallo real solo se han probado sin red, con una búsqueda falsa.
+- AniList puntúa las **etiquetas** (`Super Power` 90), pero no los **géneros** (`Sports`, sí o no). Un género toma la nota de su etiqueta
+  más fuerte: Deportes, la de `Athletics`; Misterio, la de `Detective`. Sin ninguna, 60.
+- **La rareza** baja Drama y Acción, que tiene la mitad de las obras y no distinguen nada. Es la parte de las 300 más conocidas que
+  tiene cada género, por medio. 🔴 Se cuenta **con** las etiquetas de spoiler: sin ellas, Tragedia parecía rarísima y ganaba siempre.
+- 🔴 **Una etiqueta que destripa nunca descubre un género**: solo cuenta si el sitio ya lo enseña en la ficha. No basta con quitarlas:
+  `Super Power` es spoiler en Dandadan. Ecchi, Yaoi y Yuri tampoco se descubren.
+- Uno que el sitio no pone entra desde 70.
+
+**Quién es la obra**: el manga, por el id guardado o por `pick_manga()`; el anime, por el `malId` de AnimeAV1 o por
+`pick_certain_anime()`, que ante dos iguales **no elige** (`pick_anime()`, la del puente, se queda con la más popular).
+
+- **Qué se cruza** lo dice `can_combine()`: ManhwaWeb y MangaDex, todos; LeerCapitulo, género + tema + demografía; JKAnime, género +
+  demografía; AnimeAV1 y AnimeBBG, uno. Al pulsar uno que no cabe se va lo que estorba, no todo.
+- **Peticiones**: una a AniList, y ninguna si ya se sabe; una búsqueda, dos si tras apartar no llegan a cuatro, y hasta tres si la pareja
+  da muy poco. Cinco clics seguidos son una. Volver a algo ya buscado, ninguna.
+- **Vacío no es fallo**: `None` ha fallado y `[]` no hay. El gestor de anime no los distingue: de un género siempre hay algo, así que vacío es
+  un fallo; de dos, se mira si el sitio contesta por el primero.
+- **Lo que se quita**: lo **finalizado** (P4), la propia obra y su franquicia conocida. Lo guardado se busca por slug y luego por título
+  (`find_saved_duplicate`), y lo demás lleva su sello, como en «Buscar» (`library_status()`).
+- **Abrir una recomendación** es el mismo `__open_related()` de §16: fila guardada si la hay.
+- **Cambiar el desplegable** es `restart()`: otra búsqueda por los mismos géneros.
+
+⚠️ 2026-12-25, cuántas de las ocho primeras recomiendan también los lectores de AniList, antes → ahora: ManhwaWeb 9 → 20 con «Manga» y 0 → 5 con
+«Todos», en 18 obras; JKAnime 4 → 12 y AnimeAV1 1 → 21, en 10. Pocas obras y un solo día: el método y sus límites, en
+`plan-generos/MEDICION.md`. ✅ Con red, de abrir la pestaña a ver las carátulas, 0,3-0,5 s. Se prueba con `gui_generos.py`.
 
 ---
 

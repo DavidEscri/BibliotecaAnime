@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-12-25 · rama `release/0.7.0` |
-| **Cubre** | los **108** módulos con contenido de `src/` (107 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
+| **Cubre** | los **111** módulos con contenido de `src/` (110 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
 | **Última revisión** | 2026-12-25 (**0.7.0**): trampa 46 y regla R30 ampliada. 2026-12-24 (**versión 0.6.0, el manga**): ocho trampas nuevas de Tk y CustomTkinter, de la **38** a la **45**, y las reglas **R29** (lo que llega tarde no se pinta en otro medio) y **R30** (las carátulas de manga, aparte). Se amplían la 8, la 11, la 12, la 21 y la 37. **45 trampas y 30 reglas.** Las trampas de los sitios de manga y del lector, en [14](14-manga.md) |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -248,7 +248,7 @@ directorio que no corresponda a un anime de la lista recibida.
 **a) Todo módulo nuevo bajo `src/` va en `hiddenimports`** 📖
 
 Un módulo de `src/` sin declarar compila sin error y revienta con `ModuleNotFoundError` **al
-arrancar el `.exe`**, no al compilar. Hoy son 108 nombres: los 107 módulos de `src/` —todos salvo
+arrancar el `.exe`**, no al compilar. Hoy son 111 nombres: los 110 módulos de `src/` —todos salvo
 `app.py`, que es el script de entrada— y `mpv`, que `load_mpv()` importa dentro de la función. 🔴 **Con el manga el
 síntoma engaña más**: `gui.manga` se importa dentro de una función, así que el `.exe` arrancaría perfecto y fallaría al
 **entrar en el modo manga** o al pulsar «Buscar el manga».
@@ -1165,6 +1165,14 @@ El mismo *slug* es un anime y un manga: `one-piece.jpg` ya es del anime. Las de 
 una biblioteca nueva, que vuelve a contar desde el 1, hereda las de la anterior: pasó el 2026-12-25
 ([14 §4.9](14-manga.md)). Con las funciones de siempre, la purga de un medio borraría las del
 otro (trampa 11) y cada ficha enseñaría la carátula ajena.
+
+### R31. AniList es de los dos medios, y su módulo no importa nada del manga
+
+`APIs/metadata/anilist.py`, `identity_rules.py`, `genre_rules.py` y `gui/genre_offers.py` los carga también quien solo usa el
+anime. Un `import` de `manga_models` o `manga_rules` en cualquiera de ellos le haría pagar el modo manga entero sin entrar en él, sin
+ningún error a la vista. Lo que comparten vive en sitio neutral: `PublicationStatus` en `models.py`, `has_native_letters()` en
+`provider_base.py`. Y **el cliente es uno solo**, `MainWindow.anilist`: el límite de unas 30 peticiones por minuto es de toda la
+aplicación, y con dos cada uno contaría solo las suyas. Se comprueba con `gui_generos.py anime` y `gui_manga.py pereza`.
 
 ---
 

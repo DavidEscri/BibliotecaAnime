@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-12-25 · rama `release/0.7.0` |
-| **Cubre** | los 108 módulos con contenido de `src/` |
+| **Cubre** | los 111 módulos con contenido de `src/` |
 | **Última revisión** | 2026-12-24 (**versión 0.6.0**): inventario de `__subsystem__` rehecho leyendo las cabeceras y §8 con las carpetas de hoy |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -15,7 +15,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ## 1. Cabecera de módulo — **obligatoria**
 
-✅ Presente en los 108 módulos con contenido, y los 108 con su nombre bien puesto en `__module__` (2026-12-25). Plantilla copiable:
+✅ Presente en los 111 módulos con contenido, y los 111 con su nombre bien puesto en `__module__` (2026-12-25). Plantilla copiable:
 
 ```python
 __author__ = "Jose David Escribano Orts"
