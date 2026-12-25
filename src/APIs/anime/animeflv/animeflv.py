@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.anime.animeflv"
 __module__ = "animeflv.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import time
@@ -14,13 +14,16 @@ from bs4 import BeautifulSoup
 from urllib.parse import urlencode
 
 from APIs.common.animeProviderMgr import AnimeProvider
-from APIs.common.models import AnimeGenreFilter, AnimeProviderId, ServerInfo, EpisodeInfo, AnimeInfo
+from APIs.common.models import AnimeGenreFilter, AnimeOrderFilter, AnimeProviderId, ServerInfo, EpisodeInfo, AnimeInfo
 
 
 BASE_URL = "https://www3.animeflv.net"
 BROWSE_URL = f"{BASE_URL}/browse"
 ANIME_VIDEO_URL = f"{BASE_URL}/ver/"
 ANIME_URL = f"{BASE_URL}/anime"
+
+# Los demás órdenes se llaman aquí igual que en el catálogo común.
+_SITE_ORDERS = {AnimeOrderFilter.POPULARIDAD.value: "rating", AnimeOrderFilter.RECIENTES.value: "added"}
 
 
 class AnimeFLV(AnimeProvider):
@@ -42,7 +45,7 @@ class AnimeFLV(AnimeProvider):
         genre_values = [genre.value for genre in genres]
 
         query_string = urlencode([("genre[]", genre) for genre in genre_values])
-        order_param = f"&order={order}" if order is not None else ""
+        order_param = f"&order={_SITE_ORDERS.get(order, order)}" if order is not None else ""
         page_param = f"&page={page}" if page is not None else ""
         url = f"{BROWSE_URL}?{query_string}{order_param}{page_param}"
         response = requests.get(url, timeout=10)

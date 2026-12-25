@@ -1,10 +1,10 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "order_menu.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
-"""Desplegable para elegir una opción: el orden de Favoritos, Pendientes y Buscar, y el tipo de obra de «Te puede interesar».
+"""Desplegable para elegir una opción: el orden de Favoritos, Pendientes y Buscar, y lo que acompaña a los géneros en «Te puede interesar».
 
 Las vistas lo destruyen cada vez que se cambia de pestaña, y ``CTkOptionMenu``
 no borra su menú interno del registro de escalado de CustomTkinter al

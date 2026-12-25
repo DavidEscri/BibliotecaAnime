@@ -1,6 +1,6 @@
 """
-anilist.co, por su API pública de GraphQL: qué anime y qué manga son la misma historia, y
-qué obras son para adultos.
+anilist.co, por su API pública de GraphQL: qué anime y qué manga son la misma historia, de
+qué géneros es cada uno y qué obras son para adultos.
 
 Particularidades del servicio:
 - Unas 30 peticiones por minuto; lo que queda y cuándo se renueva lo dice en sus cabeceras.
@@ -9,12 +9,13 @@ Particularidades del servicio:
   origen viene como «ADAPTATION».
 - Una obra que no existe es un 404, no un fallo.
 
-Solo se le manda el título o el identificador de una obra.
+Solo se le manda el título o el identificador de una obra. Lo usan los dos medios: este módulo no
+puede importar nada del manga, que no se carga hasta que se entra en él.
 """
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.metadata"
 __module__ = "anilist.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import threading
@@ -25,9 +26,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar
 
 import requests
 
-from APIs.common.manga_models import ExternalIds, MangaInfo, PublicationStatus
-from APIs.common.manga_rules import has_native_letters
-from APIs.common.models import MediaType
+from APIs.common.models import MediaType, PublicationStatus
+from APIs.common.provider_base import has_native_letters
 from utils.site_client import SiteClient, SiteError
 
 API_URL = "https://graphql.anilist.co"
@@ -37,7 +37,8 @@ _NODE = ("id idMal type format status title{romaji english native} synonyms popu
          "startDate{year month} coverImage{large}")
 _STAFF = "staff(perPage:6){edges{role node{name{full}}}}"
 _RATING = "isAdult countryOfOrigin format genres title{romaji english native} synonyms"
-_MEDIA = f"{_NODE} {_STAFF} relations{{edges{{relationType(version:2) node{{{_NODE} {_STAFF}}}}}}}"
+_TAGS = "genres tags{name rank isMediaSpoiler isGeneralSpoiler}"
+_MEDIA = f"{_NODE} {_STAFF} {_TAGS} relations{{edges{{relationType(version:2) node{{{_NODE} {_STAFF}}}}}}}"
 
 #: Papeles de quien escribe y de quien dibuja una obra. Traductores, rotulistas y ayudantes no son ninguno.
 _AUTHOR_ROLES = ("story", "original story", "original creator")
@@ -53,12 +54,21 @@ UNDATED = "9999"
 
 
 @dataclass(frozen=True)
+class MediaTag:
+    """Algo que caracteriza a una obra, con cuánto la caracteriza: de 0 a 100, según los votos de los lectores."""
+    name: str
+    rank: int
+    #: Si contarlo destripa la obra.
+    is_spoiler: bool = False
+
+
+@dataclass(frozen=True)
 class MediaNode:
     """Un anime o un manga en AniList.
 
     starts_at es AAAA o AAAA-MM, UNDATED si está anunciado sin fecha y None si no se sabe.
-    relations vale None si no se ha preguntado: solo las trae la obra que se pide, no las que
-    cuelgan de ella.
+    relations, genres y tags valen None si no se ha preguntado: solo los trae la obra que se pide,
+    no las que cuelgan de ella.
     """
     id: int
     media: MediaType
@@ -74,6 +84,8 @@ class MediaNode:
     starts_at: Optional[str] = None
     cover_url: Optional[str] = None
     relations: Optional[Tuple[Tuple[str, "MediaNode"], ...]] = field(default=None, repr=False)
+    genres: Optional[Tuple[str, ...]] = None
+    tags: Optional[Tuple[MediaTag, ...]] = field(default=None, repr=False)
 
     @property
     def titles(self) -> Tuple[str, ...]:
@@ -104,14 +116,6 @@ class MediaNode:
         :return: False si está anunciado y aún no ha empezado.
         """
         return self.starts_at is None or self.starts_at <= today[:len(self.starts_at)]
-
-    def to_manga_info(self) -> MangaInfo:
-        """:return: La obra como la daría un sitio, para compararla o buscarla en los demás."""
-        title = self.search_title
-        return MangaInfo(id=str(self.id), title=title, web_url=f"https://anilist.co/manga/{self.id}", cover_url=self.cover_url,
-                         alt_titles=[other for other in self.titles if other != title], authors=list(self.authors) or None,
-                         artists=list(self.artists) or None, year=self.year,
-                         external_ids=ExternalIds(anilist=self.id, mal=self.mal_id))
 
 
 @dataclass(frozen=True)
@@ -148,6 +152,8 @@ class AniListClient:
         self.__window_at: float = float("-inf")
         #: Lo ya preguntado en esta sesión. Cambia tan poco que no merece caducar.
         self.__answers: Dict[Tuple[str, str], Any] = {}
+        #: Un cerrojo por pregunta: si dos hilos hacen la misma a la vez, el segundo espera la respuesta del primero.
+        self.__asking: Dict[Tuple[str, str], threading.Lock] = {}
 
     def by_id(self, anilist_id: int) -> Optional[MediaNode]:
         """:return: La obra con ese id de AniList y sus relaciones, o None si no existe."""
@@ -181,9 +187,12 @@ class AniListClient:
                     and (self.__remaining > self.RESERVED or moment - self.__window_at > self.LIMIT_WINDOW_S))
 
     def __remember(self, key: Tuple[str, str], ask: Callable[[], _T]) -> _T:
-        if key not in self.__answers:
-            self.__answers[key] = ask()
-        return self.__answers[key]
+        with self.__lock:
+            asking = self.__asking.setdefault(key, threading.Lock())
+        with asking:
+            if key not in self.__answers:
+                self.__answers[key] = ask()
+            return self.__answers[key]
 
     def __search(self, title: str, media: MediaType) -> List[MediaNode]:
         data = self.__ask("query($s:String,$t:MediaType){Page(perPage:8){media(search:$s,type:$t){" + _MEDIA + "}}}",
@@ -280,8 +289,14 @@ def _to_node(raw: Dict[str, Any]) -> MediaNode:
         starts_at=starts_at,
         cover_url=(raw.get("coverImage") or {}).get("large"),
         relations=(None if relations is None
-                   else tuple((edge["relationType"], _to_node(edge["node"])) for edge in relations["edges"]))
+                   else tuple((edge["relationType"], _to_node(edge["node"])) for edge in relations["edges"])),
+        genres=tuple(raw["genres"]) if raw.get("genres") is not None else None,
+        tags=tuple(map(_to_tag, raw["tags"])) if raw.get("tags") is not None else None
     )
+
+
+def _to_tag(raw: Dict[str, Any]) -> MediaTag:
+    return MediaTag(raw["name"], int(raw["rank"] or 0), bool(raw["isMediaSpoiler"] or raw["isGeneralSpoiler"]))
 
 
 def _people(raw: Dict[str, Any], roles: Tuple[str, ...]) -> Tuple[str, ...]:

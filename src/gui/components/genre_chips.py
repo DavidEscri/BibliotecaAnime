@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "genre_chips.py"
-__version__ = "0.4"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Fichas de género: la fila de filtros con lo elegido siempre a la vista.
@@ -15,12 +15,19 @@ Tres reglas de comportamiento:
 - el ancho no se reparte en columnas fijas: las fichas se envuelven midiendo
   el texto, porque «Recuentos de la vida» y «Magia» no miden lo mismo.
 
-Los dos glifos —la ✕ y el chevrón— se dibujan con PIL en tiempo de ejecución,
+Con ``can_combine`` la fila cambia de reglas: las fichas no se mueven de su sitio ni cambian de
+ancho, siempre queda una encendida, y si el sitio no sabe buscar por dos géneros a la vez, pulsar
+uno sustituye al otro. La ✕ y el + solo salen cuando pulsar de verdad quita o añade.
+
+Los tres glifos —la ✕, el + y el chevrón— se dibujan con PIL en tiempo de ejecución,
 como el resto de iconos propios de la interfaz.
 """
 
+import math
+
 from enum import Enum
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from itertools import combinations
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 import customtkinter as ctk
 from PIL import Image, ImageDraw
@@ -77,11 +84,21 @@ def _chevron_glyph(draw: ImageDraw.ImageDraw, size: float, color: str, offset: f
                (offset + size * 0.9, size * 0.3)], fill=color, width=width, joint="curve")
 
 
+def _plus_glyph(draw: ImageDraw.ImageDraw, size: float, color: str, offset: float) -> None:
+    """Un +: dos trazos en cruz."""
+    width = max(1, int(size * 0.14))
+    draw.line([(offset + size * 0.5, size * 0.1), (offset + size * 0.5, size * 0.9)], fill=color, width=width)
+    draw.line([(offset + size * 0.1, size * 0.5), (offset + size * 0.9, size * 0.5)], fill=color, width=width)
+
+
 #: Cómo se dibuja cada glifo. La clave es la que se pasa a ``_glyph_image()``.
 _GLYPHS: Dict[str, Callable[[ImageDraw.ImageDraw, float, str, float], None]] = {
     "cross": _cross_glyph,
     "chevron": _chevron_glyph,
+    "plus": _plus_glyph,
 }
+#: Los que van delante del texto, con el hueco a su derecha.
+_LEADING_GLYPHS = frozenset({"plus"})
 
 
 def _glyph_image(name: str, color: ColorToken, size: int = _ICON_SIZE) -> ctk.CTkImage:
@@ -100,9 +117,8 @@ def _glyph_image(name: str, color: ColorToken, size: int = _ICON_SIZE) -> ctk.CT
         drawn: List[Image.Image] = []
         for variant_color in color:
             glyph = Image.new("RGBA", (big + gap, big), (0, 0, 0, 0))
-            # El hueco va a la izquierda: el glifo de una ficha se pinta detrás del
-            # texto (compound="right"), al revés que el de un sello.
-            draw_glyph(ImageDraw.Draw(glyph), big, variant_color, gap)
+            # El hueco va del lado del texto.
+            draw_glyph(ImageDraw.Draw(glyph), big, variant_color, 0 if name in _LEADING_GLYPHS else gap)
             drawn.append(glyph.resize((size + _ICON_GAP, size), Image.LANCZOS))
         variants = (drawn[0], drawn[1])
         _ICON_CACHE[key] = variants
@@ -132,7 +148,9 @@ class GenreChips(ctk.CTkFrame):
     def __init__(self, parent, genres: Sequence[Enum],
                  on_change: Optional[Callable[[List[Enum]], None]] = None,
                  max_width: Optional[int] = None,
-                 accent: Accent = ANIME_ACCENT, **kwargs):
+                 accent: Accent = ANIME_ACCENT,
+                 can_combine: Optional[Callable[[List[Enum]], bool]] = None,
+                 visible: int = VISIBLE_GENRES, **kwargs):
         """Construye la fila de fichas.
 
         :param parent: Normalmente main_window.content_frame.
@@ -142,6 +160,9 @@ class GenreChips(ctk.CTkFrame):
         :param max_width: Ancho en el que envolver; si se omite, se mide el
             contenedor al pintar y se re-envuelve cuando cambie de tamaño.
         :param accent: Acento del medio al que pertenece.
+        :param can_combine: Si se puede buscar por todos esos géneros a la vez. Con él, las fichas se
+            quedan en su sitio y nunca se apagan todas.
+        :param visible: Cuántas se ven antes de «Más géneros».
         """
         # height=1 por lo de siempre: un CTkFrame sin hijos conserva su alto por
         # defecto (200) como tamaño pedido y estiraría la fila que lo contiene.
@@ -151,8 +172,18 @@ class GenreChips(ctk.CTkFrame):
         self.__accent = accent
         self.__on_change = on_change
         self.__max_width = max_width
+        self.__can_combine = can_combine
+        self.__visible_count = visible
         self.__selected: List[Enum] = []
         self.__expanded = False
+        #: Con las fichas fijas, cada una con lo que enseña: si está encendida y su glifo.
+        self.__fixed_chips: Dict[Enum, Tuple[ctk.CTkButton, bool, Optional[str]]] = {}
+        #: Y dónde está, a escala 1.
+        self.__places: Dict[Enum, Tuple[int, int]] = {}
+        #: Las que se han encendido alguna vez: apagarlas no las esconde aunque estén detrás de «Más».
+        self.__touched: Set[Enum] = set()
+        #: Si alguna ficha llegará a llevar glifo, que obliga a guardarle el sitio en todas.
+        self.__has_glyphs = can_combine is not None and any(can_combine(list(pair)) for pair in combinations(self.__genres, 2))
         self.__chips: List[ctk.CTkButton] = []
         #: Ancho con el que se hizo el último envuelto. Sirve para no repintar
         #: cuarenta fichas en cada `<Configure>`, que llegan a decenas por
@@ -170,7 +201,10 @@ class GenreChips(ctk.CTkFrame):
     # Estado
     # ------------------------------------------------------------------
     def selected(self) -> List[Enum]:
-        """Géneros seleccionados, en el orden del catálogo. Copia: modificarla no afecta."""
+        """Géneros seleccionados. Copia: modificarla no afecta.
+
+        :return: En el orden del catálogo o, con las fichas fijas, en el que se han ido encendiendo.
+        """
         return list(self.__selected)
 
     def set_selected(self, genres: Optional[List[Enum]]) -> None:
@@ -179,9 +213,17 @@ class GenreChips(ctk.CTkFrame):
         Lo usa la vista al volver a entrar en la pestaña para recuperar el filtro
         de la última búsqueda sin relanzarla.
         """
+        if self.__can_combine is not None:
+            self.__select_fixed(genres or [])
+            return
         chosen = set(genres or [])
         self.__selected = [genre for genre in self.__genres if genre in chosen]
         self.show()
+
+    def choose(self, genres: Sequence[Enum]) -> None:
+        """Como set_selected(), pero avisando: es lo mismo que si lo hubiera pulsado el usuario."""
+        self.set_selected(list(genres))
+        self.__notify()
 
     # ------------------------------------------------------------------
     # Pintado
@@ -194,6 +236,9 @@ class GenreChips(ctk.CTkFrame):
 
         available = self.__available_width()
         self.__laid_out_width = available
+        if self.__can_combine is not None:
+            self.__show_fixed(available)
+            return
 
         hidden = self.__hidden_genres()
         row, used = 0, 0
@@ -216,10 +261,11 @@ class GenreChips(ctk.CTkFrame):
             )
             row, _ = self.__place_chip(chip, row, used, available)
 
-        # Con los hijos colocados por place() el marco no pide alto ninguno: hay
-        # que decírselo, o la fila de fichas mide cero y la vista se solapa.
-        self.configure(width=available,
-                       height=(row + 1) * (self.CHIP_H + self.CHIP_GAP) - self.CHIP_GAP)
+        self.__fit_height(row, available)
+
+    def __fit_height(self, last_row: int, available: int) -> None:
+        """Pide el alto de las filas: con los hijos colocados por place() el marco mediría cero y la vista se solaparía."""
+        self.configure(width=available, height=(last_row + 1) * (self.CHIP_H + self.CHIP_GAP) - self.CHIP_GAP)
 
     def __visible_genres(self) -> List[Enum]:
         """Las seleccionadas primero; después, las que toque enseñar.
@@ -229,7 +275,7 @@ class GenreChips(ctk.CTkFrame):
         """
         rest = [genre for genre in self.__genres if genre not in self.__selected]
         if not self.__expanded:
-            rest = rest[:max(0, self.VISIBLE_GENRES - len(self.__selected))]
+            rest = rest[:max(0, self.__visible_count - len(self.__selected))]
         return self.__selected + rest
 
     def __hidden_genres(self) -> List[Enum]:
@@ -237,10 +283,98 @@ class GenreChips(ctk.CTkFrame):
         if self.__expanded:
             return []
         rest = [genre for genre in self.__genres if genre not in self.__selected]
-        return rest[max(0, self.VISIBLE_GENRES - len(self.__selected)):]
+        return rest[max(0, self.__visible_count - len(self.__selected)):]
+
+    # ------------------------------------------------------------------
+    # Fichas fijas
+    # ------------------------------------------------------------------
+    def __show_fixed(self, available: int) -> None:
+        """Coloca las fichas en el orden recibido. Plegadas, las que quepan en una fila y las que ya se han tocado."""
+        self.__fixed_chips.clear()
+        widths = {genre: self.__fixed_width(genre) for genre in self.__genres}
+        shown = list(self.__genres)
+        if not self.__expanded and len(shown) > self.__visible_count:
+            count, more_w = self.__visible_count, self.__chip_width(self.__more_text(len(shown)), Theme.font(Theme.T_META[0]), None)
+            while count > 1 and sum(widths[genre] + self.CHIP_GAP for genre in shown[:count]) + more_w > available:
+                count -= 1
+            shown = [genre for index, genre in enumerate(shown) if index < count or genre in self.__touched]
+
+        row, used = 0, 0
+        for genre in shown:
+            chip = self.__build_fixed(genre, widths[genre])
+            row, used = self.__place_chip(chip, row, used, available)
+            self.__places[genre] = (used - self.CHIP_GAP - widths[genre], row * (self.CHIP_H + self.CHIP_GAP))
+        hidden = len(self.__genres) - len(shown)
+        if hidden or (self.__expanded and len(self.__genres) > self.__visible_count):
+            chip = self.__build_chip("Menos" if self.__expanded else self.__more_text(hidden), False, None, self.__toggle_expanded)
+            row, _ = self.__place_chip(chip, row, used, available)
+        self.__fit_height(row, available)
+
+    @staticmethod
+    def __more_text(hidden: int) -> str:
+        return f"Más ({hidden})"
+
+    def __fixed_width(self, genre: Enum) -> int:
+        """:return: El ancho que le vale a una ficha encendida y apagada: así las de al lado no se mueven al pulsarla."""
+        text, icon = refactor_genre_text(genre.name), _glyph_image("cross", Theme.TXT_2) if self.__has_glyphs else None
+        return max(self.__painted_width(text, Theme.font(Theme.T_META[0], bold), icon) for bold in (False, True))
+
+    def __painted_width(self, text: str, font: ctk.CTkFont, icon: Optional[ctk.CTkImage]) -> int:
+        """Como __chip_width(), pero con Windows escalado no se queda corto: la fuente que se pinta sale algo más ancha."""
+        width, scaling = self.__chip_width(text, font, icon), ctk.ScalingTracker.get_widget_scaling(self)
+        if scaling == 1:
+            return width
+        # Los dos píxeles son del redondeo del icono y de los bordes, que se escalan por separado.
+        return width + max(0, math.ceil(Theme.painted_font(font).measure(text) / scaling) - font.measure(text)) + 2
+
+    def __fixed_state(self, genre: Enum) -> Tuple[bool, Optional[str]]:
+        """:return: Si una ficha está encendida y el glifo que dice qué pasará al pulsarla, si quita o añade."""
+        if genre in self.__selected:
+            return True, "cross" if len(self.__selected) > 1 else None
+        return False, "plus" if self.__selected and self.__can_combine([*self.__selected, genre]) else None
+
+    def __build_fixed(self, genre: Enum, width: int) -> ctk.CTkButton:
+        is_selected, glyph = self.__fixed_state(genre)
+        color = self.__accent.base if is_selected else Theme.TXT_2
+        chip = self.__build_chip(refactor_genre_text(genre.name), is_selected, _glyph_image(glyph, color) if glyph else None,
+                                 lambda: self.__toggle_fixed(genre), width, "left" if glyph in _LEADING_GLYPHS else "right")
+        self.__fixed_chips[genre] = (chip, is_selected, glyph)
+        return chip
+
+    def __select_fixed(self, genres: Sequence[Enum]) -> None:
+        """Enciende justo esos géneros, en ese orden, rehaciendo solo las fichas que cambian y sin moverlas."""
+        self.__selected = [genre for genre in genres if genre in self.__genres]
+        self.__touched.update(self.__selected)
+        if any(genre not in self.__fixed_chips for genre in self.__selected):
+            self.show()
+            return
+        for genre, (chip, *state) in list(self.__fixed_chips.items()):
+            if tuple(state) == self.__fixed_state(genre):
+                continue
+            new_chip = self.__build_fixed(genre, chip.cget("width"))
+            x, y = self.__places[genre]
+            new_chip.place(x=x, y=y)
+            self.__chips[self.__chips.index(chip)] = new_chip
+            chip.destroy()
+
+    def __toggle_fixed(self, genre: Enum) -> None:
+        """Quita o añade un género. El último no se quita, y lo que no se puede buscar junto con el nuevo se va."""
+        if self.__selected == [genre]:
+            return
+        if genre in self.__selected:
+            chosen = [other for other in self.__selected if other is not genre]
+        else:
+            chosen = [genre]
+            for other in reversed(self.__selected):
+                if self.__can_combine([other, *chosen]):
+                    chosen.insert(0, other)
+        self.choose(chosen)
 
     def __build_chip(self, text: str, selected: bool, icon: Optional[ctk.CTkImage],
-                     command: Callable[[], None]) -> ctk.CTkButton:
+                     command: Callable[[], None], width: Optional[int] = None, compound: str = "right") -> ctk.CTkButton:
+        """:param width: Si se omite, el que pide su contenido.
+        :param compound: A qué lado del texto va el glifo.
+        """
         # La seleccionada va en negrita, y la negrita mide más: la ficha se mide
         # con la fuente con la que se va a pintar, no con la normal, o el texto
         # se sale por la derecha justo en las que están activas.
@@ -249,10 +383,9 @@ class GenreChips(ctk.CTkFrame):
             self,
             text=text,
             image=icon,
-            # El glifo va detrás del texto, como en el diseño. Sin decirlo, un
-            # CTkButton con imagen y texto los superpone.
-            compound="right",
-            width=self.__chip_width(text, chip_font, icon),
+            # Sin decirlo, un CTkButton con imagen y texto los superpone.
+            compound=compound,
+            width=width if width is not None else self.__chip_width(text, chip_font, icon),
             height=self.CHIP_H,
             corner_radius=Metrics.pill_radius(self.CHIP_H),
             font=chip_font,
@@ -338,6 +471,9 @@ class GenreChips(ctk.CTkFrame):
             self.__selected = [candidate for candidate in self.__genres
                                if candidate in self.__selected or candidate == genre]
         self.show()
+        self.__notify()
+
+    def __notify(self) -> None:
         if self.__on_change is not None:
             self.__on_change(self.selected())
 
