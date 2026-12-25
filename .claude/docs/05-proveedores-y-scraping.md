@@ -127,8 +127,8 @@ el proveedor bajo una clave que nadie busca, y el fallo no aparecería hasta el 
 | ¿La búsqueda pagina? | ⚠️ no en la práctica | ❌ **no, por diseño** (rejilla 6×5) | ⚠️ no en la práctica |
 | `search_..._by_genres_and_order` | ✅ 20 res., `last_page=50` | ✅ 30 res., `last_page=58` (acción); catálogo de 4864 en 163 págs. | ✅ 24 res., `last_page=79` |
 | `get_anime_episode_servers` | ✅ 5 servidores | ✅ 3 servidores (varía por episodio) | ❌ **`[]`** |
-| Orden `ALFABÉTICAMENTE` | cliente, `sorted(title.lower())` | servidor, `filtro=nombre&orden=asc` | servidor, `&order=title` |
-| Orden `CALIFICACIÓN` | ⚠️ **no soportado**, avisa y devuelve el orden del sitio | ⚠️ se sirve con **popularidad**, que no es lo mismo | servidor, `&order=rating` |
+| Orden `ALFABÉTICAMENTE` | servidor, `&order=title` (2026-12-25; antes, solo la página bajada) | servidor, `filtro=nombre&orden=asc` | servidor, `&order=title` |
+| Orden `CALIFICACIÓN` | servidor, `&order=score` (2026-12-25; antes no hacía nada) | ⚠️ se sirve con **popularidad**, que no es lo mismo | servidor, `&order=rating` |
 | Órdenes `POPULARIDAD` · `RECIENTES` 🆕 | servidor, `&order=popular` · `latest_released` | `filtro=popularidad` · el del sitio | ⚠️ `rating` · `added`, sin comprobar: el sitio ha cerrado |
 | Filtrar por varios géneros | ⚠️ repite `genre=`, y da los que tienen **alguno** | **uno y una demografía** (`genero=` + `demografia=`); de otros dos, solo el primero | ✅ sí |
 | Traducción de géneros | ❌ no la necesita | ✅ **10 de 40** | ❌ no la necesita |
@@ -312,10 +312,12 @@ probaron comas, `+`, `genre[]`, `mode=and`, `match=all`… y ninguno cruza; hace
 10 peticiones para 9 obras. Con O, además, el segundo género **empeora** lo que se recomienda.
 
 20 resultados por página. ✅ 2026-12-25: `order` en la URL admite `popular`, `score`, `title`, `latest_added` y
-`latest_released`; con cualquier otro valor, incluido `rating`, da su orden de siempre, que es **por estreno**. Se usan el
-primero y el último (`_SITE_ORDERS`). ⚠️ «Orden: calificación» y «alfabético» de «Buscar» siguen sin aprovecharlo: el
-primero no hace nada y el segundo ordena solo la página bajada (`__apply_client_side_order`). Ningún resultado de búsqueda trae sus géneros (la tarjeta y su payload: `id`,
-`title`, `synopsis`, `categoryId`, `slug`).
+`latest_released`; con cualquier otro valor, incluido `rating`, da su orden de siempre, que es **por estreno**. `_SITE_ORDERS`
+traduce los cuatro que se usan —alfabético → `title`, calificación → `score`, y los dos de «Te puede interesar»— y «por defecto»
+no manda ninguno. El orden es del catálogo entero: ✅ se mantiene de la página 1 a la 2 con ninguno, uno y dos géneros. `score` es
+la nota (por sus votos, la de MyAnimeList), y va en la ficha (`score:`), no en la tarjeta. El alfabético empieza por comillas,
+signos y números. Ningún resultado de búsqueda trae sus géneros (la tarjeta y su payload: `id`, `title`, `synopsis`,
+`categoryId`, `slug`).
 
 ---
 

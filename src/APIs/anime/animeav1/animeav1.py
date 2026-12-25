@@ -6,7 +6,7 @@ no como HTML navegable por selectores. Se extraen con regex, con fallback al DOM
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.anime.animeav1"
 __module__ = "animeav1.py"
-__version__ = "0.9"
+__version__ = "0.10"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import json
@@ -31,6 +31,8 @@ COVER_URL = "https://cdn.animeav1.com/covers/{id}.jpg"
 
 # Con cualquier otro valor, el sitio da su orden de siempre: lo último que se ha estrenado.
 _SITE_ORDERS: Dict[str, str] = {
+    AnimeOrderFilter.ALFABÉTICAMENTE.value: "title",
+    AnimeOrderFilter.CALIFICACIÓN.value: "score",
     AnimeOrderFilter.POPULARIDAD.value: "popular",
     AnimeOrderFilter.RECIENTES.value: "latest_released",
 }
@@ -134,7 +136,6 @@ class AnimeAV1(AnimeProvider):
 
         query_animes = self.__parse_anime_cards(soup)
         last_page = self.__get_last_page(soup)
-        query_animes = self.__apply_client_side_order(query_animes, order)
 
         return query_animes, last_page
 
@@ -547,24 +548,6 @@ class AnimeAV1(AnimeProvider):
                 if depth == 0:
                     return payload[open_pos + 1:pos]
         return None
-
-    @staticmethod
-    def __apply_client_side_order(animes: List[AnimeInfo], order: str) -> List[AnimeInfo]:
-        """Ordena en el cliente la lista de animes, ya que el sitio no lo hace por sí mismo.
-
-        :param animes: Animes a ordenar.
-        :param order: Valor de AnimeOrderFilter.
-        :return: Lista ordenada (o sin cambios si el orden no está soportado).
-        """
-        if order == AnimeOrderFilter.ALFABÉTICAMENTE.value:
-            return sorted(animes, key=lambda anime: anime.title.lower())
-        if order == AnimeOrderFilter.CALIFICACIÓN.value:
-            # AnimeAV1 no incluye la puntuación en las tarjetas del listado, por lo
-            # que no se puede ordenar por calificación sin pedir cada ficha individual.
-            print("Aviso: AnimeAV1 no permite ordenar por calificación en el listado; "
-                  "se devuelve el orden por defecto del sitio.")
-            return animes
-        return animes
 
 
 class AnimeAV1Singleton:

@@ -22,7 +22,7 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/APIs/common/manga_rules.py` | 307 | dominio |
 | `src/APIs/common/models.py` | 183 | dominio |
 | `src/APIs/common/provider_base.py` | 271 | dominio |
-| `src/APIs/anime/animeav1/animeav1.py` | 576 | infraestructura · anime |
+| `src/APIs/anime/animeav1/animeav1.py` | 558 | infraestructura · anime |
 | `src/APIs/anime/animeflv/animeflv.py` | 246 | infraestructura · anime |
 | `src/APIs/anime/jkanime/jkanime.py` | 690 | infraestructura · anime |
 | `src/APIs/manga/animebbg/animebbg.py` | 294 | infraestructura · manga |
@@ -312,15 +312,14 @@ por él — saltárselo reintroduce el mojibake ([05 §7](05-proveedores-y-scrap
 
 | Método público | Línea | Efecto de red |
 |---|---|---|
-| `search_animes_by_genres_and_order` | — | `GET /catalogo?genre=…&page=N` |
+| `search_animes_by_genres_and_order` | — | `GET /catalogo?genre=…&order=…&page=N` |
 | `search_animes_by_query` | — | `GET /catalogo?search=…&page=N` |
 | `get_anime_episode_servers` | — | `GET /media/{slug}/{n}`, timeout 10 |
 | `get_recent_animes` | — | `GET /`, timeout 10 |
 | `get_anime_info` | — | `GET /media/{slug}`, timeout 5, **3 intentos** con `sleep(1)` |
 
 **Helpers privados**: `__extract_svelte_payload` · `__parse_anime_cards` ·
-`__get_last_page` · `__extract_genres` · `__count_episodes_from_dom` ·
-`__apply_client_side_order`.
+`__get_last_page` · `__extract_genres` · `__count_episodes_from_dom`.
 
 **Salientes**: `APIs.common.*`. Desde el 2026-10-27 no importa nada de `utils/`: el *slug* sale con `str.removeprefix`.
 ✅ Verificado: los 5 métodos funcionan. Detalle del payload en [05 §2](05-proveedores-y-scraping.md).
