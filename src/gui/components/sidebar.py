@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "sidebar.py"
-__version__ = "0.7"
+__version__ = "0.8"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Barra lateral del rediseño: navegación, proveedor y apariencia.
@@ -575,6 +575,7 @@ class Sidebar(ctk.CTkFrame):
     # ------------------------------------------------------------------
     def __on_item_click(self, item: _NavItem) -> None:
         """Activa el ítem pulsado y ejecuta el comando de su destino."""
+        self.__main_window.note_navigation()
         self.set_active(item.destination)
         item.destination.sidebar_command()
 

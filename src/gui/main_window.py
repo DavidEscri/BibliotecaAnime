@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "main_window.py"
-__version__ = "0.18"
+__version__ = "0.19"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import copy
@@ -15,7 +15,7 @@ import customtkinter as ctk
 from tkinter import messagebox
 from ctypes import wintypes
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Hashable, List, Optional, Sequence, Tuple
 
 from APIs.anime.animeav1.animeav1 import AnimeAV1Singleton
 from APIs.anime.animeflv.animeflv import AnimeFLVSingleton
@@ -159,6 +159,10 @@ class MainWindow(ctk.CTk):
         #: True si los estrenos de anime aún no han llegado: se piden con «Inicio» ya a la vista.
         self.is_waiting_for_recent_animes: bool = False
         self.__saving_mode_lock = threading.Lock()
+        #: Sube con cada gesto que lleva a otro sitio: una ficha que llega con un número viejo ya no se quiere.
+        self.__navigation: int = 0
+        #: La ficha que se está esperando, para no pedirla otra vez si se insiste en ella.
+        self.__awaited_sheet: Optional[Hashable] = None
 
         self.recent_animes: List[AnimeRecord | AnimeInfo] = []
         self.favourite_animes: List[AnimeRecord] = []
@@ -632,6 +636,53 @@ class MainWindow(ctk.CTk):
         """
         self.sidebar_frame.navigate_to(destination)
 
+    # ------------------------------------------------------------------
+    # La ficha que está por llegar
+    # ------------------------------------------------------------------
+    def note_navigation(self) -> None:
+        """Anota que el usuario ha ido a otro sitio: la ficha que estuviera por llegar ya no se enseña.
+
+        Lo llaman los gestos, y no show_view() ni clear_frame(): una vista también se
+        repinta sola cuando le llegan datos, y eso no es cambiar de vista.
+        """
+        self.__navigation += 1
+        if self.__awaited_sheet is not None:
+            self.__awaited_sheet = None
+            self.configure(cursor="")
+
+    def await_sheet(self, key: Hashable) -> Optional[int]:
+        """Anota que se pide una ficha, que pasa a ser lo último que quiere el usuario, y pone el cursor de espera.
+
+        :param key: Qué ficha es y por dónde se abre.
+        :return: Número con el que reclamarla al llegar, o None si ya se está esperando esa misma.
+        """
+        if key == self.__awaited_sheet:
+            return None
+        self.note_navigation()
+        self.__awaited_sheet = key
+        self.configure(cursor="watch")
+        return self.__navigation
+
+    def claim_sheet(self, request: int) -> bool:
+        """Reclama una ficha que acaba de llegar, bien o mal. Hay que llamarla en el hilo de Tk.
+
+        :param request: El número que dio await_sheet().
+        :return: False si el usuario ya ha ido a otro sitio: entonces no se pinta ni se avisa de nada.
+        """
+        if not self.winfo_exists() or request != self.__navigation:
+            return False
+        self.__awaited_sheet = None
+        self.configure(cursor="")
+        return True
+
+    def reload_shown_view(self) -> None:
+        """Vuelve a leer la vista que se está viendo, si la hay: ha cambiado una fila que puede estar enseñando."""
+        for context in self.__contexts.values():
+            for view in context.destinations.values():
+                if self.is_view_shown(view):
+                    view.sidebar_command()
+                    return
+
     def retry_recent_animes(self) -> None:
         """Vuelve a pedir los estrenos al proveedor. Lo llama «Reintentar».
 
@@ -666,6 +717,7 @@ class MainWindow(ctk.CTk):
 
         :param media: Medio pulsado. Si es el que está en uso, solo vuelve a su portada.
         """
+        self.note_navigation()
         if media is self.__media:
             if media in self.__contexts:
                 self.navigate_to(DestinationKey.HOME)
@@ -838,6 +890,7 @@ class MainWindow(ctk.CTk):
         """
         if media is self.__media:
             return
+        self.note_navigation()
         self.__media = media
         self.__remember_mode()
         self.clear_frame()
@@ -932,6 +985,8 @@ class MainWindow(ctk.CTk):
         self.anime_provider_mgr.set_default(provider_info.id)
         print(f"Proveedor de anime cambiado a {new_provider_name} (solo esta sesión)")
         self.sidebar_frame.refresh_pin_button()
+        # Lleva a la portada en cuanto lleguen sus estrenos.
+        self.note_navigation()
         self.__reload_recent_animes()
 
     def toggle_pinned_provider_event(self) -> None:
@@ -1039,7 +1094,7 @@ class MainWindow(ctk.CTk):
     def __on_recent_animes_reloaded(self, recent_animes: List[AnimeInfo], generation: int) -> None:
         """Parte de UI de la recarga. Corre en el hilo de Tkinter."""
         self.__reloading_recent_animes = False
-        self.configure(cursor="")
+        self.configure(cursor="watch" if self.__awaited_sheet is not None else "")
         was_waiting, self.is_waiting_for_recent_animes = self.is_waiting_for_recent_animes, False
         if generation != self.__recent_animes_generation:
             # Llegó tarde: hubo otro cambio de proveedor por medio.
@@ -1053,7 +1108,8 @@ class MainWindow(ctk.CTk):
                 # Nadie ha cambiado de proveedor: lo dicen «Inicio» y la propia portada.
                 self.start_view.set_connection("Sin conexión.")
                 if self.is_view_shown(self.__recent_animes_button):
-                    self.navigate_to(DestinationKey.HOME)
+                    # Sin navigate_to(): nadie ha pulsado nada, y puede haber una ficha por llegar.
+                    self.__recent_animes_button.show_frame()
                 return
             messagebox.showwarning(
                 "Aviso!",
