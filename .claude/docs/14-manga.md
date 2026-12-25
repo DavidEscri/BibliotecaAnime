@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
+| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
 | **Última revisión** | 2026-12-25: §1.3 y §5.4, «Te puede interesar» por tipo de obra; §1.11, las obras explícitas que su sitio no marca; antes, §7, «Inicio». 2026-12-24 (**versión 0.6.0**): leído entero al publicarlo. Las trampas que son de Tk pasan a [10](10-invariantes-y-trampas.md) (38-45), y lo que comparten las dos fichas, a [06 §8](06-gui-y-vistas.md) |
 | **Cubre** | `APIs/manga/`, `APIs/metadata/`, los `manga_*` de `APIs/common/`, `dataPersistence/` (los cuatro de manga), `gui/manga/` y sus componentes, `utils/site_client.py` y `utils/covers.py` |
 

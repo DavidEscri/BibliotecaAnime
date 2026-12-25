@@ -2,15 +2,23 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
+| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
 | **Cubre** | `src/**`, `.claude/CLAUDE.md`, `README.md`, `requirements.txt`, `MiBibliotecaAnime.spec`, `LICENSE`, `LEEME.txt`, `THIRD-PARTY-NOTICES.txt` |
-| **Última revisión** | 2026-12-25 (**0.7.0**): §1, §6 con «Inicio» hecho, y B11 sin los GIF. 2026-12-24 (**versión 0.6.0, el manga**): §1 con cómo entró; §2 con los **2** TODOs que quedan; **B21-B24** y **C14** nuevas en §4; §6 cierra la convivencia anime y manga y apunta lo que viene |
+| **Última revisión** | 2026-12-25 (**0.8.0**): §1 y §6 al día. 2026-12-25 (**0.7.0**): §1, §6 con «Inicio» hecho, y B11 sin los GIF. 2026-12-24 (**versión 0.6.0, el manga**): §1 con cómo entró; §2 con los **2** TODOs que quedan; **B21-B24** y **C14** nuevas en §4; §6 cierra la convivencia anime y manga y apunta lo que viene |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
 ---
 
 ## 1. Estado del árbol de trabajo
+
+🆕 **2026-12-25 — rama `release/0.8.0`**, desde `develop` en `9ef06db`. Tres ramas desde la 0.7.0:
+
+| Merge en `develop` | Qué entró |
+|---|---|
+| `e575bc9` | «Te puede interesar» del manga, por tipo de obra |
+| `c8891c3` | «Te puede interesar» por los géneros que caracterizan a la obra, en los dos medios |
+| `9ef06db` | «Buscar» en AnimeAV1 ordena por calificación y por título |
 
 🆕 **2026-12-25 — rama `release/0.7.0`**, desde `develop` en `735ca5b`. Dos ramas desde la 0.6.0:
 
@@ -502,6 +510,8 @@ Roadmap declarado en `.claude/CLAUDE.md` y en el `README.md`. *(Revisada el 2026
 | ~~**Nuevos lanzamientos a dos columnas**~~ · ~~**Filtro Animes/Mangas/Ambos**~~ · ~~**Desplegable global en la esquina**~~ | ⏭️ **Descartados por el usuario el 2026-12-22**: se cambia de medio en el título de la barra, y lo de los dos juntos será la pantalla «Inicio» | — | [14 §4.4](14-manga.md) |
 | ~~**Pantalla «Inicio»**~~ | ✅ **Hecha el 2026-12-25** (0.7.0, fase 15 de `plan-manga/`) | — | [14 §7](14-manga.md), [03 §1](03-flujos-de-ejecucion.md) |
 | ~~**Apartar lo explícito que LeerCapitulo no marca**~~ | ✅ **Hecho el 2026-12-25** (0.7.0), con la regla que aprobó el usuario | — | [14 §1.11](14-manga.md) |
+| ~~**«Te puede interesar» que acierte**~~ | ✅ **Hecho el 2026-12-25** (0.8.0, `plan-generos/`): por los géneros que más caracterizan a la obra, que se cambian con un clic; en el manga, además, por tipo. No estaba en la lista | — | [03 §17](03-flujos-de-ejecucion.md), [06 §8](06-gui-y-vistas.md), [14 §5.4](14-manga.md) |
+| ~~**El orden de «Buscar» en AnimeAV1**~~ | ✅ **Hecho el 2026-12-25** (0.8.0): lo pone el sitio, y vale para todo el catálogo. No estaba en la lista | — | [05 §3](05-proveedores-y-scraping.md) |
 | ~~**Integrar JKAnime**~~ | ✅ **Hecho el 2026-08-06**: `jkanime.py` (nuevo, v0.1), `main_window.py`, `MiBibliotecaAnime.spec` | — | **[05 §3b](05-proveedores-y-scraping.md)**, [02](02-mapa-de-modulos.md) |
 | **Integrar MonosChinos2, TioAnime** | `APIs/anime/<sitio>/` nuevos, miembro nuevo en `AnimeProviderId`, registro en `main_window.py` y `hiddenimports` del `.spec`; si sus hosters no los cubre `APIs/resolvers/`, abrirán el navegador | ninguno — sigue mitigando R2 | [05](05-proveedores-y-scraping.md), [11 §3](11-playbooks.md) |
 | ~~**Proveedores de manga**~~ | ✅ **Seis, el 2026-12-24** (0.6.0) | — | [14 §1](14-manga.md) |
@@ -541,7 +551,9 @@ que la lista avanza.**
    nueva temporada (**P5**, aparcado con su regla). **B18 y C13 se cerraron el 2026-10-29**, antes de
    publicarla, en `release/0.5.0`.
 5. ~~**La convivencia anime/manga**~~ — ✅ **hecha entre el 2026-12-21 y el 2026-12-24** (0.6.0), y «Inicio», el
-   2026-12-25 (0.7.0). No hay nada más ordenado por el usuario.
+   2026-12-25 (0.7.0).
+6. ~~**«Te puede interesar» por lo que caracteriza a la obra, y el orden de «Buscar»**~~ — ✅ **hechos el 2026-12-25** (0.8.0).
+   No hay nada más ordenado por el usuario.
 
 > ~~**Selector de proveedor con preferencia persistida** (TODO #4)~~ — ✅ **hecho el 2026-07-30**
 > ([13](13-selector-de-proveedor.md)) y **cerrado del todo el 2026-08-06** con el pin. Estrenó la

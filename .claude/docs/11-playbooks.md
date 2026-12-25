@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
-| **Última revisión** | 2026-12-25 (**0.7.0**): checklist del `.exe` y §1 con lo que pide «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §1 reescrita —una vista nueva se registra por `DestinationKey` y lee de su fuente—, §3 con las rutas nuevas y el camino de un sitio de manga, y §6 con el recuento de hoy y lo que hay que probar del manga en el `.exe` |
+| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Última revisión** | 2026-12-25 (**0.8.0**): §6, lo que se prueba de «Te puede interesar» y de «Buscar» en el `.exe`. 2026-12-25 (**0.7.0**): checklist del `.exe` y §1 con lo que pide «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §1 reescrita —una vista nueva se registra por `DestinationKey` y lee de su fuente—, §3 con las rutas nuevas y el camino de un sitio de manga, y §6 con el recuento de hoy y lo que hay que probar del manga en el `.exe` |
 | **Cubre** | recetas operativas sobre los módulos de `src/` + `MiBibliotecaAnime.spec` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -547,7 +547,10 @@ la barra diagonal del icono «sin conexión».
       de `%PATH%`.
 - [ ] 🆕 **El modo manga abre**, se lee un capítulo de cada sitio y, en otra copia limpia, «Buscar el manga» funciona **sin
       haber entrado nunca** en el modo.
-      `.claude/plan-manga/arnes/en_exe.sh` compila un `.exe` igual que se maneja solo y recorre todo esto.
+- [ ] 🆕 **«Te puede interesar»** en AnimeAV1, en JKAnime y en un manga: sale, pulsar una ficha cambia lo que hay y el
+      desplegable también. En «Buscar» de AnimeAV1, la calificación y el alfabético siguen su orden en la página 2.
+      `.claude/plan-manga/arnes/en_exe.sh` compila un `.exe` igual que se maneja solo y recorre todo esto; lo último es su parte `interesa`, sobre una copia de la
+      biblioteca.
 - [ ] Comprobado en una máquina **sin** el entorno de desarrollo.
 - [ ] `dist/MiBibliotecaAnime_v<X>/` **no** contiene ningún `.db` ni `.jpg`
       (`find dist/… -name "*.db" -o -name "*.jpg"` → 0).

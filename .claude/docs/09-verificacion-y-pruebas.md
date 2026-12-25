@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
-| **Última revisión** | 2026-12-25 (**0.7.0**): §1 y §7.1 con el arranque nuevo, §6m con lo que ha engañado y §6n con el arnés nuevo. 2026-12-24 (**versión 0.6.0, el manga**): §6n nuevo (el arnés del manga), §6m con lo que ha engañado durante el plan, §4 arreglado —su script ya no funcionaba—, §7.9 con la ficha de hoy y **§7.14**, el checklist del manga |
+| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Última revisión** | 2026-12-25 (**0.8.0**): §6n y §7 con «Te puede interesar» por género y el orden de «Buscar». 2026-12-25 (**0.7.0**): §1 y §7.1 con el arranque nuevo, §6m con lo que ha engañado y §6n con el arnés nuevo. 2026-12-24 (**versión 0.6.0, el manga**): §6n nuevo (el arnés del manga), §6m con lo que ha engañado durante el plan, §4 arreglado —su script ya no funcionaba—, §7.9 con la ficha de hoy y **§7.14**, el checklist del manga |
 | **Cubre** | procedimiento; scripts ejecutados el 2026-07-28 contra el código de `src/` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -989,6 +989,9 @@ script, **qué no mide** y si está validado. ⚠️ `.claude/plan-manga/` no va
 | Solo la ficha de anime | `gui_ficha.sh` |
 | El gestor de anime, sin red | `foto_anime.py` (sustituye al script de §4 para comparar dos versiones) |
 | La aplicación en el modo manga, sin red | `gui_manga.py`, `gui_ficha_manga.py`, `gui_lector.py`, `gui_sitios.py`, `gui_puente.py`, `gui_estado.py`, `gui_paginas.py`, `gui_tipos.py` 🆕 |
+| «Te puede interesar» por género, en los dos medios, sin red 🆕 | `gui_generos.py` |
+| El orden de «Buscar» en AnimeAV1, **con red** 🆕 | `gui_orden.py` |
+| El `.exe`, manejado por dentro y **con red** | `en_exe.sh`: `anime`, `manga` y `vuelve` en carpeta limpia, e `interesa` 🆕 sobre una copia de la biblioteca |
 | «Inicio», el filtro +18 y las carátulas, sin red 🆕 | `gui_inicio.sh`, `gui_filtro.py` y `gui_caratulas.py` |
 | Todo el manga de una vez 🆕 | `todo_manga.sh` (~6 min) |
 | Lo mismo contra los sitios de verdad | el modo `real` de cada uno. **Es el que encontró los fallos de identidad** |
@@ -1208,6 +1211,7 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
       líneas ([regla R10](10-invariantes-y-trampas.md)).
 - [ ] 🆕 **Plegar la barra lateral re-envuelve las fichas** sin solaparlas ni desbordar por la
       derecha, y sin meterse debajo del desplegable de orden.
+- [ ] 🆕 En AnimeAV1, «Orden: calificación» y «alfabético» son de todo el catálogo: la página 2 sigue donde acabó la 1.
 - [ ] 🔴 **Texto y géneros no se combinan: manda el último gesto.** Buscar por texto apaga las fichas;
       tocar una ficha vacía el texto.
 - [ ] Mientras busca, la línea de estado dice «Buscando animes…» y la rejilla se vacía. **No hay GIF.**

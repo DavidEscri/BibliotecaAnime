@@ -4,7 +4,7 @@
 
 **Tu biblioteca de anime y manga: tu colección vive solo en tu equipo; el catálogo llega de proveedores web públicos.**
 
-[![Versión](https://img.shields.io/badge/Versi%C3%B3n-0.7.0-informational.svg?style=flat-square)](#)
+[![Versión](https://img.shields.io/badge/Versi%C3%B3n-0.8.0-informational.svg?style=flat-square)](#)
 [![Python Version](https://img.shields.io/badge/Python-3.10+-blue.svg?style=flat-square&logo=python)](https://www.python.org/)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-yellow.svg?style=flat-square)](LICENSE)
 [![OS: Windows](https://img.shields.io/badge/OS-Windows-lightgrey.svg?style=flat-square)](#)
@@ -30,7 +30,8 @@ A diferencia de plataformas como MyAnimeList o Anilist, este proyecto nace con u
 - **Reproductor integrado:** Los episodios se ven dentro de la propia ventana, con pantalla completa, salto al episodio siguiente y marcado automático como visto al terminar. Los servidores que todavía no se pueden reproducir dentro se abren en el navegador.
 - **Manga, sin salir de la aplicación:** Cambia de anime a manga desde el título de la barra lateral. Lee en tira, por páginas o a doble página, en la ventana o a pantalla completa, y retoma por la página exacta donde lo dejaste. Cada obra reúne los capítulos en español de **seis sitios**: si uno no tiene un capítulo o no responde, se lee de otro.
 - **Del anime a su manga, y vuelta:** La ficha de un anime encuentra su manga, y la de un manga, su anime.
-- **Temporadas y relacionados:** Cada ficha te lleva a la temporada anterior y a la siguiente, y reúne en una pestaña toda la franquicia —temporadas, películas, OVAs y especiales— con el estado de cada una en tu biblioteca. Una tercera pestaña, **Te puede interesar**, te sugiere animes de los mismos géneros que aún no has terminado.
+- **Temporadas y relacionados:** Cada ficha te lleva a la temporada anterior y a la siguiente, y reúne en una pestaña toda la franquicia —temporadas, películas, OVAs y especiales— con el estado de cada una en tu biblioteca.
+- **Te puede interesar:** Otra pestaña de la ficha te sugiere obras que aún no has terminado, por los géneros que más caracterizan a la que estás viendo. Los cambias con un clic; en el anime eliges entre lo más popular y lo más reciente y, en el manga, entre manga, manhwa y manhua.
 - **Gestión Integral (CRUD):** Añade animes y mangas, marca lo visto o leído y organízalo por estados (*Favoritos, Viendo o Leyendo, Finalizados, Pendientes*). Retoma lo que tenías a medias desde la portada y puntúa tus favoritos.
 - **Portable:** Posibilidad de compilar la aplicación en una carpeta autocontenida con su ejecutable (`.exe`) para llevar tu librería en un pendrive a cualquier parte.
 

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0, el manga**): los proveedores de anime están en `APIs/anime/`, la identidad se comprueba en `provider_base.py`, la ficha da tres datos más para el puente y AnimeFLV consta como cerrado. **Los sitios de manga, en [14 §1](14-manga.md)** |
+| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Última revisión** | 2026-12-25 (**0.8.0**): los órdenes de AnimeAV1, que ahora los pone el sitio (§3), y qué géneros se pueden cruzar en cada uno. 2026-12-24 (**versión 0.6.0, el manga**): los proveedores de anime están en `APIs/anime/`, la identidad se comprueba en `provider_base.py`, la ficha da tres datos más para el puente y AnimeFLV consta como cerrado. **Los sitios de manga, en [14 §1](14-manga.md)** |
 | **Cubre** | `src/APIs/common/provider_base.py`, `src/APIs/common/animeProviderMgr.py`, `src/APIs/common/models.py`, `src/APIs/anime/animeav1/animeav1.py`, `src/APIs/anime/animeflv/animeflv.py`, `src/APIs/anime/jkanime/jkanime.py`, `src/APIs/resolvers/` |
 
 Procedencia: ✅ verificado en ejecución contra los sitios reales el 2026-07-28 · 📖 leído en código ·
