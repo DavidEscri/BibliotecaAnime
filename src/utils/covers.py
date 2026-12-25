@@ -9,7 +9,7 @@ sin usarse: nunca por no estar en la lista de ahora.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "utils"
 __module__ = "covers.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import hashlib
@@ -19,9 +19,8 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime
 from io import BytesIO
-from typing import Callable, Dict, Hashable, Iterable, List, Optional, Set, Tuple
+from typing import Callable, Dict, Hashable, Iterable, List, Optional, Set
 
 import requests
 from PIL import Image, ImageOps
@@ -72,29 +71,12 @@ class CoverStore:
     # Dónde está cada una
     # ------------------------------------------------------------------
     def library_path(self, name: str) -> str:
-        """:param name: El de la carátula de la obra (MangaRecord.cover_name).
+        """Una guardada solo con el número de la obra es de antes, y puede ser de otra biblioteca: no se usa.
+
+        :param name: El de la carátula de la obra (MangaRecord.cover_name).
         :return: Ruta de la carátula de una obra guardada, exista o no.
         """
         return os.path.join(self.__library, f"{name}.jpg")
-
-    def rename_numbered(self, works: Iterable[Tuple[int, str, Optional[str]]]) -> None:
-        """Pone su nombre a las carátulas guardadas solo con el número de la obra, si son suyas.
-
-        Una anterior a la obra es de otra biblioteca en la que ese número era de otra: no se usa ni se borra.
-
-        :param works: Número de cada obra, nombre de su carátula y cuándo se creó.
-        """
-        for work_id, name, created_at in works:
-            old, path = self.library_path(str(work_id)), self.library_path(name)
-            if created_at is None or old == path or os.path.exists(path) or not os.path.exists(old):
-                continue
-            try:
-                # Las dos fechas: usarla renueva la de modificación, y copiar la carpeta, la de creación.
-                saved_at = min(os.path.getctime(old), os.path.getmtime(old))
-                if saved_at >= datetime.fromisoformat(created_at).timestamp():
-                    os.replace(old, path)
-            except (OSError, ValueError) as exc:
-                print(f"No se pudo renombrar la carátula de la obra {work_id}: {exc}")
 
     def catalog_path(self, site: str, manga_id: str) -> str:
         """:return: Ruta de la carátula de una obra de un sitio, exista o no. El id puede llevar barras: va su huella."""
