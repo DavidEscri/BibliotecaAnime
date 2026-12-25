@@ -31,7 +31,7 @@ from APIs.common.models import MediaType
 from utils.site_client import SiteClient, SiteError
 
 API_URL = "https://graphql.anilist.co"
-USER_AGENT = "MiBiblioteca/0.6"
+USER_AGENT = "MiBiblioteca/0.7"
 
 _NODE = ("id idMal type format status title{romaji english native} synonyms popularity "
          "startDate{year month} coverImage{large}")

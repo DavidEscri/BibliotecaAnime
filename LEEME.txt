@@ -78,6 +78,10 @@ tu biblioteca. Para conservarla al actualizar:
   2. Copia la carpeta _internal\resources de la versión anterior, entera, en el
      mismo sitio de la nueva, aceptando reemplazar los ficheros.
 
+Al abrirse, el programa enseña lo que tienes guardado y después pregunta por las
+novedades de lo que sigues: del anime y, si has guardado algún manga, también del
+manga.
+
 Navegar por tu biblioteca funciona sin conexión. Para lo demás (fichas,
 episodios, capítulos y portadas) el programa visita sitios web públicos, igual
 que lo haría tu navegador: esos sitios ven tu dirección IP y qué página pides.
