@@ -579,7 +579,9 @@ Al entrar en la portada, «Leyendo» o «Pendientes». «Finalizados», no.
 
 ### 4.9 · Carátulas
 
-`resources/images/manga/library/<obra>.jpg` y `catalog/<sitio>_<huella del id>.jpg`. 🔴 **Nunca con las funciones de `utils.py`**: `one-piece.jpg` es del anime, y sus purgas borran lo que no está en la lista. `library/` no se borra sola; `catalog/`, a los 14 días sin usarse.
+`resources/images/manga/library/<obra>_<cuándo se creó>.jpg` (`MangaRecord.cover_name`) y `catalog/<sitio>_<huella del id>.jpg`. 🔴 **Nunca con las funciones de `utils.py`**: `one-piece.jpg` es del anime, y sus purgas borran lo que no está en la lista. `library/` no se borra sola; `catalog/`, a los 14 días sin usarse.
+
+🔴 **El número de la obra no basta para nombrarla**: si se borra o se cambia `DB_Mangas.db`, la nueva vuelve a contar desde el 1 y hereda las carátulas de la otra. ✅ Pasó el 2026-12-25: *Kanojo, Okarishimasu*, la obra 2, salía con la de *Callate dragona malvada…*. Las que dejó la 0.6.0, solo con el número, las renombra `CoverStore.rename_numbered()` al abrir el modo, y solo si no son anteriores a la obra; las demás ni se usan ni se borran.
 
 Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403 o un 429 deja de pedirlas a ese sitio 30 minutos. A una obra guardada sin carátula se le busca una al enseñarla, y se ve en la visita siguiente. Si su sitio no la da, vale la de cualquiera de los demás (`ChapterRefresher`), y en la ficha sale en cuanto llega.
 

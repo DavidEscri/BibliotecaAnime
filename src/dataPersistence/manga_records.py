@@ -495,6 +495,11 @@ class MangaRecord:
 
     RATING_MAX: ClassVar[int] = 10
 
+    @property
+    def cover_name(self) -> str:
+        """:return: Nombre de su carátula en disco. Lleva cuándo se creó porque una biblioteca nueva vuelve a contar desde el 1."""
+        return f"{self.id}_{''.join(filter(str.isdigit, self.created_at))}" if self.created_at else str(self.id)
+
     # ------------------------------------------------------------------
     # Serialización
     # ------------------------------------------------------------------

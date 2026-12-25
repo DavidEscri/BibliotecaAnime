@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "chapter_refresher.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Refresco en segundo plano de los capítulos de la biblioteca de manga.
@@ -204,7 +204,10 @@ class ChapterRefresher:
 
     def __fetch_cover(self, work_id: int, info: MangaInfo) -> None:
         """Baja la carátula que da un sitio, si la obra no tiene ninguna, y avisa cuando llega."""
-        path = self.__hub.covers.library_path(work_id)
+        record = self.__hub.persistence.get_work(work_id)
+        if record is None:
+            return
+        path = self.__hub.covers.library_path(record.cover_name)
         if info.cover_url and not os.path.exists(path):
             self.__hub.covers.fetch([self.__hub.catalog.cover_request(work_id, info, path)],
                                     lambda _request: self.__hub.post(self.__tell, work_id))

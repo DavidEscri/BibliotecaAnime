@@ -297,7 +297,7 @@ class MangaSheet:
             poster.grid(row=0, column=0, sticky="nw")
             return poster
         source = next((info for info in [work.info, *infos] if info.cover_url and info.provider_id is not None), None)
-        target = covers.library_path(work.record.id) if work.record is not None else None
+        target = covers.library_path(work.record.cover_name) if work.record is not None else None
 
         def _load() -> Optional[Image.Image]:
             request = catalog.cover_request(None, source, target)

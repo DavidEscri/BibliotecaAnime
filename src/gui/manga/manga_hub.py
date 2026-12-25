@@ -92,7 +92,7 @@ class MangaHub:
         remove_stale_caches()
 
         self.__index: WorkIndex = WorkIndex([], {})
-        self.library()
+        self.covers.rename_numbered((record.id, record.cover_name, record.created_at) for record in self.library().records)
         self.catalog: MangaCatalog = MangaCatalog(self.post, self.provider_mgr, self.persistence, self.covers)
         #: Uno para todos: el límite de peticiones de AniList es de toda la aplicación.
         self.anilist: AniListClient = AniListClient()

@@ -211,8 +211,8 @@ class MangaLibrarySource(_MangaFace, LibrarySource):
         index = self.__hub.last_library
         items, missing = [], []
         for record in records:
-            poster_path: Optional[str] = self.__hub.covers.library_path(record.id)
-            if not any(self.__hub.covers.adopt(record.id, link.provider_id.value, link.manga_id)
+            poster_path: Optional[str] = self.__hub.covers.library_path(record.cover_name)
+            if not any(self.__hub.covers.adopt(record.cover_name, link.provider_id.value, link.manga_id)
                        for link in index.links_by_work.get(record.id, [])):
                 missing.append(record)
                 poster_path = None
@@ -239,7 +239,7 @@ class MangaLibrarySource(_MangaFace, LibrarySource):
         """:return: Cómo pedir la carátula de una obra guardada, o None si no se sabe a quién."""
         if not record.cover_url or record.main_provider_id not in self.__hub.provider_mgr.list_providers():
             return None
-        return self.__hub.catalog.cover_request(record.id, record.to_manga_info(), self.__hub.covers.library_path(record.id))
+        return self.__hub.catalog.cover_request(record.id, record.to_manga_info(), self.__hub.covers.library_path(record.cover_name))
 
     def items(self, status: LibraryStatus) -> List[LibraryItem]:
         return self.to_items(record for record in self.__hub.library().records if getattr(record, status.value))
@@ -541,7 +541,7 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
 
     def cover_of(self, infos: Sequence[MangaInfo], record: Optional[MangaRecord]) -> Optional[str]:
         """:return: La carátula en disco de una obra, la de la biblioteca si está guardada; None si hay que bajarla."""
-        paths = [self.__hub.covers.library_path(record.id)] if record is not None else []
+        paths = [self.__hub.covers.library_path(record.cover_name)] if record is not None else []
         paths += [self.__hub.catalog.cover_path(info) for info in infos]
         return next((path for path in paths if os.path.exists(path)), None)
 
