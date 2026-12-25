@@ -6,7 +6,7 @@ no como HTML navegable por selectores. Se extraen con regex, con fallback al DOM
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.anime.animeav1"
 __module__ = "animeav1.py"
-__version__ = "0.10"
+__version__ = "0.11"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import json
@@ -241,14 +241,14 @@ class AnimeAV1(AnimeProvider):
                 mal_id = year = alt_titles = None
 
                 if payload is not None:
-                    title_match = re.search(r'title:\s*"(.+?)",', payload)
-                    synopsis_match = re.search(r'synopsis:\s*"(.*?)",', payload)
+                    title_match = re.search(r"title:\s*" + _JS_STRING, payload)
+                    synopsis_match = re.search(r"synopsis:\s*" + _JS_STRING, payload)
                     episodes_match = re.search(r'episodesCount:\s*(\d+),', payload)
 
                     if title_match:
-                        title = title_match.group(1)
+                        title = _unescape_js(title_match.group(1)) or None
                     if synopsis_match:
-                        synopsis = synopsis_match.group(1).replace('\\n', '\n').replace('\\"', '"')
+                        synopsis = _unescape_js(synopsis_match.group(1))
                     if episodes_match:
                         episodes_count = int(episodes_match.group(1))
 
