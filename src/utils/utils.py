@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "utils"
 __module__ = "utils.py"
-__version__ = "0.9"
+__version__ = "0.10"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import os
@@ -34,6 +34,23 @@ def refactor_genre_text(genre_text):
     return genre_text.capitalize().replace("-", " ").replace("_", " ")
 
 
+def _flatten(image: Image.Image) -> Image.Image:
+    """Deja un póster sin transparencia, en un modo que JPEG sepa guardar.
+
+    Va antes de reducirla: hacerlo después mezclaría en los bordes el color que
+    esconden los píxeles transparentes, y además una paleta se reduce sin suavizar.
+
+    :param image: Imagen recién abierta; no se modifica.
+    :return: La misma si ya vale, o una nueva en RGB con lo transparente en blanco.
+    """
+    if image.mode in ("RGB", "L") and not image.has_transparency_data:
+        return image
+    image = image.convert("RGBA")
+    flat = Image.new("RGB", image.size, "white")
+    flat.paste(image, mask=image.getchannel("A"))
+    return flat
+
+
 def download_anime_poster_by_status(status, anime):
     """Descarga el póster de un anime y lo guarda en la carpeta de su estado.
 
@@ -45,7 +62,7 @@ def download_anime_poster_by_status(status, anime):
         os.makedirs(anime_status_dir)
     image_name = f"{anime.id}.jpg"
     response = thread_session().get(anime.poster, timeout=_REQUEST_TIMEOUT)
-    img_data = Image.open(BytesIO(response.content)).resize(POSTER_CACHE_SIZE)
+    img_data = _flatten(Image.open(BytesIO(response.content))).resize(POSTER_CACHE_SIZE)
     img_data.save(os.path.join(anime_status_dir, image_name))
 
 def move_anime_poster_by_status(status, old_anime_id, new_anime_id) -> bool:
@@ -122,7 +139,7 @@ def download_animes_poster(images_path, animes):
         image_name = f"{anime.id}.jpg"
         try:
             response = thread_session().get(anime.poster, timeout=_REQUEST_TIMEOUT)
-            img_data = Image.open(BytesIO(response.content)).resize(POSTER_CACHE_SIZE)
+            img_data = _flatten(Image.open(BytesIO(response.content))).resize(POSTER_CACHE_SIZE)
             img_data.save(os.path.join(images_path, image_name))
         except Exception as e:
             print(f"Error al descargar el poster de {anime.id}: {e}")
@@ -197,7 +214,7 @@ def download_poster(poster_url: str) -> Image.Image | None:
     try:
         response = thread_session().get(poster_url, timeout=_REQUEST_TIMEOUT)
         response.raise_for_status()
-        return Image.open(BytesIO(response.content))
+        return _flatten(Image.open(BytesIO(response.content)))
     except Exception as e:
         print(f"No se pudo descargar el póster {poster_url}: {e}")
         return None
