@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
-| **Última revisión** | 2026-12-25 (**0.8.0**): §17, «Te puede interesar» por los géneros que caracterizan a la obra. 2026-12-25 (**0.7.0**): §1 reescrito, el arranque sin pantalla de carga; §11 y §18, con «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §3a, §3c, §6 y §7 reescritos —describían las vistas de antes del rediseño—, §1, §3d, §5, §11 y §16-§18 al día con las fuentes y las piezas de la ficha, y **§19**, cambiar de medio. Los flujos del manga están en [14](14-manga.md). Los diagramas ya no llevan números de línea |
+| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
+| **Última revisión** | 2026-12-25 (**0.8.1**): §3 y §16, la ficha que llega tarde se descarta. 2026-12-25 (**0.8.0**): §17, «Te puede interesar» por los géneros que caracterizan a la obra. 2026-12-25 (**0.7.0**): §1 reescrito, el arranque sin pantalla de carga; §11 y §18, con «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §3a, §3c, §6 y §7 reescritos —describían las vistas de antes del rediseño—, §1, §3d, §5, §11 y §16-§18 al día con las fuentes y las piezas de la ficha, y **§19**, cambiar de medio. Los flujos del manga están en [14](14-manga.md). Los diagramas ya no llevan números de línea |
 | **Cubre** | `main_window.py`, `anime_window.py`, `franchise_service.py`, `tab_bar.py`, `franchise_cards.py`, `recentAnimes.py`, `resume_card.py`, `searchAnimes.py`, las 4 vistas de estado, `animeProviderMgr.py`, `animesPersistence.py`, `utils.py`, `video_player.py`, `APIs/resolvers/` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -107,7 +107,8 @@ estreno (sinopsis, géneros y episodios), la ficha se pinta **en el acto**. Si n
 espera, un hilo con `get_anime_info_with_provider(id, provider_id=el del estreno)` y vuelta con `after(0, …)`. Si todos
 fallan, `show_anime_info_error()`, y **no** se abre con lo que había: su falta de datos es justo lo que trajo hasta aquí.
 
-🆕 *(0.6.0)* Al volver se mira `main_window.current_media`: si entretanto se ha pasado al manga, no se pinta.
+🆕 *(0.8.1)* Al volver se **reclama** con `main_window.claim_sheet()`: si entretanto se ha ido a otra vista, a otra ficha o al
+manga, ni se pinta ni se avisa ([regla R32](10-invariantes-y-trampas.md)). Vale para las tres entradas de esta sección.
 
 ### 3b. Desde favoritos / finalizados / viendo / pendientes 🆕
 
@@ -124,9 +125,10 @@ sequenceDiagram
 
     U->>V: clic en el póster
     V->>MW: open_saved_anime(main_window, anime_id)
+    MW->>MW: número = await_sheet(clave)#59; cursor="watch"
     MW->>MW: anime_record = get_anime_by_anime_id(anime_id)
     MW->>MW: provider_id, hay_desviación = provider_for_saved_anime(record.provider_id)
-    MW->>MW: cursor="watch"#59; update_idletasks()
+    MW->>MW: update_idletasks()
     MW->>T: Thread(_load_and_show).start()
     alt hay desviación (el desplegable difiere de la referencia)
         T->>MGR: resolve_anime_in_provider(referencia, provider_id)
@@ -141,7 +143,11 @@ sequenceDiagram
         T->>MGR: get_anime_info_with_provider(anime_id, provider_id=…)
     end
     T->>MW: after(0, _show, anime_info, served_by)
-    MW->>AW: AnimeWindowViewer(mw, anime_info, served_by, anime_record=anime_record)
+    alt claim_sheet(número)
+        MW->>AW: AnimeWindowViewer(mw, anime_info, served_by, anime_record=anime_record)
+    else el usuario ha ido a otro sitio
+        MW->>MW: nada: ni ficha ni aviso
+    end
 ```
 
 🔴 **El `anime_record=` del último paso no es opcional.** Con el desplegable desviado, `anime_info.id`
@@ -989,8 +995,7 @@ sequenceDiagram
 3. **Guardado** → `after(0, open_saved_anime(..., history=history))`: se abre **su fila**, como desde
    «Viendo» (trampa 13).
 4. **No guardado** → hilo daemon con `get_anime_info_with_provider(slug, provider_id, strict=True)`
-   —el slug es de este proveedor— y número de petición; la respuesta se descarta si ya no es la última
-   o la ficha ya no está en pantalla.
+   —el slug es de este proveedor—; la respuesta se descarta si el usuario ha ido a otro sitio (R32).
 
 La ficha nueva abre **siempre en «Episodios»** (P2) con «← Volver a <título>» arriba. **Volver**
 reconstruye la anterior llamando al `reopen` de su `SheetVisit`, que lleva dentro su `AnimeInfo` y su fila: **0 peticiones**, también en «Episodios». Cambiar de vista por la barra lateral crea

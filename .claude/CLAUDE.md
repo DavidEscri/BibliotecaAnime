@@ -19,7 +19,7 @@ internamente lo pedido usando [`.claude/COMO-PEDIR-TAREAS.md`](COMO-PEDIR-TAREAS
 3. **Ficheros exactos y frontera de alcance.** Las 4 vistas de estado son casi idénticas línea por
    línea: decide si la tarea afecta a una o a las cuatro. Y **¿anime, manga o los dos?**: las vistas y
    las piezas de la ficha son las mismas.
-4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (**46** trampas y **31** reglas con su
+4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (**46** trampas y **32** reglas con su
    síntoma) **antes** de investigar desde cero; si lo que falla es un sitio o un hoster, también con
    `docs/05` (o `docs/14`, si es de manga), y si es un script de verificación o una medición, con `docs/09 §6m`.
 5. **Nivel de verificación** — ejecutar la GUI · script en el scratchpad · solo lectura. No hay
@@ -498,6 +498,10 @@ otro proveedor con el mismo slug, descartada si allí es otro anime ([`docs/05 �
 arrancar.** Quien cambie un estado tiene que **releerlas** antes de llamar a
 `refresh_sidebar_counts()` ([trampa 18](docs/10-invariantes-y-trampas.md)).
 
+🔴 **Una ficha que llega tarde se descarta** (0.8.1): manda el último gesto. Quien pida una usa `main_window.await_sheet()` y, al
+llegar, `claim_sheet()`; `note_navigation()` va en los gestos, nunca en `show_view()`, por donde pasan también los repintados solos
+([regla R32](docs/10-invariantes-y-trampas.md)).
+
 ⚠️ **Todo lo que abra una ficha va en hilo daemon y repinta con `after(0, …)`.** Hacerlo desde el hilo
 secundario revienta con `invalid command name ...!ctkcanvas` al destruir una vista que tenía un
 `<Configure>` encolado.
@@ -522,7 +526,7 @@ línea «◀ Temporada anterior · Temporada siguiente ▶» y las pestañas se 
   con **O**—, y JKAnime cruza un género con una demografía ([`docs/03 §17`](docs/03-flujos-de-ejecucion.md)).
   `MainWindow.anilist` es **el único cliente de AniList** de la aplicación, y no importa nada del manga.
 - **Abrir un relacionado o una recomendación** pasa por `__open_related()`: si está guardado, **su fila** vía
-  `open_saved_anime(..., history=…)` (trampa 13); si no, un hilo `strict=True` con número de petición. La ficha nueva
+  `open_saved_anime(..., history=…)` (trampa 13); si no, un hilo `strict=True`. La ficha nueva
   abre en Episodios con **«← Volver a …»**, que reconstruye la anterior desde su `SheetVisit` **sin red**, también si
   era del otro medio.
 - Al terminar el **último** episodio de una temporada con secuela, la tarjeta de fin ofrece **«Empezar <secuela>»**.
@@ -835,6 +839,7 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
 | 2026-12-24 | **0.6.0: leer manga en la aplicación**, y el cruce entre anime y manga | `plan-manga/` |
 | 2026-12-25 | **0.7.0: «Inicio»**, el arranque sin esperar a la red, y apartar lo explícito que LeerCapitulo no marca | `plan-manga/`, cerrado |
 | 2026-12-25 | **0.8.0: «Te puede interesar» por lo que caracteriza a la obra** y por tipo de manga, y el orden de «Buscar» en AnimeAV1 | `plan-generos/` |
+| 2026-12-25 | **0.8.1**: solo correcciones (B21, B22, B24 y B25) | — |
 
 **No hay nada más ordenado por el usuario.** Ideas abiertas, sin orden:
 
@@ -848,12 +853,10 @@ anime, recordar el minuto de un vídeo y descargar episodios.
 
 **Deuda abierta**, por orden de lo que más molesta ([`docs/12 §4`](docs/12-deuda-tecnica-y-roadmap.md)):
 
-1. **B23 / B24**: las filas de AnimeFLV esperan sus fallos, y una ficha que tarda se pinta encima de la vista en la que
-   estés. El usuario decidió no tocarlo de momento.
-2. **B21 / B22**: AnimeAV1 corta algunas sinopsis en una comilla, y un póster PNG con paleta no se guarda.
-3. **B14**: hosters sin resolutor, que siguen abriendo el navegador.
-4. **B11**: los iconos de la barra lateral son de origen desconocido.
-5. **C12**: la DLL de libmpv no está en el repo; un clon limpio no compila el `.exe` sin el paso 4 del README.
+1. **B23**: las filas de AnimeFLV esperan sus fallos. El usuario decidió no tocarlo de momento.
+2. **B14**: hosters sin resolutor, que siguen abriendo el navegador.
+3. **B11**: los iconos de la barra lateral son de origen desconocido.
+4. **C12**: la DLL de libmpv no está en el repo; un clon limpio no compila el `.exe` sin el paso 4 del README.
 
 ---
 
@@ -866,7 +869,7 @@ Guía de colaboración (cómo plantear una tarea en este repo, qué asumo por de
 cambian mi comportamiento): [`.claude/COMO-PEDIR-TAREAS.md`](COMO-PEDIR-TAREAS.md).
 
 **Antes de tocar cualquier cosa, lee [`docs/10-invariantes-y-trampas.md`](docs/10-invariantes-y-trampas.md)**
-— **46** trampas con su síntoma observable y **31** reglas que sostienen arreglos. Lo que no es
+— **46** trampas con su síntoma observable y **32** reglas que sostienen arreglos. Lo que no es
 del código vive en su documento: el comportamiento de los sitios y los hosters, en
 [`docs/05`](docs/05-proveedores-y-scraping.md); lo que engaña a un script de verificación o a una
 medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
@@ -883,7 +886,7 @@ medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
 | [docs/07-concurrencia-e-hilos.md](docs/07-concurrencia-e-hilos.md) | Qué corre en qué hilo, reglas y carreras conocidas |
 | [docs/08-convenciones-y-estilo.md](docs/08-convenciones-y-estilo.md) | Cabecera obligatoria, singletons, **plantillas copiables** |
 | [docs/09-verificacion-y-pruebas.md](docs/09-verificacion-y-pruebas.md) | Cómo probar cada capa sin GUI; scripts listos; **lo que engaña a un script (§6m)**; checklist manual |
-| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** **46** trampas con síntoma observable y **31** reglas |
+| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** **46** trampas con síntoma observable y **32** reglas |
 | [docs/11-playbooks.md](docs/11-playbooks.md) | Recetas: añadir vista, columna, proveedor, campo, **resolutor**; empaquetar |
 | [docs/12-deuda-tecnica-y-roadmap.md](docs/12-deuda-tecnica-y-roadmap.md) | TODOs con `fichero:línea`, discrepancias, riesgos, roadmap técnico **y licencia/cumplimiento de la distribución (§7)** |
 | [docs/13-selector-de-proveedor.md](docs/13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14). **Léelo antes de tocar `animeProviderMgr.py`, `main_window.py` o `anime_window.py`** |

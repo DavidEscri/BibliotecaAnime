@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
-| **Última revisión** | 2026-12-25 (**0.8.0**): §6, lo que se prueba de «Te puede interesar» y de «Buscar» en el `.exe`. 2026-12-25 (**0.7.0**): checklist del `.exe` y §1 con lo que pide «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §1 reescrita —una vista nueva se registra por `DestinationKey` y lee de su fuente—, §3 con las rutas nuevas y el camino de un sitio de manga, y §6 con el recuento de hoy y lo que hay que probar del manga en el `.exe` |
+| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
+| **Última revisión** | 2026-12-25 (**0.8.1**): §6, compilar desde una copia limpia. 2026-12-25 (**0.8.0**): §6, lo que se prueba de «Te puede interesar» y de «Buscar» en el `.exe`. 2026-12-25 (**0.7.0**): checklist del `.exe` y §1 con lo que pide «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §1 reescrita —una vista nueva se registra por `DestinationKey` y lee de su fuente—, §3 con las rutas nuevas y el camino de un sitio de manga, y §6 con el recuento de hoy y lo que hay que probar del manga en el `.exe` |
 | **Cubre** | recetas operativas sobre los módulos de `src/` + `MiBibliotecaAnime.spec` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -523,7 +523,8 @@ la barra diagonal del icono «sin conexión».
    una dependencia. Se construye leyendo los `LICENSE` reales de `biblio_anime_env/Lib/site-packages`,
    con la lista de paquetes contrastada contra `build/MiBibliotecaAnime/Analysis-00.toc` (lo que
    PyInstaller mete de verdad en el binario, no lo que declara `requirements.txt`).
-7. Compila:
+7. Compila **desde una copia limpia** (`git worktree add <carpeta> <rama>`, con `vendor/` enlazado): en la carpeta de trabajo se cuelan en
+   el `.exe` los ficheros sin seguimiento de `resources/images/utils`.
 
    ```bash
    pyinstaller MiBibliotecaAnime.spec
@@ -551,6 +552,7 @@ la barra diagonal del icono «sin conexión».
       desplegable también. En «Buscar» de AnimeAV1, la calificación y el alfabético siguen su orden en la página 2.
       `.claude/plan-manga/arnes/en_exe.sh` compila un `.exe` igual que se maneja solo y recorre todo esto; lo último es su parte `interesa`, sobre una copia de la
       biblioteca.
+- [ ] 🆕 *(0.8.1)* Con una ficha lenta por llegar, ir a otra vista: se queda la vista.
 - [ ] Comprobado en una máquina **sin** el entorno de desarrollo.
 - [ ] `dist/MiBibliotecaAnime_v<X>/` **no** contiene ningún `.db` ni `.jpg`
       (`find dist/… -name "*.db" -o -name "*.jpg"` → 0).
