@@ -125,7 +125,7 @@ MiBibliotecaAnime/
 │   │   │   └── manga_rules.py          # Qué capítulo es cuál, qué obra es cuál y si ha acabado
 │   │   ├── anime/                      # Un cliente de web scraping por sitio: AnimeAV1, JKAnime y AnimeFLV
 │   │   ├── manga/                      # LeerCapitulo, ManhwaWeb, HeavenManga, MangaDex, InManga y AnimeBBG
-│   │   ├── metadata/                   # AniList: qué anime y qué manga son la misma historia, y qué obras no enseñar
+│   │   ├── metadata/                   # AniList: qué anime y qué manga son la misma historia, qué géneros los caracterizan y qué obras no enseñar
 │   │   └── resolvers/                  # Del servidor del episodio al vídeo reproducible
 │   │       ├── base.py                 # Contrato común de los resolutores
 │   │       ├── registry.py             # Punto de entrada: elige el resolutor por dominio
@@ -218,11 +218,12 @@ su contenido. Comprueba que el uso que le das es legal donde vives y, si una obr
 
 - **Manga**: LeerCapitulo, ManhwaWeb, HeavenManga, [MangaDex](https://mangadex.org), InManga y AnimeBBG. Las traducciones
   son obra de sus grupos de *scanlation*; la aplicación enseña siempre el sitio y, cuando este lo dice, el grupo.
-- **Correspondencia entre anime y manga**: [AniList](https://anilist.co).
+- **Correspondencia entre anime y manga, y géneros que caracterizan a una obra**: [AniList](https://anilist.co).
 
-**Qué sale de tu equipo.** Las visitas a esos sitios, como con cualquier navegador. Si usas el manga, además, AniList recibe
-el título o el identificador de la obra que se busca, y los de unas 2000 obras que LeerCapitulo insinúa que son para adultos,
-para no enseñar las que lo son; y MangaDex, cómo ha ido la descarga de cada página que sirve su red,
+**Qué sale de tu equipo.** Las visitas a esos sitios, como con cualquier navegador. AniList recibe el título o el
+identificador de una obra, de anime o de manga, al abrir su pestaña «Te puede interesar» y al buscar su manga o su anime. Si usas
+el manga, además, los de las obras que guardas y los de unas 2000 que LeerCapitulo insinúa que son para adultos, para no enseñar
+las que lo son; y MangaDex, cómo ha ido la descarga de cada página que sirve su red,
 porque lo piden sus condiciones. Nunca tu biblioteca ni lo que has visto o leído.
 
 ## Licencia

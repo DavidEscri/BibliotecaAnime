@@ -484,7 +484,7 @@ la barra diagonal del icono «sin conexión».
 
 **Pasos**
 
-1. **Revisa `hiddenimports`.** ✅ **Al día el 2026-12-25**: **108** nombres, los 107 módulos de `src/` y `mpv`, que
+1. **Revisa `hiddenimports`.** ✅ **Al día el 2026-12-25**: **111** nombres, los 110 módulos de `src/` y `mpv`, que
    `video_player.py` importa dentro de `load_mpv()`. Auditados con AST en las dos direcciones: todos resuelven a un
    fichero real y ningún módulo queda sin declarar, salvo `app.py`, que es el script de entrada. 🔴 **Todo módulo nuevo se
    añade aquí**: `gui.manga` se importa dentro de una función, así que lo que falte no se nota al arrancar, sino al

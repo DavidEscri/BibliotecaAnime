@@ -677,7 +677,7 @@ que se abren:
 |---|---|---|
 | Episodios | siempre | ya construida |
 | Temporadas y relacionados | `anime_info.related` no está vacío | carrusel de la línea principal + «otros» agrupados por formato; pide la franquicia, los formatos y los pósters |
-| Te puede interesar | algún género del anime traduce al catálogo común (`genre_filters()`) | una búsqueda por los dos primeros géneros, `strict=True` |
+| Te puede interesar | algún género del anime traduce al catálogo común (`genre_filters()`) | una pregunta a AniList y una búsqueda por los géneros que más lo caracterizan, `strict=True` |
 
 **«Temporadas y relacionados»**:
 
@@ -697,10 +697,21 @@ que se abren:
   de la línea salen de las páginas que recorre el servicio. Un hilo por tanda: disco → memoria de
   sesión (120 PIL, ~17 MB como mucho) → red.
 
-**«Te puede interesar»** (`RecommendationsTab`, también en el manga): línea «Porque te gusta A · B», `PosterGrid` de 4 (216 × 324) con sello,
-«Ver otros 4» / «← Ver los primeros», y estados de cargando (las 4 celdas grises), vacío («No hay más
-animes de A y B que no tengas terminados», o «No hay … que recomendarte en X» si no se ha apartado nada) y error con **«Reintentar» a mano**. Sin la línea de
-géneros bajo cada póster de la maqueta: ningún resultado de búsqueda los trae.
+**«Te puede interesar»** (`RecommendationsTab`, también en el manga), rehecha el 2026-12-25 sobre la variante A de
+`plan-generos/MAQUETA.html`, elegida por el usuario:
+
+- **«Porque te gusta»** y los géneros de la obra como fichas (`GenreChips` con `can_combine=`), los más característicos delante:
+  seis, menos si no caben en una fila, y «Más (N)». A la derecha, **debajo de la raya**, el desplegable: tipo de obra en el
+  manga; «Más populares» o «Más recientes» en el anime. Los dos valen para las demás fichas hasta cerrar la aplicación; los
+  géneros, no: cada obra empieza por los suyos.
+- **Las fichas no se mueven ni cambian de ancho.** La ✕ sale si pulsar quita y el + si añade; si el sitio solo admite uno no hay
+  ninguno de los dos y pulsar otro sustituye. La última encendida no se puede quitar.
+- **Pulsar se ve en el acto**: la ficha cambia y las carátulas se vacían; la búsqueda sale 300 ms después, por si se pulsa otra.
+- `PosterGrid` de 4 (216 × 324) con sello y «Ver otros 4» / «← Ver los primeros»; a la izquierda, lo que se ha quitado.
+- **Sin resultados**: «No hay mangas que sean a la vez de A y B», con «Quitar B», o «Probar con C» si solo quedaba uno. **Fallo**:
+  «Reintentar», a mano. El aviso ocupa el sitio de las carátulas: la página no cambia de largo ni se desplaza sola.
+- 🔴 Al llegar una respuesta no se mueve nada. Mientras AniList contesta hay tres fichas vacías; si tarda más de 2,5 s se empieza con
+  los géneros del sitio, y lo que llegue después sirve para la próxima vez.
 
 🆕 **Toda ficha se abre arriba del todo**, venga de donde venga ([regla R27](10-invariantes-y-trampas.md)).
 

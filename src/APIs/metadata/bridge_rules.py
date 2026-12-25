@@ -9,19 +9,20 @@ para elegir entre varias que ya se sabe que están relacionadas.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.metadata"
 __module__ = "bridge_rules.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import re
 
 from dataclasses import dataclass
-from typing import Collection, Iterable, List, Optional, Sequence, Tuple
+from typing import Collection, List, Optional, Sequence, Tuple
 
-from APIs.common.manga_models import MangaInfo
+from APIs.common.manga_models import ExternalIds, MangaInfo
 from APIs.common.manga_rules import Match, SAME_WORK_THRESHOLD, same_work
 from APIs.common.models import MediaType
 from APIs.common.provider_base import ProviderRegistry
 from APIs.metadata.anilist import MediaNode
+from APIs.metadata.identity_rules import looks_like
 
 #: Relaciones que llevan de un anime a su manga, de la más clara a la menos. Un derivado no es su manga.
 _TO_MANGA = ("SOURCE", "ALTERNATIVE", "ADAPTATION")
@@ -34,9 +35,6 @@ _NOVEL = "NOVEL"
 _MUSIC = "MUSIC"
 #: Formatos de anime, en el orden en que se prefieren para empezar a ver algo.
 _ANIME_FORMATS = ("TV", "ONA", "TV_SHORT", "OVA", "MOVIE", "SPECIAL")
-
-#: Parecido mínimo entre dos títulos de anime para que sean el mismo.
-SAME_ANIME_THRESHOLD = 0.9
 
 #: Cuánto más público que la primera tiene que tener otra serie para no ser una continuación suya. A una segunda
 #: temporada siempre la sigue menos gente que a la primera; a una versión nueva puede seguirla mucha más.
@@ -65,10 +63,13 @@ def _related(work: MediaNode, media: MediaType, relations: Sequence[str]) -> Lis
     return [(relation, node) for relation, node in work.relations or () if node.media is media and relation in relations]
 
 
-def _looks_like(titles: Iterable[str], node: MediaNode) -> float:
-    """:return: El mayor parecido entre unos títulos y los de una obra."""
-    names = [title for title in titles if title]
-    return max((ProviderRegistry.title_similarity(title, other) for title in names for other in node.titles), default=0.0)
+def to_manga_info(node: MediaNode) -> MangaInfo:
+    """:return: La obra como la daría un sitio, para compararla o buscarla en los demás."""
+    title = node.search_title
+    return MangaInfo(id=str(node.id), title=title, web_url=f"https://anilist.co/manga/{node.id}", cover_url=node.cover_url,
+                     alt_titles=[other for other in node.titles if other != title], authors=list(node.authors) or None,
+                     artists=list(node.artists) or None, year=node.year,
+                     external_ids=ExternalIds(anilist=node.id, mal=node.mal_id))
 
 
 # ------------------------------------------------------------------
@@ -107,19 +108,6 @@ def earlier_anime(anime: MediaNode, seen: Collection[int]) -> Optional[MediaNode
     return next((node for _, node in _related(anime, MediaType.ANIME, _EARLIER) if node.id not in seen), None)
 
 
-def pick_anime(found: Sequence[MediaNode], titles: Sequence[str], year: Optional[int]) -> Optional[MediaNode]:
-    """Reconoce un anime entre los resultados de una búsqueda por título.
-
-    :param titles: Títulos que le da el sitio.
-    :param year: Año de estreno, si se sabe; decide entre dos que se llaman igual.
-    :return: El anime, o None si ninguno lo es: AniList siempre devuelve algo, se parezca o no.
-    """
-    ranked = [(round(_looks_like(titles, node), 3), year is not None and node.year == year, node.popularity, -index)
-              for index, node in enumerate(found)]
-    best = max(ranked, default=None)
-    return found[-best[3]] if best is not None and best[0] >= SAME_ANIME_THRESHOLD else None
-
-
 # ------------------------------------------------------------------
 # Del manga al anime
 # ------------------------------------------------------------------
@@ -140,7 +128,7 @@ def choose_anime(manga: MediaNode, today: str) -> Choice:
     released = [node for node in ordered if node.is_released(today)] or ordered
     preferred = next(kind for kind in (*_ANIME_FORMATS, None) if kind is None or any(node.format == kind for node in released))
     candidates = [node for node in released if preferred is None or node.format == preferred]
-    first = next((node for node in candidates if _looks_like(manga.titles, node) >= SAME_WORK_THRESHOLD), candidates[0])
+    first = next((node for node in candidates if looks_like(manga.titles, node) >= SAME_WORK_THRESHOLD), candidates[0])
     remake = next((node for node in candidates if node is not first and node.popularity > first.popularity * _REMAKE_FACTOR), None)
     if remake is not None:
         rest = [node for node in ordered if node is not first and node is not remake]
@@ -156,7 +144,7 @@ def pick_manga(found: Sequence[MediaNode], info: MangaInfo) -> Optional[MediaNod
     :param info: La obra, con todos los títulos que le dan sus sitios: hay quien solo tiene el suyo en español.
     :return: La obra en AniList, o None si no aparece o duda entre dos.
     """
-    same = [node for node in found if node.format != _NOVEL and same_work(node.to_manga_info(), info)[0] is Match.SAME]
+    same = [node for node in found if node.format != _NOVEL and same_work(to_manga_info(node), info)[0] is Match.SAME]
     if len(same) > 1:
         title = ProviderRegistry.normalize_title(info.title)
         same = [node for node in same if ProviderRegistry.normalize_title(node.title) == title]

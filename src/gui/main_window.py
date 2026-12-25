@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "main_window.py"
-__version__ = "0.17"
+__version__ = "0.18"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import copy
@@ -21,8 +21,9 @@ from APIs.anime.animeav1.animeav1 import AnimeAV1Singleton
 from APIs.anime.animeflv.animeflv import AnimeFLVSingleton
 from APIs.anime.jkanime.jkanime import JKAnimeSingleton
 from APIs.common.animeProviderMgr import AnimeProviderManagerSingleton, AnimeProviderManager
-from APIs.common.models import AnimeInfo, AnimeProviderId, MediaType
+from APIs.common.models import AnimeInfo, AnimeOrderFilter, AnimeProviderId, MediaType
 from APIs.common.provider_base import ProviderRegistry
+from APIs.metadata.anilist import AniListClient
 from dataPersistence.animesPersistence import AnimesPersistenceSingleton, AnimesPersistence, AnimeRecord
 from dataPersistence.userPersistence import UserPersistenceSingleton, UserPersistence
 from gui.sidebarButtons.favouriteAnimes.favouriteAnimes import FavouritesButton
@@ -171,6 +172,10 @@ class MainWindow(ctk.CTk):
         self.episode_refresher: EpisodeRefresher = EpisodeRefresher(self, self.anime_provider_mgr,
                                                                     self.animes_persistence)
         self.franchise_service: FranchiseService = FranchiseService(self, self.anime_provider_mgr)
+        #: Uno para los dos medios: el límite de peticiones de AniList es de toda la aplicación. Crearlo no pide nada.
+        self.anilist: AniListClient = AniListClient()
+        #: En qué orden recomienda «Te puede interesar» del anime. Vale para las demás fichas de la sesión.
+        self.recommended_order: AnimeOrderFilter = AnimeOrderFilter.POPULARIDAD
 
         #: «Inicio», que es la misma vista en los dos medios.
         self.start_view: StartView = StartView(self)

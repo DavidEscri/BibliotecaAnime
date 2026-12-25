@@ -1277,7 +1277,8 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
 - [ ] Abrir uno **no guardado**: 1 GET `strict=True` al proveedor de la ficha y ninguna fila nueva.
 - [ ] «← Volver a …» vuelve a la ficha anterior **sin red** y en «Episodios»; dos niveles se deshacen
       en orden. Cambiar de vista por la barra borra la cadena.
-- [ ] «Te puede interesar» aparece si algún género traduce. Abrirla = **1** búsqueda (2 como mucho);
+- [ ] «Te puede interesar» aparece si algún género traduce. Empieza por lo que caracteriza al anime; pulsar otra ficha se ve en el
+      acto y no mueve las demás. AnimeAV1 sustituye; JKAnime suma un género y una demografía. Abrirla = **1** búsqueda (3 como mucho);
       «Ver otros 4» = 0 si hay candidatos; nada finalizado, ni el propio anime, ni su franquicia; los
       sellos coinciden con los de «Buscar».
 - [ ] Sin red: «No se han podido buscar…» + **«Reintentar»**, que pinta al volver la red, y **la app
@@ -1393,8 +1394,8 @@ si el anime está guardado: terminar un episodio escribe ([§6i](#6i-verificar-e
 - [ ] La ficha: se completa sola con los demás sitios; la lista entera se desplaza sin saltos; el interruptor marca
       **hasta ahí** y ofrece «Deshacer»; «En N sitios ›» dice dónde está.
 - [ ] 🔴 Abrir la misma obra desde otro sitio **no crea otra fila** al marcar un estado.
-- [ ] «Te puede interesar»: arriba a la derecha, Todos · Manga · Manhwa · Manhua. Cada uno enseña solo los suyos, y en la
-      siguiente ficha sigue elegido.
+- [ ] «Te puede interesar»: las fichas se suman; con demasiadas, «No hay…» y «Quitar». A la derecha, debajo de la raya, Todos ·
+      Manga · Manhwa · Manhua: cada uno enseña solo los suyos, conserva los géneros y en la siguiente ficha sigue elegido.
 - [ ] El lector: tira, página y doble; **→ avanza en los tres**, y en doble la primera va a la derecha; F, pantalla
       completa en el monitor de la ventana; H, la ayuda; Esc, salir. Al llegar al final leyendo se marca; saltando, no.
 - [ ] Cerrar la aplicación a mitad de página y volver: «Retomar» abre en la misma.
