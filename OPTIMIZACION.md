@@ -1,6 +1,6 @@
 # Optimización
 
-Rama `feature/optimizacion`, desde `develop` (`dfeac45`, 0.8.1), del 2026-12-26. **Terminada**: lo que queda no se nota o necesita permiso.
+Rama `feature/optimizacion`, desde `develop` (`dfeac45`, 0.8.1), del 2026-12-26. **Terminada**: lo que queda no se nota o se ha decidido no tocarlo.
 
 ## Cómo se mide
 
@@ -57,7 +57,7 @@ habían escrito nada encontraron cinco fallos pequeños, ya corregidos. El `.exe
 
 | Qué | Hoy | Por qué no está hecho |
 |---|---|---|
-| Guardar en `DB_Animes.db` y `DB_user.db` | 130 por escritura en un disco mecánico | **Necesita permiso.** En modo WAL, como ya va el manga, baja a 42 con la misma seguridad ante un corte de luz, pero cambia cómo se guarda la biblioteca real |
+| Guardar en `DB_Animes.db` y `DB_user.db` | 130 por escritura en un disco mecánico | **Decidido que no** (2026-12-26). En modo WAL, como ya va el manga, bajaría a 42 con la misma seguridad ante un corte de luz, pero cambia cómo se guarda la biblioteca real |
 | Listas de más de unas 250 obras (170-235 con Windows a más del 100 %) | Las últimas solo se alcanzan con el buscador | Límite de 32 768 píxeles de Tk. Ya estaba: deuda B26 |
 | Primera carga de `libmpv` tras instalar | 4,5-13 s | Es el antivirus revisando la DLL |
 | Filas de AnimeFLV | ~10 s | B23: decidido no tocarlo |
