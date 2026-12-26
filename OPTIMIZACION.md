@@ -1,7 +1,6 @@
 # Optimización
 
-Rama `feature/optimizacion`, desde `develop` (`dfeac45`, 0.8.1). Empezada el 2026-12-26 a las 15:50; tope, 18:50.
-Si la sesión se corta, se sigue desde la tabla de tareas.
+Rama `feature/optimizacion`, desde `develop` (`dfeac45`, 0.8.1), del 2026-12-26. **Terminada**: lo que queda no se nota o necesita permiso.
 
 ## Cómo se mide
 
@@ -18,28 +17,52 @@ en un lienzo, 65 ms; en la ficha de anime, 24 filas eran 300.
 
 **La mejora**: dibujar cada fila en el lienzo que un `CTkFrame` ya lleva dentro (`gui/components/painted_frame.py`), con las mismas piezas.
 
-## La lista
+## Resultados
 
-Milisegundos con la ventana parada. «Veces»: cada cuánto pasa en un rato de uso normal.
+Milisegundos hasta que está pintado, mediana de tres pasadas de cada versión, alternadas y con el equipo libre.
 
-| # | Qué | Hoy | Veces | Estado |
+| Qué | 0.8.1 | Ahora | Veces | ¿Se nota? |
 |---|---|---|---|---|
-| 1 | Abrir la ficha de un anime | 644 | muchas | ✅ 337, solo con las filas de episodio. Sigue en la 5 |
-| 2 | Marcar un episodio | 262 | muchas | ✅ 128. Quedan ~100 de espera al disco: tarea 11 |
-| 3 | Entrar en «Viendo» y «Pendientes»: primera vez · volver | 424 · 318, 180 · 130 | muchas | pendiente |
-| 4 | Lo mismo con 46 obras: primera vez · volver | 1 779 · 1 454, 739 · 550 | siempre, con biblioteca grande | pendiente |
-| 4b | Y con 200 | 7 194 · 11 566, y luego **la aplicación se rompe**: agota las ventanas que da Windows | ídem | pendiente |
-| 5 | Lo que queda de la ficha: cabecera, botones y panel | ~330 | muchas | pendiente |
-| 6 | Favoritos, Finalizados y Nuevos: primera vez · volver | 562 · 393, 182 · 125 · 106 | muchas | pendiente |
-| 7 | Abrir la ficha de un manga | 362, One Piece 531 | a menudo | pendiente |
-| 8 | Arrastrar el borde de la ventana, por paso | 155-261 | a veces | baja sola con las anteriores |
-| 9 | Arranque: importar · hasta ver «Inicio» | 580 · 757 | una por sesión | pendiente: barra lateral, ~190 |
-| 10 | Sondeo del reproductor, repinta sin cambios | ~20 ms por segundo (informe de noviembre) | mientras se ve un vídeo | pendiente |
-| 11 | Guardar en `DB_Animes.db` | 130 por escritura en disco mecánico | cada gesto que guarda | **necesita permiso**: modo WAL, 42 sin perder seguridad |
-| 12 | Cambiar de tema, con todo abierto | 411 | casi nunca | baja sola con las anteriores |
+| **«Pendientes» con 200 obras**, al entrar | 11 348 ¹ | 253 | 45 | Sí. Además, antes la aplicación se rompía |
+| **«Viendo» con 200 obras**, al entrar | 7 111 ¹ | 327 | 22 | Sí |
+| «Viendo» · «Pendientes» con 46 obras, al entrar | 2 085 · 1 693 | 244 · 185 | 9 | Sí |
+| Las mismas, al volver | 860 · 633 | 57 · 51 | 15 · 12 | Sí |
+| Abrir la ficha de un anime | 724 | 163 | 4,4 | Sí |
+| Maximizar la ventana | 544 | 92 | 5,9 | Sí |
+| Marcar un episodio | 314 | 130 | 2,4 | Sí. Lo que queda es esperar al disco |
+| Abrir la ficha de un manga · One Piece | 288 · 445 | 170 · 257 | 1,7 | A veces |
+| Favoritos · Finalizados, al entrar | 592 · 404 | 251 · 184 | 2,3 | Sí |
+| «Viendo» · «Pendientes» con 6 obras, al entrar | 432 · 328 | 166 · 135 | 2,5 | A veces |
+| Volver a una vista | 116-194 | 37-50 | 3-4 | A veces |
+| Arrastrar el borde de la ventana, por paso | 169-277 | 74-114 | 2-3 | Sí: va menos a tirones |
+| Arrancar, hasta ver «Inicio» | 830 | 615 | 1,3 | Apenas |
+| Cambiar de tema | 391 | 193 | 2 | No: casi nunca se hace |
+| Plegar la barra | 311 | 230 | 1,4 | No. Lo que queda es el disco |
+| Marcar un capítulo de manga | ~110 | ~90 | 1,2 | No |
+| Buscar un título entre 744 animes ² | 897 | 146 | 6 | Solo con bibliotecas grandes |
+| Barra del reproductor, por segundo de vídeo | 27 | 2 | 13 | No, salvo en la batería |
 
-Fuera, porque no depende de la aplicación o ya está decidido: la primera carga de `libmpv` tras instalar (4,5-13 s, el antivirus), las filas de
-AnimeFLV (B23) y la espera de 0,5 s entre peticiones a un mismo sitio, que es a propósito.
+¹ Una sola pasada, y la aplicación se rompe antes de acabarla. ² Medido con otros agentes en marcha.
+
+**Que hace lo mismo**: 44 gestos con la misma base de datos, los mismos contadores, carátulas, peticiones y textos; capturas iguales al 100 y al
+125 % salvo bordes de letra sueltos (de 1 a 170 píxeles de casi dos millones), y al 150, 175 y 200 % en las vistas que cambian. Dos revisores que no
+habían escrito nada encontraron cinco fallos pequeños, ya corregidos. El `.exe` compilado abre, enseña fichas y reproduce un vídeo de cada proveedor.
+
+## Lo que cambia a propósito
+
+- Filtrar «Viendo» o «Pendientes» estando muy abajo dejaba la página en blanco. Ahora sube arriba, y al quitar el filtro sigue arriba.
+- El texto de una letra puede tener un píxel más por el borde: la etiqueta de antes lo recortaba.
+
+## Pendiente
+
+| Qué | Hoy | Por qué no está hecho |
+|---|---|---|
+| Guardar en `DB_Animes.db` y `DB_user.db` | 130 por escritura en un disco mecánico | **Necesita permiso.** En modo WAL, como ya va el manga, baja a 42 con la misma seguridad ante un corte de luz, pero cambia cómo se guarda la biblioteca real |
+| Listas de más de unas 250 obras (170-235 con Windows a más del 100 %) | Las últimas solo se alcanzan con el buscador | Límite de 32 768 píxeles de Tk. Ya estaba: deuda B26 |
+| Primera carga de `libmpv` tras instalar | 4,5-13 s | Es el antivirus revisando la DLL |
+| Filas de AnimeFLV | ~10 s | B23: decidido no tocarlo |
+| Memoria al reproducir | 520-640 MB en noviembre | Bajar el búfer cambia cuánto se puede retroceder sin volver a pedir |
+| Importar `requests` y `customtkinter` al arrancar | ~350 | No hay forma de aplazarlo sin un tirón después |
 
 ## Lo que se ha descartado
 
@@ -49,10 +72,3 @@ AnimeFLV (B23) y la espera de 0,5 s entre peticiones a un mismo sitio, que es a 
 | Congelar el pintado de Windows mientras se recoloca | 175 → 133 ms, con riesgo de dejar la ventana sin pintar. Menos ventanas gana más |
 | `journal_mode` `TRUNCATE` o `PERSIST` | 130 → 138 ms |
 | Leer menos de la base de datos | Las cuatro listas: 2,4 ms |
-
-## Resultados
-
-| Tarea | Antes | Después | Commit |
-|---|---|---|---|
-| 1. Filas de episodio, al abrir una ficha de 24 | 644 | 337 | el de `episode_row.py` |
-| 2. Marcar un episodio · sin contar el disco | 262 · 171 | 128 · 26 | ídem |

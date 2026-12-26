@@ -753,7 +753,7 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
 
 ## Notas de mantenimiento
 
-- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **115** nombres desde el 2026-12-26 —los 114 módulos de `src/` y
+- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **116** nombres desde el 2026-12-26 —los 115 módulos de `src/` y
   `mpv`, que `video_player.py` importa **dentro** de `load_mpv()` y el análisis estático no ve—. ✅ Auditado con AST en las
   dos direcciones: todos resuelven a ficheros reales y **ningún módulo queda sin declarar** salvo `app.py`, que es el script
   de entrada. 🔴 **Todo módulo nuevo bajo `src/` hay que declararlo aquí**, o el `.exe` compila y revienta: al arrancar o,
