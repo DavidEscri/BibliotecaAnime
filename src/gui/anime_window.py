@@ -53,6 +53,7 @@ from gui.components.sheet_text import SheetText
 from gui.components.status_buttons import StatusButtons
 from gui.components.status_pill import StatusPill
 from gui.components.tab_bar import TabBar
+from gui.components.text_line import TextLine, TextPart
 from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished, player_icon
 from gui.franchise_service import FormatHint, FranchiseLine, closest_related, deduce_format_from_title
 from gui.genre_offers import offer_from_site, offer_from_work
@@ -559,8 +560,8 @@ class AnimeWindowViewer:
         # --- Widgets de la ficha ------------------------------------------
         self.__seen_bar: Optional[SeenBar] = None
         self.__status_buttons: Optional[StatusButtons] = None
-        #: «· En tu biblioteca», que cambia al guardarlo; None si la fila es de otro sitio.
-        self.__library_label: Optional[ctk.CTkLabel] = None
+        #: Proveedor y «· En tu biblioteca», que cambia al guardarlo; None si la fila es de otro sitio.
+        self.__library_line: Optional[TextLine] = None
         self.__episodes_body: Optional[ctk.CTkFrame] = None
         self.__sort_button: Optional[ctk.CTkButton] = None
         self.__episode_rows: Dict[Any, EpisodeRow] = {}
@@ -765,58 +766,35 @@ class AnimeWindowViewer:
         Hace visible el fallback silencioso: puedes tener un proveedor
         seleccionado y estar viendo datos de otro porque el primero falló.
         """
-        provider_frame = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
-        provider_frame.grid(row=0, column=0, sticky="ew")
-        provider_frame.grid_columnconfigure(0, weight=1)
+        font = Theme.font(*Theme.T_SUB)
+        parts = [TextPart("Proveedor:", font, Theme.TXT_3),
+                 TextPart(self.anime_provider_mgr.get_provider_name(self.provider_id), Theme.font(Theme.T_SUB[0], True), Theme.TXT, 5)]
+        is_split = self.__has_split_identity()
+        target_provider_id = self.__repair_target_provider_id()
+        # Los marcos, solo si hay algo más que la línea: cada uno se paga al abrir la ficha.
+        who_frame = info
+        if is_split or target_provider_id is not None:
+            provider_frame = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
+            provider_frame.grid(row=0, column=0, sticky="ew")
+            provider_frame.grid_columnconfigure(0, weight=1)
+            who_frame = ctk.CTkFrame(provider_frame, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
+            who_frame.grid(row=0, column=0, sticky="w")
 
-        who_frame = ctk.CTkFrame(provider_frame, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
-        who_frame.grid(row=0, column=0, sticky="w")
-
-        provider_title = ctk.CTkLabel(
-            who_frame,
-            text="Proveedor:",
-            font=Theme.font(*Theme.T_SUB),
-            text_color=Theme.TXT_3,
-            anchor="w"
-        )
-        provider_title.grid(row=0, column=0, sticky="w")
-
-        provider_value = ctk.CTkLabel(
-            who_frame,
-            text=self.anime_provider_mgr.get_provider_name(self.provider_id),
-            font=Theme.font(Theme.T_SUB[0], True),
-            text_color=Theme.TXT,
-            anchor="w"
-        )
-        provider_value.grid(row=0, column=1, sticky="w", padx=(5, 0))
-
-        if self.__has_split_identity():
+        line = TextLine(who_frame, parts if is_split else [*parts, TextPart("", font, Theme.TXT_3, 4)])
+        line.grid(row=0, column=0, sticky="w")
+        if is_split:
             # Identidad partida: estos datos vienen de un sitio y la fila de la
             # biblioteca es de otro, así que los botones de estado y el póster
             # escriben en algo distinto de lo que se tiene delante.
             saved_name = (self.anime_provider_mgr.get_provider_name(self.__saved_provider_id)
                           if self.__saved_provider_id is not None
                           else "sin proveedor anotado")
-            split_label = ctk.CTkLabel(
-                who_frame,
-                text=f"⚠ En tu biblioteca: {saved_name}",
-                font=Theme.font(*Theme.T_META),
-                text_color=Theme.WARN,
-                anchor="w"
-            )
-            split_label.grid(row=1, column=0, columnspan=2, sticky="w", pady=(5, 0))
+            split_line = TextLine(who_frame, [TextPart(f"⚠ En tu biblioteca: {saved_name}", Theme.font(*Theme.T_META), Theme.WARN)])
+            split_line.grid(row=1, column=0, sticky="w", pady=(5, 0))
         else:
-            self.__library_label = ctk.CTkLabel(
-                who_frame,
-                text="",
-                font=Theme.font(*Theme.T_SUB),
-                text_color=Theme.TXT_3,
-                anchor="w"
-            )
-            self.__library_label.grid(row=0, column=2, sticky="w", padx=(4, 0))
-            self.__refresh_library_label()
+            self.__library_line = line
+            self.__refresh_library_line()
 
-        target_provider_id = self.__repair_target_provider_id()
         if target_provider_id is None:
             return
         # Pasar la fila a otro proveedor. Se ofrece aquí, pegado a la etiqueta que
@@ -836,10 +814,10 @@ class AnimeWindowViewer:
         )
         migrate_button.grid(row=0, column=1, sticky="e", padx=(16, 0))
 
-    def __refresh_library_label(self) -> None:
+    def __refresh_library_line(self) -> None:
         """Dice junto al proveedor si el anime está en alguna sección. Con la fila en otro sitio, ya lo dice el aviso."""
-        if self.__library_label is not None and self.__library_label.winfo_exists():
-            self.__library_label.configure(text="· En tu biblioteca" if self.__active_statuses() else "")
+        if self.__library_line is not None and self.__library_line.winfo_exists():
+            self.__library_line.set_text(2, "· En tu biblioteca" if self.__active_statuses() else "")
 
     def __has_split_identity(self) -> bool:
         """Si la fila guardada y la ficha que se está viendo no son la misma cosa.
@@ -1059,7 +1037,7 @@ class AnimeWindowViewer:
         """Repinta los botones, pone al día los pósters en disco y refresca los contadores de la sidebar."""
         sync_saved_posters_async(self.main_window.animes_persistence, self.__persistence_anime_info())
         self.__status_buttons.show(self.__active_statuses())
-        self.__refresh_library_label()
+        self.__refresh_library_line()
         self.__refresh_hub_lists()
 
     def __refresh_hub_lists(self) -> None:

@@ -42,6 +42,7 @@ from gui.components.sheet_poster import SheetPoster
 from gui.components.sheet_text import Details, SheetText
 from gui.components.status_buttons import StatusButtons
 from gui.components.tab_bar import TabBar
+from gui.components.text_line import TextLine, TextPart
 from gui.genre_offers import offer_from_site, offer_from_work
 from gui.library_item import statuses_of
 from gui.manga.bridge_sides import AnimeSide
@@ -118,8 +119,7 @@ class MangaSheet:
         self.__reader: Optional[ReaderHost] = None
         #: Capítulo por el que se entró en el lector.
         self.__opened_key: Optional[str] = None
-        self.__provider_label: Optional[ctk.CTkLabel] = None
-        self.__place_label: Optional[ctk.CTkLabel] = None
+        self.__who_line: Optional[TextLine] = None
         self.__sites_button: Optional[ctk.CTkButton] = None
         self.__site_list: Optional[BlurredPopup] = None
         #: Lo que hay detrás del panel «El anime». Cambia con la cabecera.
@@ -246,12 +246,10 @@ class MangaSheet:
         who = ctk.CTkFrame(column, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         who.grid(row=0, column=0, sticky="w")
         font = Theme.font(*Theme.T_SUB)
-        ctk.CTkLabel(who, text="Proveedor:", font=font, text_color=Theme.TXT_3).grid(row=0, column=0)
-        self.__provider_label = ctk.CTkLabel(who, text=self.__site_name(), font=Theme.font(Theme.T_SUB[0], True),
-                                             text_color=Theme.TXT)
-        self.__provider_label.grid(row=0, column=1, padx=(5, 0))
-        self.__place_label = ctk.CTkLabel(who, text="", font=font, text_color=Theme.TXT_3)
-        self.__place_label.grid(row=0, column=2, padx=(4, 0))
+        self.__who_line = TextLine(who, [TextPart("Proveedor:", font, Theme.TXT_3),
+                                         TextPart(self.__site_name(), Theme.font(Theme.T_SUB[0], True), Theme.TXT, 5),
+                                         TextPart("", font, Theme.TXT_3, 4)])
+        self.__who_line.grid(row=0, column=0)
         self.__sites_button = ctk.CTkButton(
             who, text="", width=1, height=24, corner_radius=Metrics.RADIUS_CONTROL, font=Theme.font(Theme.T_SUB[0], True),
             fg_color=Theme.TRANSPARENT, hover_color=MANGA_ACCENT.soft, text_color=MANGA_ACCENT.base, command=self.__open_sites)
@@ -356,10 +354,9 @@ class MangaSheet:
 
     def __refresh_header(self) -> None:
         work = self.__work
-        self.__provider_label.configure(text=self.__site_name())
-        self.__place_label.configure(text=f"· {'En tu biblioteca' if work.statuses else 'Sin guardar'} ·")
+        self.__who_line.set_texts("Proveedor:", self.__site_name(), f"· {'En tu biblioteca' if work.statuses else 'Sin guardar'} ·")
         self.__sites_button.configure(text=f"En {plural(len(work.links), 'sitio', 'sitios')} ›")
-        self.__sites_button.grid(row=0, column=3, padx=(2, 0))
+        self.__sites_button.grid(row=0, column=1, padx=(2, 0))
         self.__text.set_details(self.__details())
         done, total = work.read_count, work.total_count
         upcoming = work.next_chapter() if total else None

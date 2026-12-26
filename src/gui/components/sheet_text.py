@@ -15,7 +15,9 @@ from typing import List, Optional, Sequence, Tuple
 
 import customtkinter as ctk
 
+from gui.components.painted_frame import PaintedFrame
 from gui.components.sheet_flow import SheetFlow
+from gui.components.text_line import TextLine, TextPart
 from gui.theme import Metrics, Theme
 
 #: Separación por encima del título, la sinopsis y los géneros.
@@ -71,6 +73,64 @@ def wrap_synopsis(synopsis: Optional[str]) -> Optional[str]:
 Details = Tuple[str, str, str]
 
 
+class _GenreTags(PaintedFrame):
+    """Los géneros como fichas, una detrás de otra y en las filas que hagan falta."""
+
+    def __init__(self, parent, genres: Sequence[str]):
+        """
+        :param genres: Nombres ya legibles.
+        """
+        self.__genres = list(genres)
+        #: Ancho, a escala 1, en el que se reparten.
+        self.__available: int = 0
+        # height=1: sin él pediría los 200 px por defecto, y sin géneros se quedaría con ellos.
+        super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
+
+    def __places(self, available: int) -> List[Tuple[int, int, int]]:
+        """:return: Dónde empieza cada ficha, por la izquierda y por arriba, y cuánto mide; todo a escala 1."""
+        font, places = Theme.font(*Theme.T_META), []
+        row, used = 0, 0
+        for text in self.__genres:
+            width = font.measure(text) + 2 * GENRE_CHIP_PAD_X
+            if used and used + width > available:
+                row, used = row + 1, 0
+            places.append((used, row * (GENRE_CHIP_H + GENRE_CHIP_GAP), width))
+            used += width + GENRE_CHIP_GAP
+        return places
+
+    def __height(self, available: int) -> int:
+        """:return: Lo que miden las filas con un ancho, los dos a escala 1."""
+        return self.__places(available)[-1][1] + GENRE_CHIP_H if self.__genres else 1
+
+    def height_at(self, width: int) -> int:
+        """:return: Alto con un ancho, los dos en píxeles."""
+        return round(self.__height(Metrics.to_logical(self, width)) * self._get_widget_scaling())
+
+    def fit(self, width: int) -> None:
+        """Reparte las fichas en un ancho en píxeles."""
+        available = Metrics.to_logical(self, width)
+        if available != self.__available:
+            is_moved = self.__places(available) != self.__places(self.__available)
+            self.__available = available
+            self.configure(width=available, height=self.__height(available))
+            if is_moved:
+                self._repaint()
+
+    def _paint(self, width: int, height: int) -> None:
+        font, scaling = self._font_of(Theme.font(*Theme.T_META)), self._get_widget_scaling()
+        line_height, border = self._line_height(font), round(scaling)
+        chip_height, radius = self._px(GENRE_CHIP_H), Metrics.pill_radius(GENRE_CHIP_H) * scaling
+        # El texto se centra en un hueco más bajo que la ficha y algo más ancho que él.
+        text_height = max(self._px(GENRE_CHIP_H - 8), line_height)
+        for text, (left, top, chip_width) in zip(self.__genres, self.__places(self.__available)):
+            x, y, chip_width = self._px(left), self._px(top), self._px(chip_width)
+            self._draw_box(x, y, chip_width, chip_height, radius, Theme.BG, border, Theme.LINE)
+            text_width = self._text_width(font, text)
+            room = max(self._px(Theme.font(*Theme.T_META).measure(text) + 2), text_width)
+            self._draw_text(x + (chip_width + 1) // 2 - room // 2 + (room - text_width) // 2,
+                            y + (chip_height + 1) // 2 - text_height // 2 + (text_height - line_height) // 2, text, font, Theme.TXT_2)
+
+
 class SheetText:
     """Los textos de la columna de información, en filas seguidas de su rejilla: ``TEXT_ROWS``, y ``DETAILS_ROWS`` más con los datos.
 
@@ -92,8 +152,6 @@ class SheetText:
         :param details: Datos de la obra en una línea, o None si la ficha no los lleva.
         """
         self.__column = column
-        self.__genres = list(genres)
-        self.__tags: List[ctk.CTkFrame] = []
         #: Ancho, a escala 1, de la línea de datos.
         self.__details_width: int = 0
 
@@ -110,7 +168,7 @@ class SheetText:
                    lambda width: self.__title_label.configure(wraplength=self.__logical(width)))
 
         self.__details: Details = details or ("", "", "")
-        self.__detail_labels: List[ctk.CTkLabel] = []
+        self.__details_line: Optional[TextLine] = None
         self.__subtitle, self.__subtitle_label = subtitle, None
         if details is not None:
             if subtitle:
@@ -118,15 +176,12 @@ class SheetText:
                                                      anchor="w", height=20)
                 self.__subtitle_label.grid(row=row + 1, column=0, sticky="w", pady=(SUBTITLE_GAP, 0))
                 flow.shape(self.__subtitle_label, lambda _width: self.__subtitle_label.winfo_reqheight(), self.__fit_subtitle)
-            line = ctk.CTkFrame(column, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
-            line.grid(row=row + 2, column=0, sticky="w", pady=(SUBTITLE_GAP, 0))
-            for position in range(3):
-                strong = position == 1
-                label = ctk.CTkLabel(line, text="", font=Theme.font(Theme.T_SUB[0], strong), height=20, width=0,
-                                     text_color=Theme.TXT if strong else Theme.TXT_3)
-                label.grid(row=0, column=position)
-                self.__detail_labels.append(label)
-            flow.shape(line, lambda _width: line.winfo_reqheight(), self.__fit_details)
+            font = Theme.font(*Theme.T_SUB)
+            self.__details_line = TextLine(column, [TextPart("", font, Theme.TXT_3),
+                                                    TextPart("", Theme.font(Theme.T_SUB[0], True), Theme.TXT),
+                                                    TextPart("", font, Theme.TXT_3)], height=20)
+            self.__details_line.grid(row=row + 2, column=0, sticky="w", pady=(SUBTITLE_GAP, 0))
+            flow.shape(self.__details_line, lambda _width: self.__details_line.winfo_reqheight(), self.__fit_details)
             row += DETAILS_ROWS
 
         self.__synopsis = wrap_synopsis(synopsis) or no_synopsis
@@ -138,12 +193,10 @@ class SheetText:
         flow.shape(self.__synopsis_label, lambda width: self.__text_height(self.__synopsis, Theme.T_BODY, width), self.__fit_synopsis,
                    self.__split_synopsis, self.__synopsis_rest)
 
-        # height=1 por lo de siempre: un CTkFrame sin hijos conserva sus 200 px
-        # por defecto como tamaño pedido y estiraría la fila que lo contiene.
-        self.__tags_frame = ctk.CTkFrame(column, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
-        self.__tags_frame.grid(row=row + 3, column=0, sticky="ew", pady=(GENRES_GAP, 0))
-        flow.shape(self.__tags_frame, self.__genres_height, lambda width: self.__place_genre_tags(self.__logical(width)))
-        flow.sink(self.__tags_frame)
+        self.__tags = _GenreTags(column, genres)
+        self.__tags.grid(row=row + 3, column=0, sticky="ew", pady=(GENRES_GAP, 0))
+        flow.shape(self.__tags, self.__tags.height_at, self.__tags.fit)
+        flow.sink(self.__tags)
 
     def __logical(self, width: int) -> int:
         """:return: Un ancho en píxeles, a escala 1."""
@@ -195,7 +248,7 @@ class SheetText:
 
     def set_details(self, details: Details) -> None:
         """Cambia la línea de datos: el estado y los capítulos se saben mejor cuando contestan más sitios."""
-        if details != self.__details and self.__detail_labels and self.__detail_labels[0].winfo_exists():
+        if details != self.__details and self.__details_line is not None and self.__details_line.winfo_exists():
             self.__details = details
             if self.__details_width:
                 self.__show_details(self.__details_width)
@@ -205,77 +258,4 @@ class SheetText:
         before, strong, after = self.__details
         taken = Theme.font(Theme.T_SUB[0], True).measure(strong) + Theme.font(*Theme.T_SUB).measure(after)
         before = Theme.ellipsize(before.rstrip(), Theme.font(*Theme.T_SUB), max(60, available - taken - 12), 1)
-        for label, text in zip(self.__detail_labels, (f"{before} " if before else "", strong, after)):
-            label.configure(text=text)
-
-    def __place_genre_tags(self, available: int) -> None:
-        """Pinta los géneros como fichas, envolviendo por ancho.
-
-        Con ``place()`` y no con ``grid()``: las columnas de una rejilla son
-        comunes a todas las filas, así que la tercera ficha de cada fila acabaría
-        compartiendo ancho —el de la más larga— y la fila se abriría en huecos.
-        Es la misma razón por la que ``GenreChips`` lo hace así.
-        """
-        for tag in self.__tags:
-            tag.destroy()
-        self.__tags.clear()
-
-        tag_font = Theme.font(*Theme.T_META)
-        row, used = 0, 0
-        for text in self.__genres:
-            width = tag_font.measure(text) + 2 * GENRE_CHIP_PAD_X
-            if used and used + width > available:
-                row, used = row + 1, 0
-            y = row * (GENRE_CHIP_H + GENRE_CHIP_GAP)
-            # El borde lo pinta un CTkFrame y el texto va encima: CTkLabel no tiene
-            # border_width. El relleno es BG y no transparent porque un CTkFrame
-            # transparente no dibuja su rectángulo y se pierde también el borde.
-            chip = ctk.CTkFrame(
-                self.__tags_frame,
-                width=width,
-                height=GENRE_CHIP_H,
-                corner_radius=Metrics.pill_radius(GENRE_CHIP_H),
-                fg_color=Theme.BG,
-                border_width=1,
-                border_color=Theme.LINE
-            )
-            chip.place(x=used, y=y)
-            # La etiqueta va DENTRO de la ficha, no al lado. Como hermana suya y
-            # del mismo tamaño la tapaba entera —incluido el borde—, porque un
-            # CTkLabel transparente sigue pintando su fondo encima.
-            label = ctk.CTkLabel(
-                chip,
-                text=text,
-                # Más baja que la ficha a propósito: un CTkLabel transparente pinta
-                # el fondo del padre, y a su alto por defecto borraría los tramos
-                # rectos del borde.
-                width=tag_font.measure(text) + 2,
-                height=GENRE_CHIP_H - 8,
-                font=tag_font,
-                fg_color=Theme.TRANSPARENT,
-                text_color=Theme.TXT_2
-            )
-            # Con place() el hijo no arrastra el tamaño del marco, así que la
-            # ficha conserva sus 26 px de alto sin tocar grid_propagate.
-            label.place(relx=0.5, rely=0.5, anchor="center")
-            self.__tags.append(chip)
-            used += width + GENRE_CHIP_GAP
-
-        # Con los hijos colocados por place() el marco no pide alto: hay que
-        # dárselo o las fichas se solapan con lo que venga debajo.
-        self.__tags_frame.configure(width=available, height=self.__rows_height(row + 1))
-
-    def __rows_height(self, rows: int) -> int:
-        """:return: Lo que miden unas filas de géneros, a escala 1."""
-        return rows * (GENRE_CHIP_H + GENRE_CHIP_GAP) - GENRE_CHIP_GAP if self.__genres else 1
-
-    def __genres_height(self, width: int) -> int:
-        """:return: Alto de los géneros con un ancho, los dos en píxeles. Cuenta filas igual que __place_genre_tags()."""
-        available, tag_font = self.__logical(width), Theme.font(*Theme.T_META)
-        rows, used = 1, 0
-        for text in self.__genres:
-            chip_width = tag_font.measure(text) + 2 * GENRE_CHIP_PAD_X
-            if used and used + chip_width > available:
-                rows, used = rows + 1, 0
-            used += chip_width + GENRE_CHIP_GAP
-        return round(self.__rows_height(rows) * ctk.ScalingTracker.get_widget_scaling(self.__column))
+        self.__details_line.set_texts(f"{before} " if before else "", strong, after)

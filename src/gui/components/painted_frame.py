@@ -238,3 +238,12 @@ class PaintedFrame(ctk.CTkFrame):
         self._canvas.delete(item)
         # El recuadro lleva alrededor el sitio del cursor de escritura, igual por los dos lados.
         return right + left, bottom + top
+
+    # ------------------------------------------------------------------
+    # Tamaño
+    # ------------------------------------------------------------------
+    def _set_pixel_size(self, width: int, height: int) -> None:
+        """Pide un tamaño en píxeles, para quien mide lo que dibuja. Si es el que ya pedía, no hace nada."""
+        scaling = self._get_widget_scaling()
+        if (width / scaling, height / scaling) != (self._desired_width, self._desired_height):
+            self.configure(width=width / scaling, height=height / scaling)

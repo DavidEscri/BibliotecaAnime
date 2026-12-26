@@ -121,6 +121,7 @@ a = Analysis(
         'gui.components.status_pill',
         'gui.components.start_boards',
         'gui.components.tab_bar',
+        'gui.components.text_line',
         'gui.components.video_player',
         'gui.components.view_header',
         'gui.anime_source',
