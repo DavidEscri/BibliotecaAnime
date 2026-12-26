@@ -109,6 +109,7 @@ a = Analysis(
         'gui.components.recommendations_tab',
         'gui.components.release_section',
         'gui.components.resume_card',
+        'gui.components.row_cascade',
         'gui.components.seen_bar',
         'gui.components.sheet_flow',
         'gui.components.sheet_header',
