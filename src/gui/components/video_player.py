@@ -541,9 +541,16 @@ class PlayerControls(ctk.CTkFrame):
                              image=player_icon(icon, color=Theme.TXT_2 if allowed else Theme.LINE))
 
     def __refresh_time(self, position: Optional[float], duration: Optional[float]) -> None:
-        self.position_label.configure(text=format_time(position))
-        self.duration_label.configure(text=f" / {format_time(duration)}")
-        self.seek_slider.set(min(1.0, max(0.0, position / duration)) if position and duration else 0)
+        """Pone el tiempo y la barra. Se llama diez veces por segundo: solo toca lo que cambia en pantalla."""
+        for label, text in ((self.position_label, format_time(position)),
+                            (self.duration_label, f" / {format_time(duration)}")):
+            if label.cget("text") != text:
+                label.configure(text=text)
+        value = min(1.0, max(0.0, position / duration)) if position and duration else 0
+        moved = abs(value - self.seek_slider.get())
+        # Menos de medio píxel no se ve, salvo en los extremos, que tienen que quedar justos.
+        if moved * self.seek_slider.winfo_width() >= 0.5 or (moved and value in (0, 1)):
+            self.seek_slider.set(value)
 
     # ---- Progreso ----
     def __seek_pressed(self, _event=None) -> None:
