@@ -107,13 +107,16 @@ class RowCascade(ctk.CTkFrame):
         if count:
             self.__ensure(0)
             self.__measure()
-        self.show_visible()
+        self.show_visible(from_top=self.__scroll_back())
 
-    def show_visible(self) -> None:
-        """Construye ya lo que se ve. Hace falta al enseñar la lista; al desplazarla se hace solo."""
+    def show_visible(self, from_top: bool = False) -> None:
+        """Construye ya lo que se ve. Hace falta al enseñar la lista; al desplazarla se hace solo.
+
+        :param from_top: La página va a verse desde arriba, aunque todavía no se haya movido.
+        """
         if not self.__count:
             return
-        first, last = self.__visible_range()
+        first, last = self.__visible_range(from_top)
         self.__first_screen = max(self.__first_screen, self.__view.winfo_height() // self.__slot + 1)
         self.__shown = (first, last)
         for index in range(first, last + 1):
@@ -131,11 +134,24 @@ class RowCascade(ctk.CTkFrame):
         # Va entre su escala porque lo que se suma son píxeles.
         self.configure(height=self.__total / self._get_widget_scaling())
 
-    def __visible_range(self) -> Tuple[int, int]:
+    def __scroll_back(self) -> bool:
+        """Sube la página si lo que se veía ya no existe, porque la lista se ha acortado.
+
+        Tk no recoloca una página que se ha quedado entera por encima de lo que se ve:
+        se quedaría en blanco.
+
+        :return: True si la ha subido.
+        """
+        if not self.winfo_viewable() or self.__view.winfo_rooty() - self.winfo_rooty() < max(1, self.__total):
+            return False
+        self.__view.yview_moveto(0)
+        return True
+
+    def __visible_range(self, from_top: bool = False) -> Tuple[int, int]:
         """:return: Primera y última fila que se ven; la última es menor si no se ve ninguna."""
         height = self.__view.winfo_height()
         # Una lista que todavía no está en pantalla va a salir desde arriba.
-        top = self.__view.winfo_rooty() - self.winfo_rooty() if self.winfo_viewable() else 0
+        top = 0 if from_top or not self.winfo_viewable() else self.__view.winfo_rooty() - self.winfo_rooty()
         # Si se acaba de acortar, Tk todavía no ha subido la página.
         top = min(top, max(0, self.__total - height))
         return max(0, top // self.__slot), min(self.__count - 1, (top + height - 1) // self.__slot)
