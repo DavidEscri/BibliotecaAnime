@@ -70,6 +70,8 @@ class EpisodeRow(PaintedFrame):
         #: Dónde han quedado el interruptor entero, y sus dos partes que se pulsan.
         self.__switch_block: _Box = (0, 0, 0, 0)
         self.__switch_boxes: Tuple[_Box, ...] = ()
+        #: Dibuja el interruptor donde quedó, con el botón donde esté ahora.
+        self.__draw_switch: Callable[[], None] = lambda: None
         #: True desde que se marca con el ratón encima hasta que sale: enseña el color del estado nuevo, no el resalte.
         self.__just_toggled = False
         super().__init__(parent, width=2, height=self.__height_at(ScalingTracker.get_widget_scaling(parent)),
@@ -110,7 +112,7 @@ class EpisodeRow(PaintedFrame):
 
         def _step(t: float) -> None:
             self.__switch_at = start + (watched - start) * t
-            self._repaint()
+            self._repaint_part("switch", self.__draw_switch)
 
         animator.run(self, "switch", SWITCH_MS, _step, delay_ms)
 
@@ -200,13 +202,17 @@ class EpisodeRow(PaintedFrame):
         self.__switch_boxes = ((left, track_y, left + track_width, track_y + track_height),
                                (text_x, text_y, text_x + text_width, text_y + text_height))
 
-        # El botón cambia de color con el estado: gris sobre la pista apagada, y el
-        # color de «sobre acento» cuando está encendida.
-        knob = mix(self._tone(Theme.TXT_3), self._tone(Theme.ACCENT_INK), self.__switch_at)
-        if self.__switch_hovered and not self.__just_toggled:
-            knob = ThemeManager.theme["CTkSwitch"]["button_hover_color"]
-        self._draw_switch(left, track_y, _SWITCH[0] * scaling, _SWITCH[1] * scaling, _SWITCH_RADIUS * scaling,
-                          round(_SWITCH_BORDER * scaling), self.__switch_at, Theme.LINE, Theme.ACCENT, knob)
+        def _draw() -> None:
+            # El botón cambia de color con el estado: gris sobre la pista apagada, y el
+            # color de «sobre acento» cuando está encendida.
+            knob = mix(self._tone(Theme.TXT_3), self._tone(Theme.ACCENT_INK), self.__switch_at)
+            if self.__switch_hovered and not self.__just_toggled:
+                knob = ThemeManager.theme["CTkSwitch"]["button_hover_color"]
+            self._draw_switch(left, track_y, _SWITCH[0] * scaling, _SWITCH[1] * scaling, _SWITCH_RADIUS * scaling,
+                              round(_SWITCH_BORDER * scaling), self.__switch_at, Theme.LINE, Theme.ACCENT, knob)
+
+        self.__draw_switch = _draw
+        self._draw_part("switch", _draw)
         self._draw_text(text_x, text_y, _SWITCH_TEXT, font, Theme.TXT_3)
 
     # ------------------------------------------------------------------

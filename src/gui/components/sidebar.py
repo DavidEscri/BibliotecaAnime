@@ -116,7 +116,7 @@ class _NavItem(PaintedFrame):
 
         def _step(t: float) -> None:
             self.__accent_at = t
-            self._repaint()
+            self._repaint_part("accent", self.__draw_accent)
 
         if active:
             animator.run(self, "accent", SLIDE_MS, _step)
@@ -187,9 +187,7 @@ class _NavItem(PaintedFrame):
             # La barra de acento tapa las esquinas de su lado, se vea o no.
             self._draw_rectangle(0, 0, accent_width, height, self._fg_color)
         if self.__active:
-            full = Metrics.NAV_ITEM_H * self._get_widget_scaling()
-            shown = full * self.__accent_at
-            self._draw_box(0, round((full - shown) / 2), accent_width, shown, 0, self.__accent.base)
+            self._draw_part("accent", self.__draw_accent)
         x = accent_width + self._px(Metrics.NAV_ITEM_PAD_X - self.__ACCENT_W)
         self._draw_image(x, self.__centered(height, icon_side), self.__icon())
         x += icon_side + self._px(Metrics.NAV_ITEM_GAP)
@@ -199,6 +197,13 @@ class _NavItem(PaintedFrame):
             count = str(self.__count)
             self._draw_text(width - self._px(self.__COUNT_PAD[1]) - self._text_width(count_font, count),
                             self.__centered(height, self._line_height(count_font)), count, count_font, Theme.TXT_3)
+
+    def __draw_accent(self) -> None:
+        """La barra de acento, que plegado no se enseña."""
+        if self.__active and not self.__collapsed:
+            full = Metrics.NAV_ITEM_H * self._get_widget_scaling()
+            shown = full * self.__accent_at
+            self._draw_box(0, round((full - shown) / 2), self._px(self.__ACCENT_W), shown, 0, self.__accent.base)
 
     def __paint_collapsed(self, width: int, height: int) -> None:
         icon_side = round(Metrics.NAV_COLLAPSED_ICON * self._get_widget_scaling())

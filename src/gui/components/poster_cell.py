@@ -16,7 +16,7 @@ import customtkinter as ctk
 from PIL import Image, ImageTk
 
 from gui.animation import FADE_MS, ZOOM_MS, animator
-from gui.components.cover_motion import image_for, zoomed
+from gui.components.cover_motion import flattened, image_for, zoomed
 from gui.components.painted_frame import PaintedFrame
 from gui.theme import Metrics, Theme
 
@@ -93,7 +93,7 @@ class PosterCell(PaintedFrame):
         if self.__poster_item is None:
             return
         tone, pixels = 0 if self._get_appearance_mode() == "light" else 1, self.__scaled(self.__poster_size)
-        start, end = image_for(before, tone, pixels), image_for(poster, tone, pixels)
+        start, end = (flattened(image_for(image, tone, pixels), self._tone(self._bg_color)) for image in (before, poster))
         animator.run(self, "poster", FADE_MS, lambda t: self.__show_frame(Image.blend(start, end, t) if t < 1 else None))
 
     def destroy(self) -> None:
@@ -131,9 +131,8 @@ class PosterCell(PaintedFrame):
         def _step(t: float) -> None:
             self.__zoom = start + (end - start) * t
             if self.__zoom:
-                art = zoomed(self.__art, self.__poster_size, Metrics.RADIUS_POSTER, self.__zoom)
-                pixels = self.__scaled(self.__poster_size)
-                self.__show_frame(art if art.size == pixels else art.resize(pixels))
+                self.__show_frame(zoomed(self.__art, self.__scaled(self.__poster_size), self._px(Metrics.RADIUS_POSTER),
+                                         self.__zoom, self._tone(self._bg_color)))
             else:
                 self.__art = None
                 self.__show_frame(None)

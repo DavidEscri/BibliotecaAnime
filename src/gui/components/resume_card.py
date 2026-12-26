@@ -16,11 +16,10 @@ from typing import Callable, List, Optional, Tuple
 
 import customtkinter as ctk
 
+from gui.components.media_icons import item_poster
 from gui.components.painted_frame import PaintedFrame
 from gui.library_item import LibraryItem
 from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
-from utils.utils import load_rounded_image
-
 
 #: Márgenes de la tarjeta, y de la carátula a la columna de texto.
 _PAD, _POSTER_GAP = 14, 12
@@ -55,8 +54,8 @@ class ResumeCard(PaintedFrame):
         self.__accent = accent
         self.__on_click = on_click
         self.__title = Theme.ellipsize(item.title, Theme.font(*Theme.T_CARD), self.TEXT_W, 2)
-        self.__image: Optional[ctk.CTkImage] = load_rounded_image(
-            item.poster_path, Metrics.RESUME_CARD_POSTER, Metrics.RADIUS_CONTROL
+        self.__image: Optional[ctk.CTkImage] = item_poster(
+            item, Metrics.RESUME_CARD_POSTER, Metrics.RADIUS_CONTROL
         )
         super().__init__(
             parent,

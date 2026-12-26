@@ -88,10 +88,15 @@ class _Bar(PaintedFrame):
             return
 
         def _step(t: float) -> None:
-            self.__sliding = (start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t) if t < 1 else None
-            self._repaint()
+            if t < 1:
+                self.__sliding = start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t
+                self._repaint_part("rule", self.__draw_sliding)
+            else:
+                self.__sliding = None
+                self._repaint()
 
-        _step(0)
+        self.__sliding = start
+        self._repaint()
         animator.run(self, "rule", SLIDE_MS, _step)
 
     def __selected_span(self) -> Optional[Tuple[int, int]]:
@@ -162,9 +167,13 @@ class _Bar(PaintedFrame):
             self._draw_text(x + (bubble_width - self._text_width(count_font, count)) // 2,
                             bubble_top + (bubble_height - count_height) // 2, count, count_font,
                             self.__accent.base if is_active else Theme.TXT_2)
+        self._draw_part("rule", self.__draw_sliding)
+
+    def __draw_sliding(self) -> None:
+        """La raya de la pestaña activa mientras va de una a otra."""
         if self.__sliding is not None:
             left, right = round(self.__sliding[0]), round(self.__sliding[1])
-            self.__paint_rule(left, right - left, height, True)
+            self.__paint_rule(left, right - left, self.winfo_height(), True)
 
     def __paint_rule(self, left: int, width: int, height: int, is_active: bool) -> None:
         """La raya de debajo: 2 px en el acento bajo la pestaña activa y, en lo demás, 1 px, con el otro fuera del marco."""

@@ -6,7 +6,7 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 
 """Barra de lo que llevas de una obra, con su leyenda: «12 de 24 vistos»."""
 
-from typing import Optional, Tuple
+from typing import Callable, Optional, Tuple
 
 from gui.animation import BAR_MS, animator
 from gui.components.painted_frame import PaintedFrame
@@ -36,6 +36,8 @@ class SeenBar(PaintedFrame):
         self.__shown: Optional[Tuple[float, str]] = None
         #: Hasta dónde se ve llena ahora mismo: al cambiar, va hasta su sitio poco a poco.
         self.__filled = 0.0
+        #: Dibuja la barra donde quedó, llena hasta donde esté ahora.
+        self.__draw_bar: Callable[[], None] = lambda: None
         super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
 
     def show(self, done: int, total: int, caption: str) -> None:
@@ -56,10 +58,11 @@ class SeenBar(PaintedFrame):
 
         def _step(t: float) -> None:
             self.__filled = start + (shown[0] - start) * t
-            self._repaint()
+            self._repaint_part("bar", self.__draw_bar)
 
         # La leyenda ya dice lo nuevo: lo que tarda en llegar es la barra.
-        _step(0)
+        self.__filled = start
+        self._repaint()
         if start != shown[0]:
             animator.run(self, "bar", BAR_MS, _step)
 
@@ -81,8 +84,13 @@ class SeenBar(PaintedFrame):
         if self.__shown is None:
             return
         caption = self.__shown[1]
-        scaling, font = self._get_widget_scaling(), self._font_of(Theme.font(*Theme.T_SUB))
+        font = self._font_of(Theme.font(*Theme.T_SUB))
         bar_width, bar_height = self._px(self.__bar_width()), self._px(Metrics.PROGRESS_H)
-        self._draw_bar(0, (height - bar_height) // 2, bar_width, bar_height, Metrics.PROGRESS_RADIUS * scaling, self.__filled,
-                       Theme.LINE, self.__accent.base)
+
+        def _draw() -> None:
+            self._draw_bar(0, (height - bar_height) // 2, bar_width, bar_height, Metrics.PROGRESS_RADIUS * self._get_widget_scaling(),
+                           self.__filled, Theme.LINE, self.__accent.base)
+
+        self.__draw_bar = _draw
+        self._draw_part("bar", _draw)
         self._draw_text(bar_width + self._px(SEEN_GAP), (height - self._line_height(font)) // 2, caption, font, Theme.TXT_3)

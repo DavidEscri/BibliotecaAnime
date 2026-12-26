@@ -684,14 +684,14 @@ nunca una copia del fichero.
 | `seen_bar.py` | `SeenBar`: la barra de vistos o leídos | las fichas, la columna del reproductor y el lector |
 | `recommendations_tab.py` | `RecommendationsTab` y `GenreOffer`: «Te puede interesar». No sabe de proveedores ni de AniList: qué géneros se proponen lo prepara `gui/genre_offers.py`, y qué se aparta, la ficha | las dos fichas |
 | `counterpart_panel.py` | `CounterpartPanel`: «El manga» / «El anime» | las dos fichas |
-| `media_icons.py` | iconos por medio, `item_poster()` y el relleno de carátula | casi todas |
+| `media_icons.py` | iconos por medio, y la carátula de una obra o su relleno: `cover_or_placeholder()`. El relleno es el mismo en los dos medios, con el icono de cada uno | casi todas |
 | `notice_card.py` | «Ha vuelto …», encima de «Leyendo» | «Viendo» / «Leyendo» |
 | `blurred_popup.py` · `pick_popup.py` · `reader_help.py` | una tarjeta sobre la ventana difuminada, y dos usos suyos | manga |
 | `continue_panel.py` · `release_section.py` | la portada de manga | manga |
 | `chapter_list.py` | `ChapterList`: la lista de capítulos, en un lienzo | manga |
 | `painted_frame.py` 🆕 | `PaintedFrame`: la base de lo que se dibuja en vez de llenarse de widgets ([regla R33](10-invariantes-y-trampas.md)) | casi todas |
 | `episode_row.py` 🆕 · `poster_cell.py` 🆕 · `text_line.py` 🆕 | `EpisodeRow`, la celda de `PosterGrid` y una línea con trozos de distinta letra | la ficha de anime, las rejillas y las dos fichas |
-| `cover_motion.py` 🆕 | `zoomed()`, `fade_label()` e `image_for()`: cómo crece y cómo aparece una carátula ([regla R35](10-invariantes-y-trampas.md)) | las rejillas, «Inicio», las fichas y la franquicia |
+| `cover_motion.py` 🆕 | `zoomed()`, `zoom_label()`, `fade_label()`, `flattened()` e `image_for()`: cómo crece y cómo aparece una carátula ([regla R35](10-invariantes-y-trampas.md)) | las rejillas, «Inicio», las fichas y la franquicia |
 | `row_cascade.py` 🆕 | `RowCascade`: la lista de `AnimeRow`, con solo las que se ven ([regla R34](10-invariantes-y-trampas.md)) | «Viendo» y «Pendientes» |
 | `page_pipeline.py` · `manga_reader.py` · `reader_controls.py` · `chapter_end.py` | el lector | manga |
 

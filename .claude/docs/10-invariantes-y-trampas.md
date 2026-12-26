@@ -1222,7 +1222,10 @@ con lo recorrido, de 0 a 1; el último es siempre 1, y si el widget no se ve es 
   60 fotogramas por segundo: por eso no se animan ni el cambio de vista ni el plegado de la barra.
 - El fondo de lo que hereda de `PaintedFrame` se cambia con `_fade_to()`, no con `configure()`.
 - El fundido es solo para carátulas que llegan con la pantalla ya pintada; en las del disco, haría esperar por algo que ya se tiene.
-- ⚠️ La espera es de 8 ms a propósito: el reloj de Windows la sube a 15,6. Con 16 se pierde uno de cada pocos fotogramas ✅.
+- ⚠️ La espera es de 5 ms a propósito: el reloj de Windows la sube a 15,6. Con 16 se pierde uno de cada pocos fotogramas ✅.
+- 🔴 **En un equipo modesto tiene que quedar sitio para lo demás**: tras cada fotograma se espera la mitad de lo que ha costado,
+  pintarlo incluido. Lo que se mueve va en su trozo (`_draw_part()` y `_repaint_part()`), y las carátulas, sin transparencia
+  (`flattened()`): con ella, a Tk le cuestan el doble ✅.
 - ⚠️ Una prueba que mire justo después del gesto ve el principio: hay que esperar a que `animator` acabe.
 
 ---

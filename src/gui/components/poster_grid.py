@@ -34,11 +34,11 @@ from PIL import Image
 
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
-from gui.components.media_icons import cover_placeholder
+from gui.components.media_icons import cover_or_placeholder, load_cover
 from gui.components.poster_cell import PosterCell
 from gui.components.status_pill import StatusPill
 from gui.theme import Metrics, Theme
-from utils.utils import load_rounded_image, round_image
+from utils.utils import round_image
 
 
 @dataclass
@@ -48,7 +48,7 @@ class PosterItem:
     :param key: lo que recibe ``on_click``: el identificador de la obra.
     :param title: título de la obra, a dos líneas.
     :param poster_path: ruta del JPG cacheado. Si no existe, se pinta el
-        placeholder gris de ``load_rounded_image()``.
+        carátula de relleno de su medio.
     :param badge: texto del sello superpuesto (el «12 / 12» de finalizados).
         ``None`` no pinta nada.
     :param badge_status: estado cuyo glifo de ``StatusPill.icon()`` va delante de
@@ -340,19 +340,11 @@ class PosterGrid(ctk.CTkFrame):
     def __art_of(self, item: PosterItem) -> Optional[Image.Image]:
         """:return: El póster de una obra sin reducir, o None si no lo hay."""
         late_poster = self.__late_posters.get(item.key)
-        if late_poster is not None or not item.poster_path:
-            return late_poster
-        try:
-            with Image.open(item.poster_path) as poster:
-                return poster.convert("RGB")
-        except OSError:
-            return None
+        return late_poster.convert("RGB") if late_poster is not None else load_cover(item.poster_path)
 
     def __poster_of(self, item: PosterItem) -> ctk.CTkImage:
         """:return: El póster de una obra, reducido: el que llegó después, el de la caché o el de relleno."""
         late_poster = self.__late_posters.get(item.key)
         if late_poster is not None:
             return round_image(late_poster, self.poster_size, Metrics.RADIUS_POSTER)
-        if item.poster_path is None and self.__media is MediaType.MANGA:
-            return cover_placeholder(self.poster_size, Metrics.RADIUS_POSTER)
-        return load_rounded_image(item.poster_path or "", self.poster_size, Metrics.RADIUS_POSTER)
+        return cover_or_placeholder(item.poster_path, self.poster_size, Metrics.RADIUS_POSTER, self.__media)

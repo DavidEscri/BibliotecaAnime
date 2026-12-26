@@ -18,7 +18,7 @@ ellos una de ``Metrics``.
 import math
 import tkinter
 
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import customtkinter as ctk
 from customtkinter.windows.widgets.core_rendering import DrawEngine
@@ -54,6 +54,8 @@ class PaintedFrame(ctk.CTkFrame):
         self.__images: List[tkinter.PhotoImage] = []
         #: Color del fondo y del borde mientras cambian poco a poco; None si están como se pidieron.
         self.__fading: Optional[Tuple[str, str]] = None
+        #: Marca del trozo que se está dibujando, si se puede volver a dibujar solo.
+        self.__part: Optional[str] = None
         super().__init__(parent, **kwargs)
 
     def _paint(self, width: int, height: int) -> None:
@@ -71,6 +73,22 @@ class PaintedFrame(ctk.CTkFrame):
         self.__images.clear()
         self._paint(*self.__painted_size)
         self.__tint()
+
+    def _draw_part(self, name: str, draw: Callable[[], None]) -> None:
+        """Dibuja, dentro de ``_paint()``, un trozo que después cambia sin lo demás.
+
+        :param draw: Dibuja el trozo tal como esté en ese momento. No puede llevar imágenes.
+        """
+        self.__part = f"{_TAG}_{name}"
+        draw()
+        self.__part = None
+
+    def _repaint_part(self, name: str, draw: Callable[[], None]) -> None:
+        """Vuelve a dibujar solo ese trozo, que queda por encima de lo demás."""
+        if self.__painted_size is None or not self._canvas.winfo_exists():
+            return
+        self._canvas.delete(f"{_TAG}_{name}")
+        self._draw_part(name, draw)
 
     def destroy(self) -> None:
         """Destruye el marco y suelta sus imágenes en el hilo de Tk, que es donde hay que hacerlo."""
@@ -91,7 +109,7 @@ class PaintedFrame(ctk.CTkFrame):
     # El fondo
     # ------------------------------------------------------------------
     def _fade_to(self, fg_color: ColorToken | str, corner_radius: int, border_color: Optional[ColorToken] = None) -> None:
-        """Cambia el fondo poco a poco y vuelve a dibujar el contenido, que puede depender de por qué cambia.
+        """Cambia el fondo poco a poco. El contenido se dibuja otra vez, por si depende de por qué cambia.
 
         :param corner_radius: Radio que le toca con ese fondo. Al quitarlo se conserva el que tuviera hasta que deja de verse.
         :param border_color: Borde nuevo, o None para dejar el que hay.
@@ -108,10 +126,11 @@ class PaintedFrame(ctk.CTkFrame):
             self._on_background(fg_color)
             return
 
+        self.__fading = start
         if fg_color != Theme.TRANSPARENT:
             self.configure(**options)
-        self.__fading = start
-        self._repaint()
+        else:
+            self._repaint()
 
         def _step(t: float) -> None:
             if t < 1:
@@ -192,7 +211,7 @@ class PaintedFrame(ctk.CTkFrame):
         :return: Su identificador en el lienzo.
         """
         return self._canvas.create_text(x, y, text=text, font=font, fill=self._tone(color), anchor=anchor,
-                                        width=wrap, justify=justify, tags=_TAG)
+                                        width=wrap, justify=justify, tags=self.__tags())
 
     def _draw_image(self, x: int, y: int, image: ctk.CTkImage, anchor: str = "nw") -> int:
         """Pinta una imagen a la escala y en el tema en uso.
@@ -201,7 +220,7 @@ class PaintedFrame(ctk.CTkFrame):
         """
         photo = image.create_scaled_photo_image(self._get_widget_scaling(), self._get_appearance_mode())
         self.__images.append(photo)
-        return self._canvas.create_image(x, y, image=photo, anchor=anchor, tags=_TAG)
+        return self._canvas.create_image(x, y, image=photo, anchor=anchor, tags=self.__tags())
 
     def _draw_box(self, x: int, y: int, width: float, height: float, radius: float, fill: ColorToken,
                   border: int = 0, border_color: Optional[ColorToken] = None) -> None:
@@ -264,11 +283,13 @@ class PaintedFrame(ctk.CTkFrame):
         radius = round(min(radius, width / 2, height / 2))
         return width, height, radius, max(0, radius - border)
 
-    def __tags(self, fill: ColorToken) -> str | Tuple[str, str]:
+    def __tags(self, fill: Optional[ColorToken] = None) -> Tuple[str, ...]:
         """:return: Las marcas de algo que se dibuja con ese color."""
-        return (_TAG, _BACKGROUND_TAG) if fill == self._fg_color else _TAG
+        tags = (_TAG,) if self.__part is None else (_TAG, self.__part)
+        return (*tags, _BACKGROUND_TAG) if fill == self._fg_color else tags
 
-    def __rounded(self, left: int, top: int, right: int, bottom: int, radius: int, color: str, tags=_TAG) -> None:
+    def __rounded(self, left: int, top: int, right: int, bottom: int, radius: int, color: str,
+                  tags: Optional[Tuple[str, ...]] = None) -> None:
         width, height = right - left, bottom - top
         if radius > 0:
             self.__circle(left + radius, top + radius, radius, color, tags)
@@ -282,11 +303,13 @@ class PaintedFrame(ctk.CTkFrame):
         if 2 * radius < height:
             self.__rectangle(left, top + radius, right, bottom - radius, color, tags)
 
-    def __rectangle(self, left: float, top: float, right: float, bottom: float, color: str, tags=_TAG) -> None:
-        self._canvas.create_rectangle(left, top, right, bottom, width=0, fill=color, tags=tags)
+    def __rectangle(self, left: float, top: float, right: float, bottom: float, color: str,
+                    tags: Optional[Tuple[str, ...]] = None) -> None:
+        self._canvas.create_rectangle(left, top, right, bottom, width=0, fill=color, tags=tags or self.__tags())
 
-    def __circle(self, x: float, y: float, radius: int, color: str, tags=_TAG) -> None:
+    def __circle(self, x: float, y: float, radius: int, color: str, tags: Optional[Tuple[str, ...]] = None) -> None:
         """Un círculo suave: dos letras de su fuente, una de ellas girada."""
+        tags = tags or self.__tags()
         if DrawEngine.preferred_drawing_method != "font_shapes":
             # Windows no ha podido cargar la fuente, y CustomTkinter tampoco la usa.
             self._canvas.create_oval(x - radius, y - radius, x + radius - 1, y + radius - 1, width=0, fill=color, tags=tags)

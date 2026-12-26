@@ -15,7 +15,7 @@ import tkinter
 
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Callable, Dict, Tuple
+from typing import Callable, Dict, Optional, Tuple
 
 #: Lo que dura cada una, en milisegundos.
 HOVER_MS = 140
@@ -28,8 +28,10 @@ ZOOM_MS = 180
 CASCADE_MS = 22
 CASCADE_MAX_MS = 300
 
-#: Espera entre fotogramas. El reloj de Windows la sube a 15,6 ms; pidiéndole 16 se saltaría uno de cada pocos.
-_FRAME_WAIT_MS = 8
+#: Espera entre fotogramas. El reloj de Windows la sube hasta completar 15,6 ms; pidiéndole 16 se saltaría uno de cada pocos.
+_FRAME_WAIT_MS = 5
+#: En un equipo modesto se espera más, la mitad de lo que cueste cada uno: salen menos, y queda sitio para lo demás.
+_MAX_WAIT_MS = 40
 
 #: Recibe cuánto se lleva recorrido, de 0 a 1.
 Step = Callable[[float], None]
@@ -39,9 +41,11 @@ Step = Callable[[float], None]
 class _Motion:
     """Una animación en marcha. Los tiempos van en segundos."""
 
-    start: float
+    delay: float
     duration: float
     step: Step
+    #: Cuándo empieza. Se sabe en su primer fotograma: lo que Tk tarde en pintar lo demás no se le descuenta.
+    start: Optional[float] = None
 
 
 class Animator:
@@ -55,7 +59,7 @@ class Animator:
         """Anima algo de un widget. Si eso mismo ya se estaba moviendo, lo sustituye.
 
         La última llamada a ``step`` es siempre con 1.0, salvo que el widget se destruya
-        antes. Si no se ve, es la única, y llega antes de volver.
+        antes, y ninguna es con 0. Si no se ve, es la única, y llega antes de volver.
 
         :param name: Qué se mueve, para distinguirlo de lo demás que se mueva en ese widget.
         :param delay_ms: Lo que espera antes de empezar. Hasta entonces no llama a ``step``.
@@ -64,28 +68,37 @@ class Animator:
         if not widget.winfo_viewable():
             step(1.0)
             return
-        self.__motions[(widget, name)] = _Motion(perf_counter() + delay_ms / 1000, duration_ms / 1000, step)
+        self.__motions[(widget, name)] = _Motion(delay_ms / 1000, duration_ms / 1000, step)
         if not self.__is_ticking:
             self.__is_ticking = True
-            self.__schedule()
+            # Si el mismo clic cambia de vista, primero se pinta la vista.
+            tkinter._get_default_root().after_idle(self.__schedule, _FRAME_WAIT_MS)
 
     def cancel(self, widget: tkinter.Misc, name: str) -> None:
         """Deja de mover algo, tal como esté."""
         self.__motions.pop((widget, name), None)
 
-    def __schedule(self) -> None:
+    def __schedule(self, wait_ms: int) -> None:
         # En la ventana, y no en el widget: si se destruyera, se llevaría el bucle de todos.
-        tkinter._get_default_root().after(_FRAME_WAIT_MS, self.__tick)
+        tkinter._get_default_root().after(wait_ms, self.__tick)
+
+    def __on_drawn(self, start: float) -> None:
+        """Tk ya ha pintado el fotograma, que se empezó a calcular en ese momento: pide el siguiente."""
+        cost = (perf_counter() - start) * 1000
+        self.__schedule(min(_MAX_WAIT_MS, max(_FRAME_WAIT_MS, round(cost / 2))))
 
     def __tick(self) -> None:
         now = perf_counter()
         for key, motion in list(self.__motions.items()):
-            # Un paso puede haber parado o sustituido a otro de esta misma vuelta.
-            if self.__motions.get(key) is motion and now >= motion.start:
+            if motion.start is None:
+                motion.start = now + motion.delay
+            # Con lo recorrido a 0 no hay nada que mover todavía. Y un paso puede haber parado o sustituido a otro de esta misma vuelta.
+            if self.__motions.get(key) is motion and now > motion.start:
                 self.__advance(key, motion, min(1.0, (now - motion.start) / motion.duration))
         self.__is_ticking = bool(self.__motions)
         if self.__is_ticking:
-            self.__schedule()
+            # Tk pinta cuando no tiene otra cosa que hacer, y lo hace por orden: esto va detrás de lo que acaba de cambiar.
+            tkinter._get_default_root().after_idle(self.__on_drawn, now)
 
     def __advance(self, key: Tuple[tkinter.Misc, str], motion: _Motion, elapsed: float) -> None:
         widget, name = key

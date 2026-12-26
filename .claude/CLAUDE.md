@@ -598,7 +598,7 @@ vista reduce con su propio `size=` al construir el `CTkImage`. ⚠️ Ese valor 
 en `utils/utils.py` y en `Metrics.POSTER_CACHE_SIZE`, porque `utils/` no puede importar de
 `gui/`: si cambia uno, cambia el otro. La ficha de detalle los pinta a `Metrics.SHEET_POSTER` (248 × 372).
 `find_cached_poster_path()` busca en las **6** carpetas de `POSTER_FOLDERS` (`favourite`, `watching`,
-`finished`, `pending`, `recent_animes` y `search`); si no está en ninguna, la ficha pinta el cuadro gris y
+`finished`, `pending`, `recent_animes` y `search`); si no está en ninguna, la ficha pinta la carátula de relleno y
 lo baja **en un hilo** con `download_poster()`, que no toca Tk (desde el 2026-10-21; antes se bajaba en el
 hilo de la interfaz). Las descargas van en un
 `ThreadPoolExecutor` de 8 workers y borran del disco lo que ya no está en la lista actual.

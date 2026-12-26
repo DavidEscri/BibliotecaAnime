@@ -22,7 +22,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageTk
 
-from gui.animation import HOVER_MS, animator
+from gui.animation import HOVER_MS, ZOOM_MS, animator
+from gui.components.cover_motion import zoomed
 from gui.theme import ColorToken, Theme
 
 #: Supermuestreo de las esquinas redondeadas.
@@ -47,6 +48,18 @@ class Target:
     panel: str = ""
 
 
+@dataclass
+class _Zoom:
+    """Una carátula del lienzo que se está viendo ampliada."""
+
+    art: Image.Image
+    #: Lo que se enseña en su lugar, y el nombre de la imagen que hay que devolverle.
+    frame: ImageTk.PhotoImage
+    still: str
+    #: Cuánto está ampliada, de 0 a 1.
+    amount: float = 0.0
+
+
 class CanvasBoard(ctk.CTkFrame):
     """El lienzo, su escala y su tema, y qué hay bajo el puntero."""
 
@@ -63,6 +76,8 @@ class CanvasBoard(ctk.CTkFrame):
         #: Los mismos sin pasar a Tk, por el nombre de su imagen, y sus pasos intermedios al encenderse.
         self.__panel_drawings: Dict[str, Image.Image] = {}
         self.__faded_panels: Dict[Tuple[str, int], ImageTk.PhotoImage] = {}
+        #: Las carátulas ampliadas, por su elemento del lienzo.
+        self.__zooms: Dict[int, _Zoom] = {}
         #: Lo que se puede pulsar. Lo último añadido queda por encima.
         self._targets: List[Target] = []
         self.__hovered: Optional[Target] = None
@@ -105,6 +120,7 @@ class CanvasBoard(ctk.CTkFrame):
         self.__panels.clear()
         self.__panel_drawings.clear()
         self.__faded_panels.clear()
+        self.__zooms.clear()
         self._targets.clear()
 
     # ------------------------------------------------------------------
@@ -254,6 +270,42 @@ class CanvasBoard(ctk.CTkFrame):
             faded.putalpha(faded.getchannel("A").point(lambda alpha: alpha * step // _HOVER_LEVELS))
             self.__faded_panels[(panel, step)] = ImageTk.PhotoImage(faded, master=self._board)
         return self.__faded_panels[(panel, step)]
+
+    def _zoom(self, cover: int, is_inside: bool, size: Tuple[int, int], radius: int, background: ColorToken,
+              load_art: Callable[[], Optional[Image.Image]]) -> None:
+        """Amplía una carátula del lienzo sin que crezca su marco, o la devuelve a su tamaño.
+
+        :param cover: Su elemento del lienzo.
+        :param size: Su tamaño, a escala 1, y ``radius``, el de sus esquinas.
+        :param background: Color que tiene detrás.
+        :param load_art: Da la carátula sin reducir, o None si no la hay: una de relleno no se mueve.
+        """
+        zoom, pixels, corner = self.__zooms.get(cover), (self._px(size[0]), self._px(size[1])), self._px(radius)
+        if zoom is None:
+            art = load_art() if is_inside else None
+            if art is None:
+                return
+            frame = ImageTk.PhotoImage("RGB", pixels, master=self._board)
+            zoom = self.__zooms[cover] = _Zoom(art.convert("RGB"), frame, self._board.itemcget(cover, "image"))
+        start, end = zoom.amount, 1.0 if is_inside else 0.0
+
+        def _step(t: float) -> None:
+            if self.__zooms.get(cover) is not zoom:
+                # Se ha dibujado todo otra vez, o ha llegado otra carátula.
+                return
+            zoom.amount = start + (end - start) * t
+            if zoom.amount:
+                zoom.frame.paste(zoomed(zoom.art, pixels, corner, zoom.amount, self._tone(background)))
+                self._board.itemconfigure(cover, image=zoom.frame)
+            else:
+                self._board.itemconfigure(cover, image=zoom.still)
+                del self.__zooms[cover]
+
+        animator.run(self, f"zoom{cover}", ZOOM_MS, _step)
+
+    def _forget_zoom(self, cover: int) -> None:
+        """Deja de ampliar una carátula, porque se le va a poner otra."""
+        self.__zooms.pop(cover, None)
 
     def refresh_hover(self) -> None:
         """Pone el resalte donde esté el puntero ahora. Hay que llamarla al volver a enseñarlo: Tk no avisa de que se escondió."""

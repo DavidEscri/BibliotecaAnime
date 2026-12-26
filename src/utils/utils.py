@@ -9,6 +9,7 @@ import shutil
 import sys
 import customtkinter as ctk
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from PIL import Image, ImageDraw
 from io import BytesIO
 
@@ -250,27 +251,31 @@ def round_image(image: Image.Image, image_size: tuple[int, int], radius: int = 0
     return ctk.CTkImage(light_image=image, dark_image=image, size=image_size)
 
 
-def round_corners(image: Image.Image, image_size: tuple[int, int], radius: int = 0,
-                  box: tuple[float, float, float, float] | None = None) -> Image.Image:
+def round_corners(image: Image.Image, image_size: tuple[int, int], radius: int = 0) -> Image.Image:
     """Reduce una imagen al tamaño pedido y vuelve transparente lo que queda fuera de sus esquinas.
 
     :param image: Imagen de origen; no se modifica.
     :param image_size: Tamaño al que se reduce.
     :param radius: Radio de las esquinas; 0 para no redondear.
-    :param box: Trozo de la imagen que se usa; None para usarla entera.
     :return: Imagen nueva, en RGBA.
     """
-    image = image.convert("RGBA").resize(image_size, Image.LANCZOS, box)
+    image = image.convert("RGBA").resize(image_size, Image.LANCZOS)
     if radius > 0:
         # La máscara va en escala de grises y se pega como canal alfa: lo que
         # queda fuera del rectángulo redondeado se vuelve transparente y deja ver
         # el fondo del contenedor.
-        mask = Image.new("L", image_size, 0)
-        ImageDraw.Draw(mask).rounded_rectangle(
-            (0, 0, image_size[0] - 1, image_size[1] - 1), radius=radius, fill=255
-        )
-        image.putalpha(mask)
+        image.putalpha(corner_mask(tuple(image_size), radius))
     return image
+
+
+@lru_cache(maxsize=32)
+def corner_mask(image_size: tuple[int, int], radius: int) -> Image.Image:
+    """:return: La máscara de unas esquinas redondeadas. Hay pocos tamaños, y no se modifica."""
+    mask = Image.new("L", image_size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (0, 0, image_size[0] - 1, image_size[1] - 1), radius=radius, fill=255
+    )
+    return mask
 
 
 def load_dual_image(light_path: str, dark_path: str,

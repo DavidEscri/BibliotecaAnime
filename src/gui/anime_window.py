@@ -43,6 +43,7 @@ from gui.components.counterpart_panel import CounterpartPanel
 from gui.components.episode_row import EPISODE_PAD_X, EpisodeRow
 from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, RelatedCard, RelatedGrid, \
     SeasonCarousel, SeasonLink, format_chip
+from gui.components.media_icons import cover_or_placeholder
 from gui.components.order_menu import OrderMenu
 from gui.components.recommendations_tab import (RECOMMENDATION_MENU_H, RECOMMENDATION_POSTER, Exclusion, GenreOffer,
                                                 RecommendationsTab, Search)
@@ -66,7 +67,7 @@ from gui.theme import Metrics, Theme
 from utils.site_client import SiteError
 from utils.threads import start_thread
 from utils.utils import refactor_genre_text, download_poster, find_cached_poster_path, \
-    load_rounded_image, download_anime_poster_by_status, move_anime_poster_by_status, \
+    download_anime_poster_by_status, move_anime_poster_by_status, \
     sync_status_posters
 
 _POSTER_SYNC_LOCK = threading.Lock()
@@ -736,7 +737,7 @@ class AnimeWindowViewer:
         :param sheet: Bloque de la ficha donde va el póster.
         """
         cached_path = find_cached_poster_path(self.persistence_anime_id)
-        image = load_rounded_image(cached_path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER)
+        image = cover_or_placeholder(cached_path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER, MediaType.ANIME)
         load = None if cached_path is not None else lambda: download_poster(self.persistence_poster_url)
         poster = SheetPoster(sheet, image, load)
         poster.grid(row=0, column=0, sticky="nw")
