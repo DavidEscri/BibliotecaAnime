@@ -135,6 +135,7 @@ class MangaSheet:
         self.__note_state: Optional[tuple] = None
         self.__status_buttons: Optional[StatusButtons] = None
         self.__tabs: Optional[TabBar] = None
+        self.__is_building_tabs = False
         self.__chapters: Optional[ChapterList] = None
         self.__sort_button: Optional[ctk.CTkButton] = None
         self.__search_entry: Optional[ctk.CTkEntry] = None
@@ -474,6 +475,7 @@ class MangaSheet:
         work = self.__work
         self.__chapters = None
         self.__related_cards = {}
+        self.__is_building_tabs = True
         self.__tabs = TabBar(content, on_change=self.__on_tab, accent=MANGA_ACCENT)
         self.__tabs.grid(row=1, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(TABS_PAD_TOP, TABS_PAD_BOTTOM))
         self.__tabs.add_tab(TAB_CHAPTERS, "Capítulos", self.__build_chapters_tab,
@@ -483,6 +485,8 @@ class MangaSheet:
         if self.__first_tab is not None and self.__tabs.has_tab(self.__first_tab):
             self.__tabs.select(self.__first_tab)
             self.__first_tab = None
+        self.__is_building_tabs = False
+        self.__on_tab(self.__tabs.selected)
 
     def __add_recommendations_tab(self) -> None:
         """Añade la pestaña si se sabe de qué género es la obra y algún sitio filtra por él."""
@@ -490,7 +494,8 @@ class MangaSheet:
             self.__tabs.add_tab(TAB_RECOMMENDATIONS, "Te puede interesar", self.__build_recommendations_tab)
 
     def __on_tab(self, key: str) -> None:
-        if self.__chapters is None:
+        # Unir los desplazamientos obliga a Tk a colocar la página entera: una vez, ya con todas las pestañas.
+        if self.__chapters is None or self.__is_building_tabs:
             return
         if key == TAB_CHAPTERS:
             self.__chapters.activate()
@@ -519,7 +524,6 @@ class MangaSheet:
                                       self.__toggle_read, available - 2 * Metrics.CONTENT_PAD_X, MANGA_ACCENT)
         self.__chapters.grid(row=0, column=0, sticky="ew")
         self.__chapters.set_rows(self.__rows())
-        self.__chapters.activate()
         self.__chapters.focus_rows()
 
     def __build_no_chapters(self, body: ctk.CTkFrame) -> None:
