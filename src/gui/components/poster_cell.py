@@ -83,7 +83,6 @@ class PosterCell(PaintedFrame):
     def _set_scaling(self, *args, **kwargs):
         super()._set_scaling(*args, **kwargs)
         self.__fit()
-        self._repaint()
 
     # ------------------------------------------------------------------
     # Medidas
@@ -94,7 +93,7 @@ class PosterCell(PaintedFrame):
         return round(size[0] * scaling), round(size[1] * scaling)
 
     def __fit(self) -> None:
-        """Pide el sitio que ocupa el contenido, dejando libre la fila de en medio."""
+        """Pide el sitio que ocupa el contenido, dejando libre la fila de en medio, y lo redibuja si ya lo estaba."""
         width, poster_height = self.__scaled(self.__poster_size)
         title_height = max(self._px(self.TITLE_H), self.__measure_title()[1])
         head, foot = poster_height + self._px(_TITLE_GAP) + title_height, 0
