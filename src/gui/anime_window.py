@@ -235,7 +235,7 @@ def find_saved_duplicate(anime_records: List[AnimeRecord], title: str,
     for anime_record in anime_records:
         if exclude_anime_id is not None and str(anime_record.anime_id) == str(exclude_anime_id):
             continue
-        ratio = AnimeProviderManager.title_similarity(title, anime_record.title)
+        ratio = AnimeProviderManager.title_similarity(title, anime_record.title, DUPLICATE_TITLE_THRESHOLD)
         if ratio == 1.0:
             return anime_record
         if ratio > best_ratio:
