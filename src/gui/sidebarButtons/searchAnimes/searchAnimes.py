@@ -142,7 +142,7 @@ class SearchButton(utilsButtons.SidebarButton):
         Es un marco y no un ``CTkEntry`` suelto porque el diseño mete la lupa
         **dentro** de la caja, y una entrada de Tk no admite adornos interiores.
         """
-        query_row = ctk.CTkFrame(content, height=1, fg_color=Theme.TRANSPARENT)
+        query_row = ctk.CTkFrame(content, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         query_row.grid(row=0, column=0, sticky="w",
                        padx=Metrics.CONTENT_PAD_X, pady=(22, 0))
 
@@ -199,7 +199,7 @@ class SearchButton(utilsButtons.SidebarButton):
 
     def __build_filters(self, content: ctk.CTkFrame) -> None:
         """Fila de fichas de género a la izquierda y control de orden a la derecha."""
-        filters_frame = ctk.CTkFrame(content, height=1, fg_color=Theme.TRANSPARENT)
+        filters_frame = ctk.CTkFrame(content, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         filters_frame.grid(row=1, column=0, sticky="ew",
                            padx=Metrics.CONTENT_PAD_X, pady=(16, 0))
         filters_frame.grid_columnconfigure(0, weight=1)

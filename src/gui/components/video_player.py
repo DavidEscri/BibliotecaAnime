@@ -468,7 +468,7 @@ class PlayerControls(ctk.CTkFrame):
         self.seek_slider.bind("<ButtonPress-1>", self.__seek_pressed, add="+")
         self.seek_slider.bind("<ButtonRelease-1>", self.__seek_released, add="+")
 
-        time_frame = ctk.CTkFrame(self, fg_color=Theme.TRANSPARENT, height=1)
+        time_frame = ctk.CTkFrame(self, corner_radius=0, fg_color=Theme.TRANSPARENT, height=1)
         time_frame.grid(row=0, column=6, padx=(0, 8))
         self.position_label = ctk.CTkLabel(time_frame, text="--:--", font=Theme.font(*Theme.T_NUM),
                                            text_color=Theme.TXT)
@@ -1092,7 +1092,7 @@ class VideoPlayer(ctk.CTkFrame):
                          compound="left", font=Theme.font(12), text_color=Theme.TXT_2,
                          fg_color=Theme.BG, anchor="w").pack(anchor="w", padx=13, pady=8)
         if buttons:
-            row = ctk.CTkFrame(content, fg_color=Theme.TRANSPARENT, height=1)
+            row = ctk.CTkFrame(content, corner_radius=0, fg_color=Theme.TRANSPARENT, height=1)
             row.pack(fill="x", pady=(20, 0))
             for column, (text, command, primary) in enumerate(buttons):
                 row.grid_columnconfigure(column, weight=1, uniform="card_buttons")
@@ -1132,10 +1132,10 @@ class VideoPlayer(ctk.CTkFrame):
             box = ctk.CTkFrame(self.__card_frame, width=Metrics.PLAYER_CARD_W, corner_radius=14,
                                fg_color=Theme.CARD, border_width=1, border_color=Theme.LINE)
             box.place(relx=0.5, rely=0.5, anchor="center")
-            content = ctk.CTkFrame(box, fg_color=Theme.TRANSPARENT, width=Metrics.PLAYER_CARD_W - 56, height=1)
+            content = ctk.CTkFrame(box, corner_radius=0, fg_color=Theme.TRANSPARENT, width=Metrics.PLAYER_CARD_W - 56, height=1)
             content.pack(padx=28, pady=(26, 24))
             return content
-        content = ctk.CTkFrame(self.__card_frame, fg_color=Theme.TRANSPARENT, height=1)
+        content = ctk.CTkFrame(self.__card_frame, corner_radius=0, fg_color=Theme.TRANSPARENT, height=1)
         content.place(relx=0.5, rely=0.5, anchor="center")
         return content
 

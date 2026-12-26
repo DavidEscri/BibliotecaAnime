@@ -248,7 +248,6 @@ class PaintedFrame(ctk.CTkFrame):
         if (width / scaling, height / scaling) != (self._desired_width, self._desired_height):
             self.configure(width=width / scaling, height=height / scaling)
 
-
     def _drawn_size(self, pixels: int, logical: float) -> float:
         """:return: Lo que mide el dibujo de un widget que ocupa unos píxeles habiendo pedido una medida a escala 1.
 

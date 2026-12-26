@@ -391,6 +391,7 @@ class AnimeRow(PaintedFrame):
             self.__body,
             width=self.__action_width(),
             height=self.ACTION_H,
+            corner_radius=0,
             fg_color=Theme.TRANSPARENT
         )
         self.__action_holder.grid_propagate(False)

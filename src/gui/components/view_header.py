@@ -40,7 +40,7 @@ class ViewHeader(ctk.CTkFrame):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(0, minsize=Metrics.VIEW_HEADER_H)
 
-        self.__text_frame = ctk.CTkFrame(self, fg_color=Theme.TRANSPARENT)
+        self.__text_frame = ctk.CTkFrame(self, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__text_frame.grid(row=0, column=0, sticky="w", padx=(Metrics.CONTENT_PAD_X, 0))
 
         self.title_label = ctk.CTkLabel(
@@ -64,7 +64,7 @@ class ViewHeader(ctk.CTkFrame):
 
         # Zona derecha donde cada vista mete sus controles. height=1 evita que un
         # CTkFrame sin hijos conserve su alto por defecto (200px) como tamaño pedido.
-        self.controls_frame = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
+        self.controls_frame = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.controls_frame.grid(row=0, column=1, sticky="e", padx=(0, Metrics.CONTENT_PAD_X))
 
     def set_title(self, title: str) -> None:
