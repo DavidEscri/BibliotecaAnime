@@ -247,3 +247,12 @@ class PaintedFrame(ctk.CTkFrame):
         scaling = self._get_widget_scaling()
         if (width / scaling, height / scaling) != (self._desired_width, self._desired_height):
             self.configure(width=width / scaling, height=height / scaling)
+
+
+    def _drawn_size(self, pixels: int, logical: float) -> float:
+        """:return: Lo que mide el dibujo de un widget que ocupa unos píxeles habiendo pedido una medida a escala 1.
+
+        CustomTkinter no lo ajusta a los píxeles que le ha dado Tk si a escala 1 se redondean a lo mismo.
+        """
+        scaling = self._get_widget_scaling()
+        return logical * scaling if round(pixels / scaling) == round(logical) else pixels

@@ -90,10 +90,15 @@ class _Bar(PaintedFrame):
         text_height = max(self._px(COUNT_H + 2), self._line_height(self._font_of(Theme.font(*Theme.T_TAB))))
         return self._px(TAB_PAD_TOP) + text_height + self._px(TAB_PAD_BOTTOM + UNDERLINE_H)
 
+    @staticmethod
+    def __asked_bubble_width(count: int) -> int:
+        """:return: Ancho de la burbuja de un número, a escala 1."""
+        return max(COUNT_H + 2, Theme.font(*Theme.T_LABEL).measure(str(count)) + 2 * COUNT_PAD_X)
+
     def __bubble_width(self, count: int) -> int:
-        """:return: Ancho de la burbuja de un número, en píxeles."""
+        """:return: Lo que ocupa esa burbuja, en píxeles: crece si el texto no cabe con las esquinas."""
         font = Theme.font(*Theme.T_LABEL)
-        return max(self._px(max(COUNT_H + 2, font.measure(str(count)) + 2 * COUNT_PAD_X)),
+        return max(self._px(self.__asked_bubble_width(count)),
                    self._text_width(self._font_of(font), str(count)) + 2 * self._px(COUNT_H // 2))
 
     def __fit(self) -> None:
@@ -132,7 +137,7 @@ class _Bar(PaintedFrame):
                 continue
             x += self._text_width(font, tab.text) + self._px(COUNT_GAP)
             bubble_width, count = self.__bubble_width(tab.count), str(tab.count)
-            self._draw_box(x, bubble_top, bubble_width, bubble_height, COUNT_H // 2 * self._get_widget_scaling(),
+            self._draw_box(x, bubble_top, self._drawn_size(bubble_width, self.__asked_bubble_width(tab.count)), bubble_height, COUNT_H // 2 * self._get_widget_scaling(),
                            self.__accent.soft if is_active else Theme.LINE_SOFT)
             self._draw_text(x + (bubble_width - self._text_width(count_font, count)) // 2,
                             bubble_top + (bubble_height - count_height) // 2, count, count_font,

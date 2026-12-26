@@ -122,9 +122,9 @@ class _GenreTags(PaintedFrame):
         chip_height, radius = self._px(GENRE_CHIP_H), Metrics.pill_radius(GENRE_CHIP_H) * scaling
         # El texto se centra en un hueco más bajo que la ficha y algo más ancho que él.
         text_height = max(self._px(GENRE_CHIP_H - 8), line_height)
-        for text, (left, top, chip_width) in zip(self.__genres, self.__places(self.__available)):
-            x, y, chip_width = self._px(left), self._px(top), self._px(chip_width)
-            self._draw_box(x, y, chip_width, chip_height, radius, Theme.BG, border, Theme.LINE)
+        for text, (left, top, logical_width) in zip(self.__genres, self.__places(self.__available)):
+            x, y, chip_width = self._px(left), self._px(top), self._px(logical_width)
+            self._draw_box(x, y, self._drawn_size(chip_width, logical_width), chip_height, radius, Theme.BG, border, Theme.LINE)
             text_width = self._text_width(font, text)
             room = max(self._px(Theme.font(*Theme.T_META).measure(text) + 2), text_width)
             self._draw_text(x + (chip_width + 1) // 2 - room // 2 + (room - text_width) // 2,
