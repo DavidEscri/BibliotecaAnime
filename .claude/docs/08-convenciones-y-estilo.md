@@ -90,8 +90,8 @@ de estado pueden declarar el mismo nombre sin pisarse.
 
 ## 4. Patrón Singleton
 
-📖 **6** singletons en el proyecto (✅ recontados el 2026-08-07; eran 4 antes de `userPersistence.py`
-y `jkanime.py`). **No son singletons clásicos**: la clase envoltorio devuelve en `__new__` una
+📖 **14** singletons en el proyecto (contados el 2026-12-26 buscando `class …Singleton` en `src/`).
+**No son singletons clásicos**: la clase envoltorio devuelve en `__new__` una
 instancia de **otra** clase.
 
 ```python
@@ -111,18 +111,26 @@ self.animes_persistence:   AnimesPersistence   = AnimesPersistenceSingleton()
 self.anime_provider_mgr:   AnimeProviderManager = AnimeProviderManagerSingleton()
 ```
 
-| Wrapper | Devuelve | Línea |
+| Wrapper | Devuelve | Fichero, en `src/` |
 |---|---|---|
-| `AnimeFLVSingleton` | `AnimeFLV` | `animeflv.py:237-243` |
-| `AnimeAV1Singleton` | `AnimeAV1` | `animeav1.py:361-367` |
-| `JKAnimeSingleton` | `JKAnime` | `jkanime.py:669-675` |
-| `AnimesPersistenceSingleton` | `AnimesPersistence` | `animesPersistence.py:717-723` |
-| `UserPersistenceSingleton` | `UserPersistence` | `userPersistence.py:482-488` |
-| `AnimeProviderManagerSingleton` | `AnimeProviderManager` | `animeProviderMgr.py:345-351` |
+| `AnimeAV1Singleton` | `AnimeAV1` | `APIs/anime/animeav1/animeav1.py` |
+| `JKAnimeSingleton` | `JKAnime` | `APIs/anime/jkanime/jkanime.py` |
+| `AnimeFLVSingleton` | `AnimeFLV` | `APIs/anime/animeflv/animeflv.py` |
+| `LeerCapituloSingleton` | `LeerCapitulo` | `APIs/manga/leercapitulo/leercapitulo.py` |
+| `ManhwaWebSingleton` | `ManhwaWeb` | `APIs/manga/manhwaweb/manhwaweb.py` |
+| `HeavenMangaSingleton` | `HeavenManga` | `APIs/manga/heavenmanga/heavenmanga.py` |
+| `MangaDexSingleton` | `MangaDex` | `APIs/manga/mangadex/mangadex.py` |
+| `InMangaSingleton` | `InManga` | `APIs/manga/inmanga/inmanga.py` |
+| `AnimeBBGSingleton` | `AnimeBBG` | `APIs/manga/animebbg/animebbg.py` |
+| `AnimeProviderManagerSingleton` | `AnimeProviderManager` | `APIs/common/animeProviderMgr.py` |
+| `MangaProviderManagerSingleton` | `MangaProviderManager` | `APIs/common/manga_provider_mgr.py` |
+| `AnimesPersistenceSingleton` | `AnimesPersistence` | `dataPersistence/animesPersistence.py` |
+| `MangasPersistenceSingleton` | `MangasPersistence` | `dataPersistence/mangasPersistence.py` |
+| `UserPersistenceSingleton` | `UserPersistence` | `dataPersistence/userPersistence.py` |
 
-⚠️ Dos estilos conviven: `animeflv.py` y `animeav1.py` usan
-`if NombreSingleton.__instance is None` (nombre de clase explícito); los otros dos usan
-`if cls.__instance is None`. Ambos funcionan; **copia el del vecino**.
+⚠️ Dos estilos conviven: los tres de `dataPersistence/` usan `if cls.__instance is None`; los demás,
+`if NombreSingleton.__instance is None` (nombre de clase explícito). Ambos funcionan; **copia el del
+vecino**.
 
 ⚠️ **No son thread-safe**: dos hilos podrían crear dos instancias. En la práctica todos se
 instancian antes de lanzar hilos.

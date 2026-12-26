@@ -22,7 +22,7 @@ Toda afirmación de comportamiento va marcada:
 | Marca | Significado |
 |---|---|
 | ✅ | **Verificado en ejecución** en esta máquina (scripts en [09-verificacion-y-pruebas.md](09-verificacion-y-pruebas.md)). Las tandas fueron el **2026-07-28** (base), **2026-07-30** (migraciones, encoding, pósters), **2026-08-06** (JKAnime, 50/50), **2026-08-07** (auditoría) y **2026-08-16** (`provider_id`, 351/351). Cada afirmación lleva su fecha donde importa |
-| 📖 | **Leído en el código**, con ancla `fichero.py:línea`, pero no ejecutado |
+| 📖 | **Leído en el código**, con ancla `fichero.py` → método, función o clase, **sin número de línea**, pero no ejecutado |
 | ⚠️ | **Sin verificar / suposición** — trátalo como hipótesis |
 
 ---
@@ -113,6 +113,8 @@ Toda afirmación de comportamiento va marcada:
 ---
 
 ## Cómo mantener esto vivo
+
+Se escribe solo lo que una sesión futura necesita para no equivocarse; ante la duda, no se añade.
 
 Esta documentación caduca. Puntos de mantenimiento concretos:
 
