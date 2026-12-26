@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "poster_grid.py"
-__version__ = "0.9"
+__version__ = "1.0"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Rejilla de pósters: el componente que comparten nuevos, favoritos, finalizados, buscar y «Te puede interesar».
@@ -22,8 +22,8 @@ contenido y el cálculo no cambiaría nunca de columnas. Las columnas llevan
 ese peso sobrevive a destruir las celdas, así que al encoger hay que quitárselo
 a las columnas que dejan de usarse.
 
-Cada celda es un ``CTkFrame`` propio que ocupa una sola fila de la rejilla del
-contenedor, así que añadir o quitar una línea de contenido no toca ningún índice.
+Cada celda es un ``PosterCell``, que dibuja su contenido en un solo lienzo y ocupa una sola fila de
+la rejilla del contenedor, así que añadir o quitar una línea de contenido no toca ningún índice.
 """
 
 from dataclasses import dataclass
@@ -35,6 +35,7 @@ from PIL import Image
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
 from gui.components.media_icons import cover_placeholder
+from gui.components.poster_cell import PosterCell
 from gui.components.status_pill import StatusPill
 from gui.theme import Metrics, Theme
 from utils.utils import load_rounded_image, round_image
@@ -79,19 +80,6 @@ class PosterGrid(ctk.CTkFrame):
     #: borde del primer póster caiga en los 28 px de margen del diseño. La celda
     #: ya aporta media separación por lado, así que hay que descontarla.
     OUTER_PAD_X: int = Metrics.CONTENT_PAD_X - Metrics.GRID_GAP_X // 2
-
-    #: Alto del sello superpuesto. El radio es la mitad (píldora = alto / 2).
-    BADGE_H: int = 20
-
-    #: Separación del sello a las dos esquinas del póster. Arriba a la
-    #: **izquierda**, que es donde lo pone el diseño: es la esquina por la que se
-    #: empieza a leer y la que menos tapa de una carátula.
-    BADGE_INSET: int = 8
-
-    #: Alto reservado para el título. Dos líneas de `T_UI` más el interlineado:
-    #: fijarlo es lo que mantiene alineadas las celdas de una misma fila cuando
-    #: unos títulos ocupan una línea y otros dos.
-    TITLE_H: int = 38
 
     #: Grupo ``uniform`` de Tk al que se apuntan todas las columnas para que
     #: repartan el ancho sobrante a partes iguales. El nombre solo tiene que ser
@@ -167,13 +155,8 @@ class PosterGrid(ctk.CTkFrame):
         self.__weighted_columns: int = 0
         #: Repintado pendiente por un cambio de ancho, o None si no hay ninguno.
         self.__relayout_job: Optional[str] = None
-        #: Las imágenes hay que guardarlas: Tk no mantiene referencia a la imagen
-        #: de un widget y el recolector se la llevaría, dejando la celda en blanco.
-        self.__images: List[ctk.CTkImage] = []
-        #: Póster de cada celda pintada, por ``key``, para cambiarlo con ``set_poster()``.
-        self.__poster_labels: Dict[Any, ctk.CTkLabel] = {}
         #: Celda de cada ítem pintado, por ``key``.
-        self.__cells: Dict[Any, ctk.CTkFrame] = {}
+        self.__cells: Dict[Any, PosterCell] = {}
         #: Pósters llegados después de pintar, por ``key``. Se guarda el dibujo PIL, no
         #: el CTkImage, y sobreviven al repintado por cambio de columnas.
         self.__late_posters: Dict[Any, Image.Image] = {}
@@ -295,7 +278,7 @@ class PosterGrid(ctk.CTkFrame):
             self.__build_cell(item, index // self.columns, index % self.columns)
 
     def clear(self) -> None:
-        """Destruye las celdas y suelta las imágenes."""
+        """Destruye las celdas."""
         self.__clear_cells()
         self.__items = []
         self.__late_posters.clear()
@@ -307,18 +290,13 @@ class PosterGrid(ctk.CTkFrame):
         :param image: Póster ya cargado, a cualquier tamaño: se reduce al de la rejilla.
         """
         self.__late_posters[key] = image
-        poster_label = self.__poster_labels.get(key)
-        if poster_label is None or not poster_label.winfo_exists():
-            return
-        poster = round_image(image, self.poster_size, Metrics.RADIUS_POSTER)
-        self.__images.append(poster)
-        poster_label.configure(image=poster)
+        cell = self.__cells.get(key)
+        if cell is not None and cell.winfo_exists():
+            cell.set_poster(round_image(image, self.poster_size, Metrics.RADIUS_POSTER))
 
     def destroy(self) -> None:
-        """Destruye la rejilla soltando sus imágenes, porque la vista conserva la referencia a ella."""
-        self.__images.clear()
+        """Destruye la rejilla y suelta sus celdas, porque la vista conserva la referencia a ella."""
         self.__items = []
-        self.__poster_labels.clear()
         self.__cells.clear()
         self.__late_posters.clear()
         super().destroy()
@@ -336,105 +314,33 @@ class PosterGrid(ctk.CTkFrame):
         # llevaría por delante el <Configure> de arriba, que va atado a ese canvas.
         for widget in self.winfo_children():
             widget.destroy()
-        self.__images.clear()
-        self.__poster_labels.clear()
         self.__cells.clear()
 
     def __build_cell(self, item: PosterItem, row: int, column: int) -> None:
         """Construye y coloca una celda completa: póster, sello, título, fila libre y pie."""
-        gap_x = Metrics.GRID_GAP_X // 2
-        cell = ctk.CTkFrame(self, fg_color=Theme.TRANSPARENT)
+        # El glifo se crea aquí y no en la vista: un CTkImage que sobrevive a su
+        # widget lo retiene, con la celda entera, mientras la vista guarde el ítem.
+        badge_icon = (StatusPill.icon(item.badge_status, media=self.__media)
+                      if item.badge and item.badge_status is not None else None)
+        on_click = None if self.__on_click is None else lambda key=item.key: self.__on_click(key)
+        cell = PosterCell(self, self.__poster_of(item),
+                          Theme.ellipsize(item.title, Theme.font(*Theme.T_UI), self.poster_size[0], 2),
+                          footer=item.footer, badge=item.badge, badge_icon=badge_icon, on_click=on_click)
         # sticky="n" y no "nw": con las columnas repartiéndose el ancho sobrante,
         # dejar la celda centrada en la suya es lo que convierte ese sobrante en
         # huecos iguales en vez de acumularlo entero al final de la fila.
-        cell.grid(row=row, column=column, padx=gap_x, pady=(0, Metrics.GRID_GAP_Y), sticky="n")
-        cell.grid_columnconfigure(0, minsize=self.poster_size[0])
+        cell.grid(row=row, column=column, padx=Metrics.GRID_GAP_X // 2, pady=(0, Metrics.GRID_GAP_Y), sticky="n")
         self.__cells[item.key] = cell
-
-        late_poster = self.__late_posters.get(item.key)
-        if late_poster is not None:
-            image = round_image(late_poster, self.poster_size, Metrics.RADIUS_POSTER)
-        elif item.poster_path is None and self.__media is MediaType.MANGA:
-            image = cover_placeholder(self.poster_size, Metrics.RADIUS_POSTER)
-        else:
-            image = load_rounded_image(item.poster_path or "", self.poster_size, Metrics.RADIUS_POSTER)
-        self.__images.append(image)
-        # font= aunque no lleve texto: sin él, CTkLabel crea su propio CTkFont, que
-        # muere en el hilo que recoja la basura, y su __del__ llama a Tcl desde ahí:
-        # si ese hilo está arrancando, el de Tk espera por él y se bloquean los dos.
-        poster_label = ctk.CTkLabel(cell, text="", image=image, font=Theme.font(*Theme.T_UI))
-        poster_label.grid(row=0, column=0)
-        self.__poster_labels[item.key] = poster_label
-
-        if item.badge:
-            # El glifo se crea aquí y no en la vista: un CTkImage que sobrevive a su
-            # widget lo retiene, con la celda entera, mientras la vista guarde el ítem.
-            badge_icon = (StatusPill.icon(item.badge_status, media=self.__media)
-                          if item.badge_status is not None else None)
-            badge_label = ctk.CTkLabel(
-                poster_label,
-                text=item.badge,
-                image=badge_icon,
-                # Con imagen y texto a la vez hay que decir dónde va cada uno:
-                # por defecto CTkLabel los superpone (compound="center") y el
-                # glifo saldría debajo de la cifra.
-                compound="left",
-                height=self.BADGE_H,
-                corner_radius=Metrics.pill_radius(self.BADGE_H),
-                font=Theme.font(*Theme.T_META),
-                fg_color=Theme.BADGE_BG,
-                text_color=Theme.BADGE_INK
-            )
-            if badge_icon is not None:
-                self.__images.append(badge_icon)
-            # place() y no grid: el sello se superpone al póster, no ocupa sitio.
-            # Mezclar los dos gestores en el mismo contenedor es lo que produce
-            # widgets que no aparecen o que se comen a sus hermanos.
-            badge_label.place(relx=0.0, rely=0.0, x=self.BADGE_INSET, y=self.BADGE_INSET,
-                              anchor="nw")
-
-        # ellipsize() y no solo wraplength: wraplength envuelve todas las líneas
-        # que haga falta y el CTkLabel crece por encima de su `height`, así que un
-        # título de tres líneas desnivelaba la fila entera.
-        title_font = Theme.font(*Theme.T_UI)
-        title_label = ctk.CTkLabel(
-            cell,
-            text=Theme.ellipsize(item.title, title_font, self.poster_size[0], 2),
-            font=title_font,
-            text_color=Theme.TXT_2,
-            wraplength=self.poster_size[0],
-            height=self.TITLE_H,
-            justify="center",
-            anchor="n"
-        )
-        title_label.grid(row=1, column=0, sticky="ew", pady=(8, 0))
-
-        clickable = [cell, poster_label, title_label]
-
-        # La fila libre y el pie se numeran sobre la marcha: si una vista no pone
-        # fila libre, el pie sube a la fila 2 y la celda no deja un hueco vacío.
-        next_row = 2
         if self.__extra_builder is not None:
             extra_widget = self.__extra_builder(cell, item)
             if extra_widget is not None:
-                extra_widget.grid(row=next_row, column=0, pady=(7, 0))
-                next_row += 1
+                cell.add_extra(extra_widget)
 
-        if item.footer:
-            footer_label = ctk.CTkLabel(
-                cell,
-                text=item.footer,
-                font=Theme.font(*Theme.T_META),
-                text_color=Theme.TXT_3,
-                anchor="n"
-            )
-            footer_label.grid(row=next_row, column=0, sticky="ew", pady=(4, 0))
-            clickable.append(footer_label)
-
-        if self.__on_click is None:
-            return
-        # Los eventos de Tk no burbujean desde los hijos: hay que atar el clic a
-        # cada pieza de la celda, no solo al marco.
-        for widget in clickable:
-            widget.bind("<Button-1>", lambda _event, key=item.key: self.__on_click(key))
-            widget.configure(cursor="hand2")
+    def __poster_of(self, item: PosterItem) -> ctk.CTkImage:
+        """:return: El póster de una obra, reducido: el que llegó después, el de la caché o el de relleno."""
+        late_poster = self.__late_posters.get(item.key)
+        if late_poster is not None:
+            return round_image(late_poster, self.poster_size, Metrics.RADIUS_POSTER)
+        if item.poster_path is None and self.__media is MediaType.MANGA:
+            return cover_placeholder(self.poster_size, Metrics.RADIUS_POSTER)
+        return load_rounded_image(item.poster_path or "", self.poster_size, Metrics.RADIUS_POSTER)

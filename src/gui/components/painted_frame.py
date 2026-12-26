@@ -221,3 +221,7 @@ class PaintedFrame(ctk.CTkFrame):
         for angle in (0, 180):
             self._canvas.create_text(x, y, text=letter, anchor="center", fill=color, angle=angle,
                                      font=(_SHAPES_FONT, -radius * 2), tags=_TAG)
+
+    def _draw_rectangle(self, x: int, y: int, width: int, height: int, fill: ColorToken) -> None:
+        """Un rectángulo de esquinas rectas, sin redondear sus medidas."""
+        self.__rectangle(x, y, x + width, y + height, self._tone(fill))

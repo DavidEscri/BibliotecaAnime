@@ -103,6 +103,7 @@ a = Analysis(
         'gui.components.pager',
         'gui.components.painted_frame',
         'gui.components.pick_popup',
+        'gui.components.poster_cell',
         'gui.components.poster_grid',
         'gui.components.rating_stars',
         'gui.components.recommendations_tab',
