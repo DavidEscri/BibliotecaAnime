@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
-| **Última revisión** | 2026-12-25 (**0.8.0**): los órdenes de AnimeAV1, que ahora los pone el sitio (§3), y qué géneros se pueden cruzar en cada uno. 2026-12-24 (**versión 0.6.0, el manga**): los proveedores de anime están en `APIs/anime/`, la identidad se comprueba en `provider_base.py`, la ficha da tres datos más para el puente y AnimeFLV consta como cerrado. **Los sitios de manga, en [14 §1](14-manga.md)** |
+| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
+| **Última revisión** | 2026-12-25 (**0.8.1**): de dónde salen `title` y `synopsis` en AnimeAV1 (§3). 2026-12-25 (**0.8.0**): los órdenes de AnimeAV1, que ahora los pone el sitio (§3), y qué géneros se pueden cruzar en cada uno. 2026-12-24 (**versión 0.6.0, el manga**): los proveedores de anime están en `APIs/anime/`, la identidad se comprueba en `provider_base.py`, la ficha da tres datos más para el puente y AnimeFLV consta como cerrado. **Los sitios de manga, en [14 §1](14-manga.md)** |
 | **Cubre** | `src/APIs/common/provider_base.py`, `src/APIs/common/animeProviderMgr.py`, `src/APIs/common/models.py`, `src/APIs/anime/animeav1/animeav1.py`, `src/APIs/anime/animeflv/animeflv.py`, `src/APIs/anime/jkanime/jkanime.py`, `src/APIs/resolvers/` |
 
 Procedencia: ✅ verificado en ejecución contra los sitios reales el 2026-07-28 · 📖 leído en código ·
@@ -203,8 +203,8 @@ downloads:{SUB…
 
 | Campo de `AnimeInfo` | Origen | Línea | Verificado |
 |---|---|---|---|
-| `title` | **payload** `re.search(r'title:\s*"(.+?)",')` | `:225` | ✅ `"One Piece"` |
-| `synopsis` | **payload** `r'synopsis:\s*"(.*?)",'` + des-escape `\n` y `\"` | `:226` | ⚠️ se corta en la primera comilla escapada seguida de coma (*Fool Night*): **B21**, [12 §4](12-deuda-tecnica-y-roadmap.md) |
+| `title` | **payload** `title:` + `_JS_STRING`, y `_unescape_js()`. Vacío cuenta como que no viene | `get_anime_info` | ✅ `"One Piece"`, y `"Kimi wo Aisuru Ki wa Nai" to Itta…` con sus comillas |
+| `synopsis` | **payload** `synopsis:` + `_JS_STRING`, y `_unescape_js()`. 🔴 Una cadena del payload se lee siempre con esas dos: buscar el cierre a mano la corta en la primera comilla escapada seguida de una coma | `get_anime_info` | ✅ 14 fichas; *Fool Night*, 532 caracteres (eran 256) |
 | `episodes` | **payload** `r'episodesCount:\s*(\d+),'` → `[1..N]` | `:227` | ✅ 1171 |
 | `poster` | **DOM** `main figure img` → `src` | `:250-251` | ✅ (en el payload es `poster:null`) |
 | `genres` | **DOM** `main a[href*='genre=']` → `?genre=` | `:253`, `:315` | ✅ `['accion','aventura','fantasia','shounen']` |

@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Fecha** | 2026-12-25 |
-| **Commit** | rama **`release/0.8.0`**, desde `develop` en `9ef06db` |
-| **Última revisión** | 2026-12-25 — **versión 0.8.0**: «Te puede interesar» en [03 §17](03-flujos-de-ejecucion.md), [06 §8](06-gui-y-vistas.md) y [14 §5.4](14-manga.md); los órdenes de AnimeAV1 en [05 §3](05-proveedores-y-scraping.md); recuentos. Antes, el mismo día, **0.7.0**: el arranque y «Inicio» en [03 §1](03-flujos-de-ejecucion.md), [06 §2](06-gui-y-vistas.md) y [14 §7](14-manga.md); el filtro +18 en [14 §1.11](14-manga.md); recuentos. La revisión completa anterior, 2026-12-24 (0.6.0) |
-| **Último cambio** | ✅ 2026-12-25 — «Buscar» en AnimeAV1 ordena todo el catálogo por calificación o por título ([05 §3](05-proveedores-y-scraping.md)). Antes, el mismo día, «Te puede interesar» busca por los géneros que caracterizan a la obra, y se cambian con un clic, en las dos fichas ([03 §17](03-flujos-de-ejecucion.md)); y, en la 0.7.0, la aplicación **se abre en «Inicio»**, con lo guardado de los dos medios y sin esperar a la red. LeerCapitulo deja de colar obras explícitas en los listados, y una obra ya no hereda la carátula de otra biblioteca |
+| **Commit** | rama **`hotfix/0.8.1`**, desde `main` en `11a1e2a` |
+| **Última revisión** | 2026-12-25 — **versión 0.8.1**: `title` y `synopsis` de AnimeAV1 en [05 §3](05-proveedores-y-scraping.md); la ficha que llega tarde en [03 §3](03-flujos-de-ejecucion.md) y la regla R32; la deuda en [12 §4](12-deuda-tecnica-y-roadmap.md); recuentos. Antes, el mismo día, **0.8.0**: «Te puede interesar» en [03 §17](03-flujos-de-ejecucion.md), [06 §8](06-gui-y-vistas.md) y [14 §5.4](14-manga.md); los órdenes de AnimeAV1 en [05 §3](05-proveedores-y-scraping.md); recuentos. Antes, el mismo día, **0.7.0**: el arranque y «Inicio» en [03 §1](03-flujos-de-ejecucion.md), [06 §2](06-gui-y-vistas.md) y [14 §7](14-manga.md); el filtro +18 en [14 §1.11](14-manga.md); recuentos. La revisión completa anterior, 2026-12-24 (0.6.0) |
+| **Último cambio** | ✅ 2026-12-25 — cuatro correcciones, **B21, B22, B24 y B25**: sinopsis enteras, pósters que no se guardaban, fichas lentas que tapaban otra vista y una carátula ajena ([12 §4](12-deuda-tecnica-y-roadmap.md)). Antes, el mismo día, «Buscar» en AnimeAV1 ordena todo el catálogo por calificación o por título ([05 §3](05-proveedores-y-scraping.md)). Antes, el mismo día, «Te puede interesar» busca por los géneros que caracterizan a la obra, y se cambian con un clic, en las dos fichas ([03 §17](03-flujos-de-ejecucion.md)); y, en la 0.7.0, la aplicación **se abre en «Inicio»**, con lo guardado de los dos medios y sin esperar a la red. LeerCapitulo deja de colar obras explícitas en los listados, y una obra ya no hereda la carátula de otra biblioteca |
 | **Siguiente tarea** | Ninguna ordenada por el usuario. Abiertas: la correspondencia capítulo ↔ episodio, el aviso de nueva temporada (**P5**), **B14** y **B11** — [12 §4 y §6](12-deuda-tecnica-y-roadmap.md) |
-| **Cubre** | los **141** ficheros `.py` de `src/`: **111** con contenido (38 071 líneas) + 30 `__init__.py`, ✅ **todos vacíos** |
+| **Cubre** | los **141** ficheros `.py` de `src/`: **111** con contenido (38 132 líneas) + 30 `__init__.py`, ✅ **todos vacíos** |
 
 `.claude/CLAUDE.md` es el **resumen de entrada** (qué es el proyecto, comandos, arquitectura en una
 página). Esta carpeta es la **profundidad**: lo que hay que saber antes de tocar algo frágil.
@@ -40,7 +40,7 @@ Toda afirmación de comportamiento va marcada:
 | [07-concurrencia-e-hilos.md](07-concurrencia-e-hilos.md) | Qué corre en qué hilo, reglas y carreras conocidas |
 | [08-convenciones-y-estilo.md](08-convenciones-y-estilo.md) | Cabecera obligatoria, idioma, singletons + **plantillas copiables** |
 | [09-verificacion-y-pruebas.md](09-verificacion-y-pruebas.md) | Cómo arrancar y probar; scripts listos para pegar; **lo que engaña a un script o a una medición (§6m)**; checklist manual |
-| [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) | **Lee esto siempre.** **46** trampas con síntoma observable y **31** reglas que sostienen arreglos. Las de los sitios están en [05](05-proveedores-y-scraping.md); las que engañan a un script, en [09 §6m](09-verificacion-y-pruebas.md) |
+| [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) | **Lee esto siempre.** **46** trampas con síntoma observable y **32** reglas que sostienen arreglos. Las de los sitios están en [05](05-proveedores-y-scraping.md); las que engañan a un script, en [09 §6m](09-verificacion-y-pruebas.md) |
 | [11-playbooks.md](11-playbooks.md) | Recetas paso a paso con ficheros exactos y checklist |
 | [12-deuda-tecnica-y-roadmap.md](12-deuda-tecnica-y-roadmap.md) | TODOs con `fichero:línea`, discrepancias, riesgos, roadmap técnico **y §7: licencia GPL-3.0 y cumplimiento de la distribución** |
 | [13-selector-de-proveedor.md](13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14): decisiones de diseño, qué quedó fuera y **qué está verificado y qué no** |
@@ -62,7 +62,7 @@ Toda afirmación de comportamiento va marcada:
 | **Atar un clic o un hover encima de un widget de CustomTkinter** | trampas **21 y 20** y reglas **R11 y R8** → [06 §6](06-gui-y-vistas.md) → [09 §6b y §6e](09-verificacion-y-pruebas.md) |
 | 🆕 **«Inicio» o el arranque** | [14 §7](14-manga.md) → [03 §1](03-flujos-de-ejecucion.md) → [06 §2](06-gui-y-vistas.md) |
 | 🆕 **Qué obras de manga no se enseñan** | [14 §1.4 y §1.11](14-manga.md) |
-| 🆕 **Cualquier cosa del manga** | [14](14-manga.md), por su tabla de entrada → trampas **38-46** y reglas **R28-R31** |
+| 🆕 **Cualquier cosa del manga** | [14](14-manga.md), por su tabla de entrada → trampas **38-46** y reglas **R28-R32** |
 | 🆕 **Una vista, un componente o una pieza de la ficha** | Sirven a **dos medios**: [01 I13](01-arquitectura.md) → [06 §0 y §8](06-gui-y-vistas.md). Compruébalo en los dos |
 | 🆕 **Temporadas, relacionados o franquicia** (`franchise_service.py`, `franchise_cards.py`) | [03 §15 y §16](03-flujos-de-ejecucion.md) → [05 §3, §3b y §5b](05-proveedores-y-scraping.md) → trampa **30** → [04 §1c](04-modelo-de-datos.md) → [07 §1d](07-concurrencia-e-hilos.md) |
 | 🆕 **Las pestañas de la ficha o «Te puede interesar»** | [06 §8](06-gui-y-vistas.md) → [03 §17](03-flujos-de-ejecucion.md) → trampas **32 y 36** y regla **R20** → `plan-050/DISENO-VISUAL.html`, el diseño aprobado |

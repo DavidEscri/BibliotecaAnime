@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
-| **Última revisión** | 2026-12-25 (**0.8.0**): inventario recontado, con `genre_rules.py`, `identity_rules.py` y `genre_offers.py`. 2026-12-25 (**0.7.0**): inventario recontado, seis módulos nuevos y el arranque de `main_window.py`. 2026-12-24 (**versión 0.6.0, el manga**): inventario rehecho de cero (43 → **101** módulos), proveedores de anime en `APIs/anime/`, fichas nuevas de `provider_base.py`, `media_source.py`, `library_item.py`, `anime_source.py`, `media_mode.py`, `provider_queue.py`, `sheet_history.py` y de los componentes de la ficha. Las citas `:línea` se han reubicado comparando el contenido; donde no se pudo, se ha quitado el número. **La ficha de cada módulo de manga está en [14](14-manga.md)** |
+| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
+| **Última revisión** | 2026-12-25 (**0.8.1**): inventario recontado y lo nuevo de `MainWindow`, `utils.py` y `covers.py`. 2026-12-25 (**0.8.0**): inventario recontado, con `genre_rules.py`, `identity_rules.py` y `genre_offers.py`. 2026-12-25 (**0.7.0**): inventario recontado, seis módulos nuevos y el arranque de `main_window.py`. 2026-12-24 (**versión 0.6.0, el manga**): inventario rehecho de cero (43 → **101** módulos), proveedores de anime en `APIs/anime/`, fichas nuevas de `provider_base.py`, `media_source.py`, `library_item.py`, `anime_source.py`, `media_mode.py`, `provider_queue.py`, `sheet_history.py` y de los componentes de la ficha. Las citas `:línea` se han reubicado comparando el contenido; donde no se pudo, se ha quitado el número. **La ficha de cada módulo de manga está en [14](14-manga.md)** |
 | **Cubre** | los **141** ficheros `.py` de `src/`: `app.py`, **110** módulos y **30** `__init__.py`, todos vacíos |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -48,12 +48,12 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/dataPersistence/mangasPersistence.py` | 809 | dominio/datos |
 | `src/dataPersistence/userPersistence.py` | 505 | dominio/datos |
 | `src/utils/buttons/utilsButtons.py` | 128 | infraestructura |
-| `src/utils/covers.py` | 226 | infraestructura |
+| `src/utils/covers.py` | 208 | infraestructura |
 | `src/utils/db/sqlite.py` | 520 | infraestructura |
 | `src/utils/http_session.py` | 34 | infraestructura |
 | `src/utils/site_client.py` | 120 | infraestructura |
 | `src/utils/threads.py` | 46 | infraestructura |
-| `src/utils/utils.py` | 292 | infraestructura |
+| `src/utils/utils.py` | 309 | infraestructura |
 | `src/gui/theme.py` | 469 | GUI · tokens |
 | `src/gui/components/anime_row.py` | 437 | GUI · componente |
 | `src/gui/components/blurred_popup.py` | 238 | GUI · componente |
@@ -85,7 +85,7 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/gui/components/sheet_poster.py` | 59 | GUI · componente |
 | `src/gui/components/sheet_text.py` | 281 | GUI · componente |
 | `src/gui/components/side_panel.py` | 202 | GUI · componente |
-| `src/gui/components/sidebar.py` | 650 | GUI · componente |
+| `src/gui/components/sidebar.py` | 651 | GUI · componente |
 | `src/gui/components/start_boards.py` 🆕 | 333 | GUI · componente |
 | `src/gui/components/status_buttons.py` | 387 | GUI · componente |
 | `src/gui/components/status_pill.py` | 234 | GUI · componente |
@@ -113,22 +113,22 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/gui/sidebarButtons/recentAnimes/recentAnimes.py` | 151 | GUI · vista |
 | `src/gui/sidebarButtons/searchAnimes/searchAnimes.py` | 431 | GUI · vista |
 | `src/gui/sidebarButtons/watchingAnimes/watchingAnimes.py` | 277 | GUI · vista |
-| `src/gui/anime_source.py` | 643 | GUI |
-| `src/gui/anime_window.py` | 2 945 | GUI |
+| `src/gui/anime_source.py` | 641 | GUI |
+| `src/gui/anime_window.py` | 2 952 | GUI |
 | `src/gui/episode_news.py` 🆕 | 75 | GUI |
 | `src/gui/episode_refresher.py` | 131 | GUI |
 | `src/gui/franchise_service.py` | 454 | GUI |
 | `src/gui/genre_offers.py` | 48 | GUI |
 | `src/gui/library_item.py` | 175 | GUI |
-| `src/gui/main_window.py` | 1 165 | GUI |
+| `src/gui/main_window.py` | 1 221 | GUI |
 | `src/gui/media_mode.py` | 121 | GUI |
 | `src/gui/media_source.py` | 314 | GUI |
 | `src/gui/provider_queue.py` | 168 | GUI |
 | `src/gui/start_view.py` 🆕 | 334 | GUI |
 | `src/gui/sheet_history.py` | 64 | GUI |
 
-**38 071 líneas** en `app.py` y **110 módulos** (más 30 `__init__.py`, ✅ **todos vacíos**). ✅ Contado el 2026-12-25 en
-`release/0.8.0`, línea a línea y sin contar los `__init__.py`. En la 0.7.0 eran 37 364 en 107, en la 0.6.0 eran 35 706 en 101, y en la 0.5.0, 16 995 en 43.
+**38 132 líneas** en `app.py` y **110 módulos** (más 30 `__init__.py`, ✅ **todos vacíos**). ✅ Contado el 2026-12-25 en
+`hotfix/0.8.1`, línea a línea y sin contar los `__init__.py`. En la 0.8.0 eran 38 071 en 110, en la 0.7.0 eran 37 364 en 107, en la 0.6.0 eran 35 706 en 101, y en la 0.5.0, 16 995 en 43.
 
 ---
 
@@ -538,6 +538,7 @@ pool; transacciones solo en las migraciones.
 | Función | Línea | Efecto |
 |---|---|---|
 | `refactor_genre_text(genre_text)` | `:30-36` | `capitalize()` + `-`/`_` → espacio |
+| `_flatten(image)` 🆕 | — | *(0.8.1)* deja un póster en RGB, con lo transparente en blanco, antes de reducirlo. Un JPEG normal pasa tal cual. La usan las tres descargas (B22) |
 | `download_anime_poster_by_status(status, anime)` | `:39` | red + disco → `resources/images/{status.name.lower()}/{id}.jpg`, `(248, 372)`. Desde el 2026-10-27 solo la llaman `sync_status_posters` y la migración de fila, las dos fuera del hilo de Tk |
 | 🆕 `move_anime_poster_by_status(status, old_id, new_id) -> bool` | `:53-70` | **renombra** el póster cacheado al cambiar el `anime_id`. `False` si no había nada que mover → quien llama lo descarga. Usa `os.replace`, no `os.rename`: en Windows `rename` falla si el destino existe |
 | 🆕 `sync_status_posters(anime, statuses)` | `:72` | deja `{id}.jpg` en las carpetas de los estados activos (`statuses`: estado → bool) **y solo en ésas**: completa primero —copiando de cualquiera de las 6 carpetas antes que descargar— y borra después. Puede salir a la red: **no desde el hilo de Tk**. Nunca lanza. Sustituye a `remove_anime_poster_by_status`, retirada el 2026-10-27 (B7) |
@@ -589,7 +590,7 @@ TLS entre las peticiones de ese hilo sin compartir nada entre hilos (B16).
 |---|---|---|
 | `thread_session() -> requests.Session` | `:21` | la sesión del hilo que llama, guardada en un `threading.local` y creada la primera vez. **Sin cookies** (`DefaultCookiePolicy(allowed_domains=[])`): las recibe pero no las guarda ni las reenvía. Muere con el hilo |
 
-**La usan**: `animeav1._fetch`, las cuatro descargas de `utils.py`, `SiteClient`, `CoverStore` y el canal de páginas del lector. **No la usan**, a propósito,
+**La usan**: `animeav1._fetch`, las tres descargas de `utils.py`, `SiteClient`, `CoverStore` y el canal de páginas del lector. **No la usan**, a propósito,
 JKAnime (su ficha necesita cookies para el CSRF), AnimeFLV, el manager ni los resolutores
 ([07 §1c](07-concurrencia-e-hilos.md)).
 
@@ -825,6 +826,8 @@ Flujo en [03 §18](03-flujos-de-ejecucion.md).
 | `close_panel()` | cierra el panel abierto, el que sea, y devuelve la columna entera a `content_frame`, **reponiendo el peso** de la fila 0 |
 | 🆕 `show_reader_frame(dueño)` | *(0.6.0)* el segundo panel, el del lector: **tapa** la vista en vez de encogerla. Los dos son `_Panel`; `enter_panel_fullscreen()` y `exit_panel_fullscreen()` valen para ambos |
 | 🆕 `current_media` · `set_mode(media)` · `enter_media(media, …)` | *(0.6.0)* el medio que se enseña; pasar a otro por su portada; pasar para abrir una ficha, sin enseñar ninguna vista ([14 §4.4 y §6.6](14-manga.md)) |
+| 🆕 `note_navigation()` · `await_sheet(clave)` · `claim_sheet(número)` | *(0.8.1)* la ficha que está por llegar ([regla R32](10-invariantes-y-trampas.md)) |
+| 🆕 `reload_shown_view()` | *(0.8.1)* relee la vista que se ve, tras mudar una fila de proveedor desde una ficha que ya no está |
 | 🆕 `fill_manga_panel(panel, …)` · `__open_manga()` | *(0.6.0)* las dos puertas a `gui.manga` ([01 I12](01-arquitectura.md)) |
 | 🆕 `is_view_shown(vista)` · `keep_view_signature(vista, firma)` | *(0.6.0)* si esa página es la que se ve; y anotar que la vista se ha repintado sola |
 | 🆕 `close_player()` | `:359` — llama al `close_player()` del dueño y retira el panel. Sin efecto si no hay |
@@ -872,7 +875,7 @@ de pestaña `TAB_EPISODES` / `TAB_RELATIONS` / `TAB_RECOMMENDATIONS` (`:156-158`
 `RECOMMENDATIONS_SHOWN = 4`, `RECOMMENDATION_GENRES = 2`, `RECOMMENDATION_POSTER` (216 × 324)
 .
 
-Versión **0.24**. **2 888 líneas**: sigue siendo el módulo más grande, aunque la 0.6.0 le sacó nueve piezas —cabecera,
+Versión **0.26**. **2 952 líneas**: sigue siendo el módulo más grande, aunque la 0.6.0 le sacó nueve piezas —cabecera,
 carátula, textos, géneros, estados, barra de vistos, «Te puede interesar», historial y reparto— a `gui/components/` y
 `gui/sheet_history.py`, que comparte con la ficha de manga.
 

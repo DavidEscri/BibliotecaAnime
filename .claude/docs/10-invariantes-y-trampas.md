@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
 | **Cubre** | los **111** módulos con contenido de `src/` (110 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
-| **Última revisión** | 2026-12-25 (**0.8.0**): regla **R31**, AniList es de los dos medios. 2026-12-25 (**0.7.0**): trampa 46 y regla R30 ampliada. 2026-12-24 (**versión 0.6.0, el manga**): ocho trampas nuevas de Tk y CustomTkinter, de la **38** a la **45**, y las reglas **R29** (lo que llega tarde no se pinta en otro medio) y **R30** (las carátulas de manga, aparte). Se amplían la 8, la 11, la 12, la 21 y la 37. **45 trampas y 30 reglas.** Las trampas de los sitios de manga y del lector, en [14](14-manga.md) |
+| **Última revisión** | 2026-12-25 (**0.8.1**): regla **R32**, una ficha tardía se reclama antes de pintarla, y R30 sin aprovechar las carátulas viejas. 2026-12-25 (**0.8.0**): regla **R31**, AniList es de los dos medios. 2026-12-25 (**0.7.0**): trampa 46 y regla R30 ampliada. 2026-12-24 (**versión 0.6.0, el manga**): ocho trampas nuevas de Tk y CustomTkinter, de la **38** a la **45**, y las reglas **R29** (lo que llega tarde no se pinta en otro medio) y **R30** (las carátulas de manga, aparte). Se amplían la 8, la 11, la 12, la 21 y la 37. **45 trampas y 30 reglas.** Las trampas de los sitios de manga y del lector, en [14](14-manga.md) |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -1156,14 +1156,15 @@ con `git grep "threading.Thread(" -- src`: solo debe salir `threads.py`.
 
 Entre pedir una ficha y que llegue, el usuario puede haberse pasado del anime al manga. Quien vaya a abrir una ficha o a
 cambiar de vista desde un hilo mira antes `main_window.current_media`: si no, un anime se pintaría encima de la portada de
-manga. Lo que solo repinta su propia página conservada no lo necesita.
+manga. Lo que solo repinta su propia página conservada no lo necesita. Para una ficha de anime, con la [R32](#r32-una-ficha-que-llega-tarde-se-reclama-antes-de-pintarla) basta.
 
 ### R30. Las carátulas de manga no pasan por `utils.py`
 
 El mismo *slug* es un anime y un manga: `one-piece.jpg` ya es del anime. Las de manga van en `resources/images/manga/` con
 `CoverStore` (`utils/covers.py`), por `MangaRecord.cover_name`: el número de la obra **y cuándo se creó**. 🔴 Solo con el número,
 una biblioteca nueva, que vuelve a contar desde el 1, hereda las de la anterior: pasó el 2026-12-25
-([14 §4.9](14-manga.md)). Con las funciones de siempre, la purga de un medio borraría las del
+([14 §4.9](14-manga.md)). Y 🔴 **las fechas del fichero no dicen de quién es**: copiar `resources/` las estrena, y así volvió ese
+mismo día. Las que llevan solo el número no se usan. Con las funciones de siempre, la purga de un medio borraría las del
 otro (trampa 11) y cada ficha enseñaría la carátula ajena.
 
 ### R31. AniList es de los dos medios, y su módulo no importa nada del manga
@@ -1173,6 +1174,18 @@ anime. Un `import` de `manga_models` o `manga_rules` en cualquiera de ellos le h
 ningún error a la vista. Lo que comparten vive en sitio neutral: `PublicationStatus` en `models.py`, `has_native_letters()` en
 `provider_base.py`. Y **el cliente es uno solo**, `MainWindow.anilist`: el límite de unas 30 peticiones por minuto es de toda la
 aplicación, y con dos cada uno contaría solo las suyas. Se comprueba con `gui_generos.py anime` y `gui_manga.py pereza`.
+
+### R32. Una ficha que llega tarde se reclama antes de pintarla
+
+Manda el último gesto. Quien pida una ficha de anime llama antes a `main_window.await_sheet(clave)` y, al llegar la respuesta,
+buena o mala, a `claim_sheet(número)`: si da `False`, el usuario ya ha ido a otro sitio, y ni se pinta ni se avisa. Las dos llevan
+también el cursor de espera. `await_sheet()` devuelve `None` si ya se está esperando esa misma ficha: insistir no la vuelve a pedir.
+
+🔴 **Lo que cuenta es el gesto, no el repintado.** `note_navigation()` la llaman la barra, el cambio de medio o de proveedor y «← Volver
+a …». No va en `show_view()` ni en `clear_frame()`: por ahí pasan también los estrenos que llegan o «Inicio» al ponerse al día, y
+descartarían la ficha buena. Por lo mismo, lo que repinta sin que nadie pulse llama a `show_frame()`, no a `navigate_to()`.
+🔴 **Si falla el hilo, hay que reclamar igual**: si no, esa ficha se quedaría «esperándose» y no se podría volver a pedir. Las de
+manga no la necesitan: se pintan en el acto y esperan dentro. Se comprueba con `gui_tarde.sh`.
 
 ---
 

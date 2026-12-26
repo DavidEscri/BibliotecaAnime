@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
 | **Última revisión** | 2026-12-25: §1.3 y §5.4, «Te puede interesar» por tipo de obra; §1.11, las obras explícitas que su sitio no marca; antes, §7, «Inicio». 2026-12-24 (**versión 0.6.0**): leído entero al publicarlo. Las trampas que son de Tk pasan a [10](10-invariantes-y-trampas.md) (38-45), y lo que comparten las dos fichas, a [06 §8](06-gui-y-vistas.md) |
 | **Cubre** | `APIs/manga/`, `APIs/metadata/`, los `manga_*` de `APIs/common/`, `dataPersistence/` (los cuatro de manga), `gui/manga/` y sus componentes, `utils/site_client.py` y `utils/covers.py` |
 
@@ -542,7 +542,7 @@ Primera entrada: la barra cambia ya y la página dice «Abriendo tu biblioteca d
 
 `MainWindow.set_mode()` cierra el panel abierto, cambia el `MediaContext` de la barra y enseña la portada de ese medio. El último se guarda en `last_media_mode`, en un hilo, y es en el que se arranca. Arrancando en manga no se pide nada de anime: los estrenos llegan la primera vez que se pasa a él (`HomeState.is_loading`).
 
-🔴 **Lo que llega tarde de un modo no se pinta en el otro**: quien vaya a abrir una ficha o a cambiar de vista desde un hilo mira antes `main_window.current_media`. Lo hacen `open_saved_anime()`, `AnimeCatalogSource` y la recarga de estrenos. Lo que solo repinta su propia página conservada no hace falta que mire nada.
+🔴 **Lo que llega tarde de un modo no se pinta en el otro**: quien vaya a abrir una ficha o a cambiar de vista desde un hilo mira antes `main_window.current_media`. Lo hace la recarga de estrenos; las fichas de anime lo llevan ya en la [regla R32](10-invariantes-y-trampas.md), que vale también para un cambio de vista. Lo que solo repinta su propia página conservada no hace falta que mire nada.
 
 🔴 **Las páginas de los dos modos se conservan** (D18). ✅ Medido con las doce vistas visitadas: 149 MB frente a los 118 de solo anime, sin crecer en 225 cambios. Soltarlas al cambiar dejaría 134, pero alternar pasaría de 249 a 422 ms y cada vista habría que rehacerla. Si algún día no caben, esa es la palanca.
 
@@ -582,7 +582,7 @@ Al entrar en la portada, «Leyendo» o «Pendientes». «Finalizados», no.
 
 `resources/images/manga/library/<obra>_<cuándo se creó>.jpg` (`MangaRecord.cover_name`) y `catalog/<sitio>_<huella del id>.jpg`. 🔴 **Nunca con las funciones de `utils.py`**: `one-piece.jpg` es del anime, y sus purgas borran lo que no está en la lista. `library/` no se borra sola; `catalog/`, a los 14 días sin usarse.
 
-🔴 **El número de la obra no basta para nombrarla**: si se borra o se cambia `DB_Mangas.db`, la nueva vuelve a contar desde el 1 y hereda las carátulas de la otra. ✅ Pasó el 2026-12-25: *Kanojo, Okarishimasu*, la obra 2, salía con la de *Callate dragona malvada…*. Las que dejó la 0.6.0, solo con el número, las renombra `CoverStore.rename_numbered()` al abrir el modo, y solo si no son anteriores a la obra; las demás ni se usan ni se borran.
+🔴 **El número de la obra no basta para nombrarla**: si se borra o se cambia `DB_Mangas.db`, la nueva vuelve a contar desde el 1 y hereda las carátulas de la otra. ✅ Pasó el 2026-12-25: *Kanojo, Okarishimasu*, la obra 2, salía con la de *Callate dragona malvada…*. Las que dejó la 0.6.0, solo con el número, **ni se usan ni se borran**: hasta la 0.8.0 se aprovechaban si no eran anteriores a la obra, pero copiar `resources/` les estrena la fecha, y la ajena volvía (**B25**).
 
 Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403 o un 429 deja de pedirlas a ese sitio 30 minutos. A una obra guardada sin carátula se le busca una al enseñarla, y se ve en la visita siguiente. Si su sitio no la da, vale la de cualquiera de los demás (`ChapterRefresher`), y en la ficha sale en cuanto llega.
 

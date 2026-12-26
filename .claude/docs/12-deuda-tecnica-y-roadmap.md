@@ -2,15 +2,24 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
 | **Cubre** | `src/**`, `.claude/CLAUDE.md`, `README.md`, `requirements.txt`, `MiBibliotecaAnime.spec`, `LICENSE`, `LEEME.txt`, `THIRD-PARTY-NOTICES.txt` |
-| **Última revisión** | 2026-12-25 (**0.8.0**): §1 y §6 al día. 2026-12-25 (**0.7.0**): §1, §6 con «Inicio» hecho, y B11 sin los GIF. 2026-12-24 (**versión 0.6.0, el manga**): §1 con cómo entró; §2 con los **2** TODOs que quedan; **B21-B24** y **C14** nuevas en §4; §6 cierra la convivencia anime y manga y apunta lo que viene |
+| **Última revisión** | 2026-12-25 (**0.8.1**): **B21**, **B22** y **B24** cerradas, y **B25** encontrada y cerrada; §1 al día. 2026-12-25 (**0.8.0**): §1 y §6 al día. 2026-12-25 (**0.7.0**): §1, §6 con «Inicio» hecho, y B11 sin los GIF. 2026-12-24 (**versión 0.6.0, el manga**): §1 con cómo entró; §2 con los **2** TODOs que quedan; **B21-B24** y **C14** nuevas en §4; §6 cierra la convivencia anime y manga y apunta lo que viene |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
 ---
 
 ## 1. Estado del árbol de trabajo
+
+🆕 **2026-12-25 — rama `hotfix/0.8.1`**, desde `main` en `11a1e2a`. Solo correcciones, un commit por fallo:
+
+| Commit | Qué corrige |
+|---|---|
+| `589b041` | **B21**: sinopsis cortadas y títulos con barras en AnimeAV1 |
+| `d27341f` | **B22**: pósters que no se guardaban |
+| `44611e6` | **B24**: una ficha lenta tapaba la vista en la que estuvieras |
+| `6782a2d` | **B25**: la carátula de otra obra, al copiar la carpeta |
 
 🆕 **2026-12-25 — rama `release/0.8.0`**, desde `develop` en `9ef06db`. Tres ramas desde la 0.7.0:
 
@@ -334,10 +343,7 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 | ~~**B16**~~ | ~~**Las peticiones no reutilizan conexión.**~~ ✅ **Cerrada el 2026-10-27**: ver [§4 → Resuelto](#-resuelto) | `utils/http_session.py`, `animeav1.py` (`_fetch`), `utils.py` (descargas) |
 | ~~**B17**~~ | ~~**El `<Configure>` atado a la raíz se dispara con el de cualquier widget.**~~ ✅ **Cerrada el 2026-10-27**: ver [§4 → Resuelto](#-resuelto) | `main_window.py` (`__bind_window_configure`) |
 
-| **B21** 🆕 | **AnimeAV1 corta la sinopsis en la primera comilla escapada seguida de una coma.** La de *Fool Night* acaba en «"transfloración\». Visto el 2026-12-23; es de siempre | `animeav1.py`, la expresión regular de `synopsis` |
-| **B22** 🆕 | **Un póster PNG con paleta no se guarda**: «cannot write mode P as JPEG». Ese anime se queda sin carátula en disco y se vuelve a pedir cada vez. Bastaría un `convert("RGB")` | `utils.py`, las cuatro descargas |
 | **B23** 🆕 | **AnimeFLV ha cerrado**, según el usuario (2026-12-24). Sigue registrado: quien lo tenga en su fila espera sus fallos (unos 10 s) antes de que conteste otro. En la biblioteca del usuario hay 12 filas suyas. **Decidido no tocarlo de momento** | `main_window.py`, `animeflv.py` |
-| **B24** 🆕 | **Una ficha que tarda se pinta encima de la vista en la que estés**: `open_saved_anime()` mira si has cambiado de medio, pero no si has cambiado de vista. Se nota con AnimeFLV caído | `anime_window.py` (`open_saved_anime`) |
 
 > **B14 — por qué no es urgente.** Con zilla **o** MP4Upload en AnimeAV1, y Desu **o** Magi en
 > JKAnime, todo episodio muestreado se veía dentro. Lo que más valdría es un **segundo hoster por
@@ -382,6 +388,10 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 
 | # | Problema | Resuelto | Cómo |
 |---|---|---|---|
+| B21 | **AnimeAV1 cortaba la sinopsis en la primera comilla escapada seguida de una coma**, y dejaba barras en los títulos con comillas | 2026-12-25 (0.8.1) | Las dos se leen con `_JS_STRING` y `_unescape_js()`, como los relacionados. ✅ 14 fichas reales: *Fool Night* pasa de 256 a 532 caracteres, *Shiguang Dailiren* de 241 a 1 021, *Given: Uragawa no Sonzai* de 57 a 357 y *Kimi wo Aisuru…* sale sin barras; las otras diez, idénticas. ⚠️ **Lo guardado no se corrige**: `ANIMES.synopsis` de esas dos filas sigue cortada, pero no se enseña en ningún sitio —la ficha pinta la del proveedor—, y se reescribe al mudar la fila |
+| B22 | **Un póster con paleta o con transparencia no se guardaba** («cannot write mode P as JPEG»), y se volvía a pedir cada vez. ⚠️ Aquí ponía «las cuatro descargas»: guardan **dos**, `download_anime_poster_by_status()` y `download_animes_poster()`; `download_poster()` solo pinta, y la del manga (`covers.py`) ya convertía | 2026-12-25 (0.8.1) | `_flatten()` (`utils.py`) lo pasa a RGB **antes** de reducirlo, con lo transparente en blanco. También en `download_poster()`, donde salía negro. ✅ 14 imágenes (P, P con transparencia, RGBA, LA, L, CMYK, 1, GIF…): se guardan todas, sin halo, y las JPEG normales y en gris, iguales byte a byte |
+| B24 | **Una ficha que tardaba se pintaba encima de la vista en la que estuvieras**, y si fallaba avisaba aunque te hubieras ido | 2026-12-25 (0.8.1) | [Regla R32](10-invariantes-y-trampas.md): `await_sheet()`, `claim_sheet()` y `note_navigation()` en `MainWindow`. Tenían el mismo hueco, y se arreglaron con ella, el catálogo (`anime_source.py`), `__open_related()` y «Actualizar a …»; las fichas de manga, no. ✅ `gui_tarde.sh`, seis partes: con la 0.8.0 fallan 33 comprobaciones; con el arreglo, ninguna |
+| B25 | **Una obra de manga volvía a salir con la carátula de otra al copiar `resources/`** — las viejas, guardadas solo con el número, se aprovechaban si no eran anteriores a la obra, y la copia les estrena la fecha. Lo vio el usuario en unas ventanas de prueba | 2026-12-25 (0.8.1) | Se retira `CoverStore.rename_numbered()`: las que llevan solo el número ni se usan ni se borran, y se baja la suya ([regla R30](10-invariantes-y-trampas.md)). ✅ `gui_caratulas.py` y una copia de la biblioteca real |
 | A1 | **Sin migraciones de BD** — `start()` (`animesPersistence.py`) solo creaba la tabla si el `.db` no existía. Cualquier columna nueva desalineaba silenciosamente las lecturas en instalaciones con datos previos (trampa 1 y regla R1). Bloqueaba el TODO #4 y medio roadmap | 2026-07-30 | Esquema declarativo `AnimesPersistence.SCHEMA` (lista de `TableSchema`) + `validate_db_integrity()`, llamado desde `start()`. Motor genérico en `utils/db/sqlite.py` (v1.1): `sqlite_affinity()`, `TableSchema`, `SqlUtils.execute_transaction/get_table_names/get_table_columns`, `ServiceDB.validate_schema/diff_table/apply_table_migration/backup_db`. Escala de `CREATE TABLE` → `ALTER TABLE ADD COLUMN` → reconstrucción transaccional copiando **por nombre de columna**. Copia de seguridad en `resources/DB/backups/` antes de la primera modificación. ✅ Verificado con 57 comprobaciones sobre copias de la BD real (24 filas): retipado, columna al final, columna en medio, desorden, tabla nueva, BD desde cero, idempotencia y rollback |
 | A2 | **`attrs` no declarada** — `searchAnimes.py` hacía `from attr import dataclass` de un paquete ausente de `requirements.txt`, presente solo como transitiva de `selenium → trio → outcome → attrs`. Entorno limpio → `ModuleNotFoundError: No module named 'attr'` | 2026-07-28 | Sustituido por `from dataclasses import dataclass` (stdlib). Se elimina la dependencia en vez de declararla; `src/` ya no referencia `attrs` ni `selenium`. ✅ Verificado importando el módulo e instanciando `AnimeSearch` |
 | A5 | **Mojibake de AnimeAV1** — el sitio responde sin `charset`, requests aplicaba el defecto de la RFC 2616 (ISO-8859-1) y el texto mal decodificado llegaba a `AnimeInfo.synopsis`, a la pantalla **y a la BD**. Afectaba también a `title` (extremo que la regla R3 daba por no comprobado) | 2026-07-30 `94b497e` | Helper `_fetch()` (`animeav1.py:37-56`) que fija UTF-8 **solo si el servidor no declara charset**; las 5 llamadas de scraping pasan por él. v0.2 → v0.3. ✅ Verificado contra el sitio real (ficha, portada y búsqueda: 0 marcadores). **Datos ya guardados**: 3 de 25 filas reparadas re-descargando la ficha, con copia previa en `resources/DB/backups/` |
@@ -553,6 +563,7 @@ que la lista avanza.**
 5. ~~**La convivencia anime/manga**~~ — ✅ **hecha entre el 2026-12-21 y el 2026-12-24** (0.6.0), y «Inicio», el
    2026-12-25 (0.7.0).
 6. ~~**«Te puede interesar» por lo que caracteriza a la obra, y el orden de «Buscar»**~~ — ✅ **hechos el 2026-12-25** (0.8.0).
+   La **0.8.1**, del mismo día, son solo correcciones (§1).
    No hay nada más ordenado por el usuario.
 
 > ~~**Selector de proveedor con preferencia persistida** (TODO #4)~~ — ✅ **hecho el 2026-07-30**

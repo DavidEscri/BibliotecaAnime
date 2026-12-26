@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_window.py"
-__version__ = "0.25"
+__version__ = "0.26"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Ficha de detalle de un anime: la pantalla desde la que se ve un episodio.
@@ -333,6 +333,7 @@ def open_saved_anime(main_window, anime_id: Union[str, int],
     activo a propósito: fijar el proveedor de la fila impediría abrir animes
     cuyo slug ya no responde en el proveedor que los guardó. Si el refresco de
     episodios acaba de traer la ficha de ese proveedor, se abre sin salir a la red.
+    Si el usuario va a otro sitio mientras llega, no se enseña ni se avisa de nada.
 
     :param main_window: Hub de la aplicación.
     :param anime_id: anime_id de la fila, el slug del proveedor que la guardó.
@@ -344,32 +345,16 @@ def open_saved_anime(main_window, anime_id: Union[str, int],
         abre desde una vista.
     :param on_failed: Se llama si nadie da la ficha, después de decirlo.
     """
+    request = main_window.await_sheet(("saved", str(anime_id), focus_episode, force_ascending))
+    if request is None:
+        return
     anime_record: AnimeRecord = main_window.animes_persistence.get_anime_by_anime_id(anime_id)
     provider_id, is_deviation = main_window.provider_for_saved_anime(anime_record.provider_id if anime_record is not None else None)
-
-    cached_info = None if is_deviation else main_window.episode_refresher.cached_info(anime_id, provider_id)
-    if cached_info is not None:
-        # after() y no una llamada directa: la ficha destruye la vista, y con ella
-        # el widget cuyo clic se está atendiendo ahora mismo.
-        main_window.after(0, lambda: AnimeWindowViewer(main_window, cached_info, provider_id,
-                                                       anime_record=anime_record,
-                                                       focus_episode=focus_episode,
-                                                       force_ascending=force_ascending,
-                                                       history=history).display_anime_info())
-        return
-
-    main_window.configure(cursor="watch")
-    # Evita que un segundo clic reentre aquí y lance un segundo hilo.
-    main_window.update_idletasks()
 
     def _show(anime_info, served_by):
         # Repintar vuelve siempre al hilo de Tkinter: display_anime_info() destruye
         # los widgets de la vista anterior y eso no es seguro desde el hilo secundario.
-        if not main_window.winfo_exists():
-            return
-        main_window.configure(cursor="")
-        if main_window.current_media is not MediaType.ANIME:
-            # Se ha pasado al manga mientras llegaba: la ficha taparía otro modo.
+        if not main_window.claim_sheet(request):
             return
         if anime_info is None:
             show_anime_info_error(anime_id)
@@ -386,7 +371,17 @@ def open_saved_anime(main_window, anime_id: Union[str, int],
                           force_ascending=force_ascending,
                           history=history).display_anime_info()
 
-    def _load_and_show():
+    cached_info = None if is_deviation else main_window.episode_refresher.cached_info(anime_id, provider_id)
+    if cached_info is not None:
+        # after() y no una llamada directa: la ficha destruye la vista, y con ella
+        # el widget cuyo clic se está atendiendo ahora mismo.
+        main_window.after(0, _show, cached_info, provider_id)
+        return
+
+    # Para que el cursor de espera se vea antes de seguir.
+    main_window.update_idletasks()
+
+    def _load():
         anime_info = served_by = None
         if is_deviation and anime_record is not None:
             # El usuario se ha desviado en el desplegable. El slug guardado es el
@@ -408,7 +403,15 @@ def open_saved_anime(main_window, anime_id: Union[str, int],
 
         if anime_info is None:
             anime_info, served_by = main_window.anime_provider_mgr.get_anime_info_with_provider(anime_id, provider_id=None if is_deviation else provider_id)
+        return anime_info, served_by
 
+    def _load_and_show():
+        try:
+            anime_info, served_by = _load()
+        except Exception as exc:
+            # Sin respuesta, la ficha se quedaría esperando y no se podría volver a pedir.
+            print(f"Error al abrir la ficha de {anime_id}: {exc}")
+            anime_info = served_by = None
         main_window.after(0, _show, anime_info, served_by)
 
     start_thread(_load_and_show)
@@ -423,11 +426,12 @@ def open_found_anime(main_window, anime_id: Union[str, int], provider_id: AnimeP
     :param anime_info: Su ficha, si ya se había pedido.
     :param on_failed: Se llama si el proveedor no la da, después de decirlo.
     """
+    request = main_window.await_sheet(("found", provider_id, str(anime_id)))
+    if request is None:
+        return
+
     def _show(info: Optional[AnimeInfo]) -> None:
-        if not main_window.winfo_exists():
-            return
-        main_window.configure(cursor="")
-        if main_window.current_media is not MediaType.ANIME:
+        if not main_window.claim_sheet(request):
             return
         if info is None:
             show_anime_info_error(anime_id)
@@ -440,8 +444,6 @@ def open_found_anime(main_window, anime_id: Union[str, int], provider_id: AnimeP
         # Una copia: la ficha reordena sus episodios en el sitio.
         main_window.after(0, _show, replace(anime_info, episodes=list(anime_info.episodes or [])))
         return
-
-    main_window.configure(cursor="watch")
 
     def _load() -> None:
         info = main_window.anime_provider_mgr.get_anime_info(anime_id, provider_id=provider_id, strict=True)
@@ -744,8 +746,6 @@ class AnimeWindowViewer:
         self.__related_cards: Dict[str, RelatedCard] = {}
         #: Pósters ya llegados de la pestaña, por id: repintar las tarjetas no los vuelve a pedir.
         self.__related_posters: Dict[str, Image.Image] = {}
-        #: Última apertura de un relacionado: una respuesta con otro número llega tarde.
-        self.__open_request_seq: int = 0
         #: Título de cada temporada del carrusel, para buscarla en la biblioteca al abrirla.
         self.__line_titles: Dict[str, str] = {}
 
@@ -1056,14 +1056,16 @@ class AnimeWindowViewer:
             self.__confirm_and_migrate(self.anime_info, target_provider_id)
             return
 
-        self.main_window.configure(cursor="watch")
+        request = self.main_window.await_sheet(("resolve", target_provider_id, self.persistence_anime_id))
+        if request is None:
+            return
         self.main_window.update_idletasks()
 
         def _resolved(resolved_anime_info: AnimeInfo | None):
             """Vuelta al hilo de Tkinter: aquí se abren los diálogos, no en el hilo."""
-            if not self.main_window.winfo_exists():
+            if not self.main_window.claim_sheet(request):
+                # Se ha ido de la ficha: preguntar ahora no vendría a cuento.
                 return
-            self.main_window.configure(cursor="")
             provider_name = self.anime_provider_mgr.get_provider_name(target_provider_id)
             if resolved_anime_info is None:
                 messagebox.showinfo(
@@ -1138,20 +1140,27 @@ class AnimeWindowViewer:
             return
 
         old_anime_id = self.persistence_anime_id
-        self.main_window.configure(cursor="watch")
+        request = self.main_window.await_sheet(("migrate", target_provider_id, old_anime_id))
+        if request is None:
+            return
         self.main_window.update_idletasks()
 
         def _done(migrated: bool):
             """Vuelta al hilo de Tkinter: aquí, y solo aquí, se toca la interfaz."""
             if not self.main_window.winfo_exists():
                 return
-            self.main_window.configure(cursor="")
+            is_wanted = self.main_window.claim_sheet(request)
             if not migrated:
+                # Se dice aunque se haya ido de la ficha: es un cambio que ha confirmado.
                 messagebox.showerror(
                     "No se pudo actualizar",
                     "No se ha podido actualizar el anime en tu biblioteca.\n\n"
                     "No se ha cambiado nada; revisa la consola para ver el detalle."
                 )
+                return
+            if not is_wanted:
+                # La vista a la que se ha ido puede tener todavía la fila con su identidad vieja.
+                self.main_window.reload_shown_view()
                 return
             # Ficha nueva en vez de retocar esta: así la identidad de persistencia
             # se vuelve a congelar a partir del anime ya migrado, en lugar de
@@ -1356,6 +1365,7 @@ class AnimeWindowViewer:
         def _reopen(history: List[SheetVisit]) -> None:
             # Se puede haber salido de ella hacia su manga.
             main_window.enter_media(MediaType.ANIME)
+            main_window.note_navigation()
             AnimeWindowViewer(main_window, anime_info, provider_id, anime_record=anime_record,
                               history=history, tab=tab, rec_pages=rec_pages).display_anime_info()
 
@@ -1392,16 +1402,13 @@ class AnimeWindowViewer:
                                                                history=history))
             return
 
-        self.__open_request_seq += 1
-        request = self.__open_request_seq
         provider_id = self.provider_id
-        self.main_window.configure(cursor="watch")
+        request = self.main_window.await_sheet(("related", provider_id, str(anime_id), focus_episode, force_ascending))
+        if request is None:
+            return
 
         def _show(anime_info: Optional[AnimeInfo], served_by: Optional[AnimeProviderId]):
-            if not self.main_window.winfo_exists():
-                return
-            self.main_window.configure(cursor="")
-            if request != self.__open_request_seq or not self.__is_on_screen():
+            if not self.main_window.claim_sheet(request):
                 return
             if anime_info is None:
                 show_anime_info_error(anime_id)
