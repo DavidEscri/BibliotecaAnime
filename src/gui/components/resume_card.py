@@ -121,6 +121,10 @@ class ResumeCard(PaintedFrame):
 
     def _paint(self, width: int, height: int) -> None:
         self._draw_image(self._px(_PAD), self._px(_PAD), self.__image)
+        left, right = self.__column_x(), width - self._px(_PAD)
+        if right <= left:
+            # No queda sitio para la columna de texto.
+            return
 
         # Lo que la carátula es más alta que el texto se reparte entre los tres renglones.
         rows = self.__rows()
@@ -128,7 +132,6 @@ class ResumeCard(PaintedFrame):
         title_spare = spare // 3
         caption_spare = (spare - title_spare) // 2
         bar_spare = spare - title_spare - caption_spare
-        left, right = self.__column_x(), width - self._px(_PAD)
 
         title_font, title_top, wrap = self._font_of(Theme.font(*Theme.T_CARD)), self._px(_PAD) + title_spare // 2, self._px(self.TEXT_W)
         self._draw_text(left, title_top, self.__title, title_font, Theme.TXT, wrap=wrap)

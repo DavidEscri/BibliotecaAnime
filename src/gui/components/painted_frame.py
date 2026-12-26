@@ -21,6 +21,7 @@ import tkinter
 from typing import Dict, List, Optional, Tuple
 
 import customtkinter as ctk
+from customtkinter.windows.widgets.core_rendering import DrawEngine
 
 from gui.theme import ColorToken
 
@@ -217,6 +218,10 @@ class PaintedFrame(ctk.CTkFrame):
 
     def __circle(self, x: float, y: float, radius: int, color: str) -> None:
         """Un círculo suave: dos letras de su fuente, una de ellas girada."""
+        if DrawEngine.preferred_drawing_method != "font_shapes":
+            # Windows no ha podido cargar la fuente, y CustomTkinter tampoco la usa.
+            self._canvas.create_oval(x - radius, y - radius, x + radius - 1, y + radius - 1, width=0, fill=color, tags=_TAG)
+            return
         letter = self._canvas._get_char_from_radius(radius)
         for angle in (0, 180):
             self._canvas.create_text(x, y, text=letter, anchor="center", fill=color, angle=angle,

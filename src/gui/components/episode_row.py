@@ -67,9 +67,9 @@ class EpisodeRow(PaintedFrame):
         #: Dónde han quedado el interruptor entero, y sus dos partes que se pulsan.
         self.__switch_block: _Box = (0, 0, 0, 0)
         self.__switch_boxes: Tuple[_Box, ...] = ()
-        scaling = ScalingTracker.get_widget_scaling(parent)
-        # Entre su escala: el alto de la fila son píxeles, como los de cualquier fila de grid().
-        super().__init__(parent, width=1, height=max(Metrics.EPISODE_ROW_H, math.floor(_LABEL_H * scaling + 0.5)) / scaling,
+        #: True desde que se marca con el ratón encima hasta que sale: enseña el color del estado nuevo, no el resalte.
+        self.__just_toggled = False
+        super().__init__(parent, width=2, height=self.__height_at(ScalingTracker.get_widget_scaling(parent)),
                          corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
 
         self.bind("<Enter>", self.__handle_enter)
@@ -77,6 +77,15 @@ class EpisodeRow(PaintedFrame):
         self.bind("<Motion>", self.__handle_motion)
         self.bind("<Button-1>", self.__handle_click)
         self._canvas.configure(cursor="hand2")
+
+    @staticmethod
+    def __height_at(scaling: float) -> float:
+        """:return: El alto que hay que pedir. El de la fila son píxeles, como los de cualquier fila de grid(), así que va entre la escala."""
+        return max(Metrics.EPISODE_ROW_H, math.floor(_LABEL_H * scaling + 0.5)) / scaling
+
+    def _set_scaling(self, *args, **kwargs):
+        super()._set_scaling(*args, **kwargs)
+        self._set_dimensions(height=self.__height_at(self._get_widget_scaling()))
 
     # ------------------------------------------------------------------
     # Estado visible
@@ -94,6 +103,7 @@ class EpisodeRow(PaintedFrame):
 
     def toggle(self) -> None:
         """Mueve el interruptor y avisa, como al pulsarlo."""
+        self.__just_toggled = True
         self.set_watched(not self.__watched)
         self.__on_toggle(self.episode_info.id)
 
@@ -138,8 +148,22 @@ class EpisodeRow(PaintedFrame):
         self._draw_text(number_x, self.__text_top(height, number_font), number_text, number_font,
                         Theme.ACCENT if self.__is_lit() else Theme.TXT)
         state_x = number_x + max(self._px(EPISODE_NUMBER_W), self._text_width(number_font, number_text)) + self._px(EPISODE_GAP)
-        self._draw_text(state_x, self.__text_top(height, state_font), self.__state_text, state_font, Theme.TXT_3)
+        state_y = self.__text_top(height, state_font)
+        self._draw_text(state_x, state_y, self.__state_text, state_font, Theme.TXT_3)
+        limit = self.__switch_left(width) - self._px(EPISODE_GAP)
+        if state_x + self._text_width(state_font, self.__state_text) > limit:
+            # Con la ventana estrecha se corta antes del interruptor.
+            self._draw_rectangle(limit, state_y, width // 2 * 2 - limit, self._line_height(state_font),
+                                 self._bg_color if self._fg_color == Theme.TRANSPARENT else self._fg_color)
         self.__paint_switch(width, height)
+
+    def __switch_width(self) -> int:
+        """:return: Lo que ocupa el interruptor con su leyenda, en píxeles."""
+        text_width = self._text_width(self._font_of(Theme.font(*Theme.T_UI)), _SWITCH_TEXT)
+        return max(self._px(_SWITCH_BLOCK[0]), self._px(_SWITCH[0]) + self._px(_SWITCH_GAP) + text_width)
+
+    def __switch_left(self, width: int) -> int:
+        return width - self._px(EPISODE_PAD_X) - self.__switch_width()
 
     def __text_top(self, height: int, font: tuple) -> int:
         """:return: Dónde empieza un renglón centrado en la fila."""
@@ -152,10 +176,10 @@ class EpisodeRow(PaintedFrame):
         text_width, text_height = self._text_width(font, _SWITCH_TEXT), self._line_height(font)
         track_width, track_height = self._px(_SWITCH[0]), self._px(_SWITCH[1])
         text_offset = track_width + self._px(_SWITCH_GAP)
-        block_width = max(self._px(_SWITCH_BLOCK[0]), text_offset + text_width)
+        block_width = self.__switch_width()
         block_height = max(self._px(_SWITCH_BLOCK[1]), text_height)
 
-        left = width - self._px(EPISODE_PAD_X) - block_width
+        left = self.__switch_left(width)
         top = (height - block_height) // 2
         track_y = top + (block_height - track_height) // 2
         text_x, text_y = left + text_offset, top + (block_height - text_height) // 2
@@ -166,7 +190,7 @@ class EpisodeRow(PaintedFrame):
         # El botón cambia de color con el estado: gris sobre la pista apagada, y el
         # color de «sobre acento» cuando está encendida.
         knob = Theme.ACCENT_INK if self.__watched else Theme.TXT_3
-        if self.__switch_hovered:
+        if self.__switch_hovered and not self.__just_toggled:
             knob = ThemeManager.theme["CTkSwitch"]["button_hover_color"]
         self._draw_switch(left, track_y, _SWITCH[0] * scaling, _SWITCH[1] * scaling, _SWITCH_RADIUS * scaling,
                           round(_SWITCH_BORDER * scaling), self.__watched, Theme.LINE, Theme.ACCENT, knob)
@@ -189,15 +213,12 @@ class EpisodeRow(PaintedFrame):
             self.__on_click(self.episode_info)
 
     def __handle_motion(self, event) -> None:
-        """Pone la mano donde se puede pulsar y resalta el botón del interruptor."""
-        on_switch = self.__is_on_switch(event.x, event.y)
-        is_gap = not on_switch and self.__is_in(self.__switch_block, event.x, event.y)
-        self._canvas.configure(cursor="" if is_gap else "hand2")
-        self.__set_switch_hover(on_switch)
+        """Resalta el botón del interruptor."""
+        self.__set_switch_hover(self.__is_on_switch(event.x, event.y))
 
     def __set_switch_hover(self, hovered: bool) -> None:
         if hovered != self.__switch_hovered:
-            self.__switch_hovered = hovered
+            self.__switch_hovered, self.__just_toggled = hovered, False
             self._repaint()
 
     def __handle_enter(self, _event=None) -> None:
@@ -218,6 +239,7 @@ class EpisodeRow(PaintedFrame):
         """Apaga el resaltado, lo pida esta fila o la que se enciende después."""
         if EpisodeRow.__hovered is self:
             EpisodeRow.__hovered = None
+        self.__switch_hovered = self.__just_toggled = False
         if not self.__is_lit() and self.winfo_exists():
             self.__set_background(Theme.TRANSPARENT)
 
