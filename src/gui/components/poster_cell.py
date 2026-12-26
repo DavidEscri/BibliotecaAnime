@@ -114,16 +114,7 @@ class PosterCell(PaintedFrame):
 
     def __measure_title(self) -> Tuple[int, int]:
         """:return: Ancho y alto del título, en píxeles."""
-        font, wrap = self._font_of(Theme.font(*Theme.T_UI)), self._px(self.__poster_size[0])
-        lines = self.__title.split("\n")
-        width = max(self._text_width(font, line) for line in lines)
-        if width <= wrap:
-            return width, len(lines) * self._line_height(font)
-        # Una palabra más ancha que el póster la parte Tk, y solo él sabe por dónde.
-        item = self._draw_text(0, 0, self.__title, font, Theme.TXT_2, wrap=wrap)
-        left, top, right, bottom = self._canvas.bbox(item)
-        self._canvas.delete(item)
-        return right + left, bottom + top
+        return self._text_size(self._font_of(Theme.font(*Theme.T_UI)), self.__title, self._px(self.__poster_size[0]))
 
     # ------------------------------------------------------------------
     # Dibujo

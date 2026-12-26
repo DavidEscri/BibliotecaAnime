@@ -225,3 +225,16 @@ class PaintedFrame(ctk.CTkFrame):
     def _draw_rectangle(self, x: int, y: int, width: int, height: int, fill: ColorToken) -> None:
         """Un rectángulo de esquinas rectas, sin redondear sus medidas."""
         self.__rectangle(x, y, x + width, y + height, self._tone(fill))
+
+    def _text_size(self, font: tuple, text: str, wrap: int) -> Tuple[int, int]:
+        """:return: Ancho y alto, en píxeles, de un texto partido en renglones de ``wrap`` como mucho."""
+        lines = text.split("\n")
+        width = max(self._text_width(font, line) for line in lines)
+        if width <= wrap:
+            return width, len(lines) * self._line_height(font)
+        # Lo que no cabe lo parte Tk, y solo él sabe por dónde.
+        item = self._canvas.create_text(0, 0, text=text, font=font, anchor="nw", width=wrap)
+        left, top, right, bottom = self._canvas.bbox(item)
+        self._canvas.delete(item)
+        # El recuadro lleva alrededor el sitio del cursor de escritura, igual por los dos lados.
+        return right + left, bottom + top
