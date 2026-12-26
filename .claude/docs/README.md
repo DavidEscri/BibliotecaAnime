@@ -55,7 +55,7 @@ Toda afirmación de comportamiento va marcada:
 | **Cualquier cosa** | [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) — 10 minutos que te ahorran un día |
 | **Cualquier cosa de la interfaz** | [06](06-gui-y-vistas.md) → trampas **16-21, 31-35 y 38-46** y reglas **R7, R8, R10-R13 y R20** (todas de CustomTkinter y de layout) → [11 §1 y §1b](11-playbooks.md) |
 | **Un componente compartido, o crear uno** | [06 §6](06-gui-y-vistas.md) → [11 §1b](11-playbooks.md) → [02](02-mapa-de-modulos.md) |
-| **Colores, medidas o tipografía** | [06 §1](06-gui-y-vistas.md) → `plan-rediseno/DISENO.md`, que es la especificación |
+| **Colores, medidas o tipografía** | [06 §1](06-gui-y-vistas.md) → `gui/theme.py`, que es donde mandan |
 | **Colocar widgets a mano (`place()`), calcular anchos** | trampas **16 y 17** y regla **R10** → [06 §6](06-gui-y-vistas.md) → [09 §6d](09-verificacion-y-pruebas.md) |
 | **Que algo se adapte al ancho de la ventana** | trampa **19** y regla **R12** → [06 §6](06-gui-y-vistas.md) (`PosterGrid`) → [09 §6f](09-verificacion-y-pruebas.md) |
 | **Pintar texto que viene de un proveedor** | regla **R13** → [06 §8](06-gui-y-vistas.md) → [09 §6g](09-verificacion-y-pruebas.md) |
@@ -65,11 +65,11 @@ Toda afirmación de comportamiento va marcada:
 | 🆕 **Cualquier cosa del manga** | [14](14-manga.md), por su tabla de entrada → trampas **38-46** y reglas **R28-R32** |
 | 🆕 **Una vista, un componente o una pieza de la ficha** | Sirven a **dos medios**: [01 I13](01-arquitectura.md) → [06 §0 y §8](06-gui-y-vistas.md). Compruébalo en los dos |
 | 🆕 **Temporadas, relacionados o franquicia** (`franchise_service.py`, `franchise_cards.py`) | [03 §15 y §16](03-flujos-de-ejecucion.md) → [05 §3, §3b y §5b](05-proveedores-y-scraping.md) → trampa **30** → [04 §1c](04-modelo-de-datos.md) → [07 §1d](07-concurrencia-e-hilos.md) |
-| 🆕 **Las pestañas de la ficha o «Te puede interesar»** | [06 §8](06-gui-y-vistas.md) → [03 §17](03-flujos-de-ejecucion.md) → trampas **32 y 36** y regla **R20** → `plan-050/DISENO-VISUAL.html`, el diseño aprobado |
+| 🆕 **Las pestañas de la ficha o «Te puede interesar»** | [06 §8](06-gui-y-vistas.md) → [03 §17](03-flujos-de-ejecucion.md) → trampas **32 y 36** y regla **R20** |
 | 🆕 **Cómo se construye o se conserva una vista** (`show_view`, firmas) | [06 §5](06-gui-y-vistas.md) → [03 §18](03-flujos-de-ejecucion.md) → trampas **34, 35, 37, 18 y 19** |
 | 🆕 **Crear widgets de CustomTkinter junto a hilos** | reglas **R20** y **R28** → [07 §1e](07-concurrencia-e-hilos.md) → **B18** ([12 §4](12-deuda-tecnica-y-roadmap.md)) |
 | **Abrir la ficha por un episodio concreto** | [03 §12](03-flujos-de-ejecucion.md) → [06 §8](06-gui-y-vistas.md) → trampas **6 y 13** y regla **R11** |
-| **El reproductor (`video_player.py`, el panel, la pantalla completa)** | [06 §12](06-gui-y-vistas.md) → [03 §13](03-flujos-de-ejecucion.md) → trampas **23-29** y reglas **R15, R18 y R24** → [07 §1b](07-concurrencia-e-hilos.md) → `plan-reproductor/DISENO-VISUAL.html`, que es el diseño aprobado |
+| **El reproductor (`video_player.py`, el panel, la pantalla completa)** | [06 §12](06-gui-y-vistas.md) → [03 §13](03-flujos-de-ejecucion.md) → trampas **23-29** y reglas **R15, R18 y R24** → [07 §1b](07-concurrencia-e-hilos.md) |
 | **Un hoster que dejó de verse dentro, o añadir uno** | [05 §9](05-proveedores-y-scraping.md) → trampa **22** → [11 §9](11-playbooks.md) → [09 §6h](09-verificacion-y-pruebas.md) |
 | **Que terminar un episodio marque algo en la biblioteca** | [03 §13](03-flujos-de-ejecucion.md) → trampas **24, 25, 7 y 13** |
 | **Abrir un anime guardado, o el proveedor de una fila** | [13 §8 y §14](13-selector-de-proveedor.md) → [04 §8](04-modelo-de-datos.md) → trampas **13, 14 y 15** y regla **R6** |

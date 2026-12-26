@@ -350,6 +350,8 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 
 | **B23** 🆕 | **AnimeFLV ha cerrado**, según el usuario (2026-12-24). Sigue registrado: quien lo tenga en su fila espera sus fallos (unos 10 s) antes de que conteste otro. En la biblioteca del usuario hay 12 filas suyas. **Decidido no tocarlo de momento** | `main_window.py`, `animeflv.py` |
 | **B26** 🆕 | **Con más de unas 250 obras en «Viendo» o 290 en «Pendientes» (200 y 235 al 125 %), las últimas no se alcanzan desplazando**: solo con el buscador. Tk no coloca nada más allá de 32 768 píxeles. Ya pasaba, pero antes la aplicación se rompía primero ([regla R34](10-invariantes-y-trampas.md)). Arreglo: correr las filas dentro de la lista, como hace `ChapterList`, y encadenarse al desplazamiento de la página | `row_cascade.py` |
+| **B28** 🆕 | **Con el desplegable en otro proveedor, abrir un anime cuya fila ya es de ese proveedor lo busca de nuevo por título**: dos peticiones de más con un identificador que valía, y sin aprovechar lo que trajo el refresco. `provider_for_saved_anime()` da por desviación cualquier diferencia con el de referencia, sin mirar la fila. 📖 Sin reproducir | `main_window.py`, `anime_window.py` (`open_saved_anime`) |
+| **B29** 🆕 | **Con un vídeo abierto la aplicación ocupa 520-640 MB, con picos de 730-770** ✅ (medido el 2026-11-11). Unos 200 son el búfer por defecto de mpv, 150 + 50 MiB. Con `demuxer_max_bytes` y `demuxer_max_back_bytes` en 32 y 16 MiB, ⚠️ se estiman 360-490. A cambio, retroceder más de un minuto volvería a pedir datos, y hay que probarlo con un hoster lento ([regla R15](10-invariantes-y-trampas.md)) | `video_player.py` (`mpv.MPV(…)`) |
 
 > **B14 — por qué no es urgente.** Con zilla **o** MP4Upload en AnimeAV1, y Desu **o** Magi en
 > JKAnime, todo episodio muestreado se veía dentro. Lo que más valdría es un **segundo hoster por
@@ -375,6 +377,14 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 | ~~**C13**~~ | ~~**Dos funciones con la misma regla de sello.**~~ ✅ **Cerrada el 2026-10-29**: ver [§4 → Resuelto](#-resuelto) | `anime_window.py` (`library_status`), `searchAnimes.py` |
 | **C14** 🆕 | **Plegar y desplegar la barra deja el bloque «Proveedor» 16 px más arriba**: `__apply_collapsed_layout()` no repone su `pady` | `sidebar.py` |
 | **C15** 🆕 | **Los ficheros y las clases de las vistas se siguen llamando `…Anime…`**, aunque sirven para los dos medios | `gui/sidebarButtons/` |
+| **C16** 🆕 | **El `.exe` lleva 3,7 MB que no usa**: `datas` empaqueta entera `resources/images/utils`, con las cuatro capturas del `README.md` y los cuatro PNG `viendo_*` y `pendientes_*` | `MiBibliotecaAnime.spec` |
+| **C17** 🆕 | **Restos menores de identidad y código muerto**: `get_anime_by_genre_and_order()` no lo llama nadie; `from_anime_info()` guarda el id sin `str()`, cuando las consultas sí lo convierten; y `persistence_poster_url` sale de la ficha, no de la fila, aunque el docstring de la clase dice lo contrario | `animesPersistence.py`, `anime_window.py` |
+| **C18** 🆕 | **Nada limpia `resources/DB/backups/`**: crece una copia por migración. Tampoco los pósters huérfanos anteriores a B7 (eran 9 el 2026-10-30; sin volver a contar) | `sqlite.py` (`backup_db`), `utils.py` |
+| **C19** 🆕 | **La caché de páginas de `FranchiseService` no tiene tope** en toda la sesión: decenas de KB por ficha recorrida | `franchise_service.py` |
+
+> **Ya medido, y no compensa** ✅ (2026-11-11): cambiar `html.parser` por `lxml` (parsear cuesta 7-25 ms, en un hilo), menos hilos para los
+> pósters, dibujar los glifos a menos de 8x (55 ms una vez por sesión) y aplazar el trabajo de fondo del arranque, que no le quita tiempo a
+> Tk. Los dos bucles de CustomTkinter que vigilan el tema y el DPI gastan un 0,7 % de un núcleo en reposo; tocarlos es tocar la librería.
 
 > **C10 — el árbol de directorios del `README.md`** ✅ **cerrado el 2026-08-18**. El 2026-08-17 se
 > corrigieron los reclamos falsos (calificaciones, «dropeado», «100 % offline») y quedó pendiente el
@@ -518,10 +528,10 @@ Roadmap declarado en `.claude/CLAUDE.md` y en el `README.md`. *(Revisada el 2026
 | ~~**Calificación personal en favoritos + ordenar por ella**~~ | ✅ **Hecho el 2026-08-20/21**, fase 5 del rediseño: columna `rating` (0-10) en `ANIMES`, `RatingStars` y orden «Mi calificación» / título persistido en `USER_SETTINGS` | — | [04 §3b](04-modelo-de-datos.md), [06](06-gui-y-vistas.md) |
 | ~~**Paginar favoritos/viendo/pendientes/finalizados de 10 en 10**~~ | ✅ **Hecho con el rediseño (fases 2, 5 y 6)**, y no de 10 en 10: desde el 2026-09-02 la página es `columnas × ROWS_PER_PAGE` (2 filas llenas), con `PosterGrid` + `Pager`. «Viendo» y «Pendientes» son cascadas y no paginan | — | [06](06-gui-y-vistas.md) |
 | ~~**«Viendo» en cascada con el último capítulo visto**~~ | ✅ **Hecho el 2026-08-20**, fase 3 del rediseño: `AnimeRow` + `SidePanel`; desde el 2026-09-01 su botón abre la ficha **por ese episodio** | — | [06](06-gui-y-vistas.md), [03 §12](03-flujos-de-ejecucion.md) |
-| ~~**Rediseño completo de la interfaz**~~ | ✅ **Hecho entre el 2026-08-20 y el 2026-08-21**, en 9 fases (`plan-rediseno/`). No estaba en la lista: se cruzó por delante y cerró las cinco filas anteriores | — | todos los de la GUI |
-| ~~**Reproducir los episodios dentro de la aplicación**~~ | ✅ **Hecho entre el 2026-09-23 y el 2026-10-20**, en 7 fases (`plan-reproductor/`). Deja **B14** y **C12** | — | [05 §9](05-proveedores-y-scraping.md), [06 §12](06-gui-y-vistas.md), [03 §13](03-flujos-de-ejecucion.md) |
+| ~~**Rediseño completo de la interfaz**~~ | ✅ **Hecho entre el 2026-08-20 y el 2026-08-21**, en 9 fases. No estaba en la lista: se cruzó por delante y cerró las cinco filas anteriores | — | todos los de la GUI |
+| ~~**Reproducir los episodios dentro de la aplicación**~~ | ✅ **Hecho entre el 2026-09-23 y el 2026-10-20**, en 7 fases. Deja **B14** y **C12** | — | [05 §9](05-proveedores-y-scraping.md), [06 §12](06-gui-y-vistas.md), [03 §13](03-flujos-de-ejecucion.md) |
 | ~~**Bloque «Si te ha gustado X…» (4 animes del mismo género)**~~ | ✅ **Hecho el 2026-10-28** (0.5.0, fase 4): pestaña «Te puede interesar» de la ficha, una búsqueda por género **del proveedor** al abrirla, `PosterGrid` con sello. Sin recomendaciones de fuera (AniList, Jikan). 🆕 Desde el 2026-12-25 AniList dice **por qué géneros** buscar, no qué recomendar | — | [03 §17](03-flujos-de-ejecucion.md), [06 §8](06-gui-y-vistas.md) |
-| ~~**Temporadas y relacionados en la ficha**~~ | ✅ **Hecho el 2026-10-28** (0.5.0, fases 1-3; `plan-050/`): `RelatedAnime` y formato en los proveedores, `FranchiseService`, pestañas, carrusel, «← Volver a …» y la tarjeta de fin con la secuela. No estaba en la lista. Las relaciones **no se persisten** | — | [04 §1c](04-modelo-de-datos.md), [05 §3 y §3b](05-proveedores-y-scraping.md), [03 §15-§16](03-flujos-de-ejecucion.md), [06 §8](06-gui-y-vistas.md) |
+| ~~**Temporadas y relacionados en la ficha**~~ | ✅ **Hecho el 2026-10-28** (0.5.0, fases 1-3): `RelatedAnime` y formato en los proveedores, `FranchiseService`, pestañas, carrusel, «← Volver a …» y la tarjeta de fin con la secuela. No estaba en la lista. Las relaciones **no se persisten** | — | [04 §1c](04-modelo-de-datos.md), [05 §3 y §3b](05-proveedores-y-scraping.md), [03 §15-§16](03-flujos-de-ejecucion.md), [06 §8](06-gui-y-vistas.md) |
 | **Aviso de «nueva temporada» en lo finalizado** (P5, **aparcado**) | `FranchiseService` ya sabe recorrer la línea; faltaría lanzarlo para las filas de «Finalizados» (¿al entrar?, ¿con tope?) y pintar el aviso en la rejilla. 🔴 **Regla ya fijada por el usuario el 2026-10-28**: **no avisar si esa temporada ya está en la biblioteca**, en cualquier estado | decidir cuándo se pide (son peticiones que el usuario no ha pedido) | [03 §15](03-flujos-de-ejecucion.md), [06](06-gui-y-vistas.md) |
 | ~~**Convivencia anime + manga**~~ | ✅ **Hecha el 2026-12-24** (0.6.0, `plan-manga/`): tipos y gestor propios sobre una base común, `DB_Mangas.db`, las mismas vistas y piezas de ficha, un lector dentro de la aplicación y el cruce entre los dos medios | — | **[14](14-manga.md)** |
 | ~~**Nuevos lanzamientos a dos columnas**~~ · ~~**Filtro Animes/Mangas/Ambos**~~ · ~~**Desplegable global en la esquina**~~ | ⏭️ **Descartados por el usuario el 2026-12-22**: se cambia de medio en el título de la barra, y lo de los dos juntos será la pantalla «Inicio» | — | [14 §4.4](14-manga.md) |
@@ -532,6 +542,8 @@ Roadmap declarado en `.claude/CLAUDE.md` y en el `README.md`. *(Revisada el 2026
 | ~~**Integrar JKAnime**~~ | ✅ **Hecho el 2026-08-06**: `jkanime.py` (nuevo, v0.1), `main_window.py`, `MiBibliotecaAnime.spec` | — | **[05 §3b](05-proveedores-y-scraping.md)**, [02](02-mapa-de-modulos.md) |
 | **Integrar MonosChinos2, TioAnime** | `APIs/anime/<sitio>/` nuevos, miembro nuevo en `AnimeProviderId`, registro en `main_window.py` y `hiddenimports` del `.spec`; si sus hosters no los cubre `APIs/resolvers/`, abrirán el navegador | ninguno — sigue mitigando R2 | [05](05-proveedores-y-scraping.md), [11 §3](11-playbooks.md) |
 | ~~**Proveedores de manga**~~ | ✅ **Seis, el 2026-12-24** (0.6.0) | — | [14 §1](14-manga.md) |
+| **Exportar e importar la biblioteca** *(idea, sin decidir)* | `AnimeRecord` ya se puede serializar. La biblioteca no tiene copia: `backups/` solo se llena al migrar | ninguno | [04](04-modelo-de-datos.md) |
+| **Registro en un fichero en vez de `print`** *(idea, sin decidir)* | En el `.exe`, con `console=False`, se pierde todo diagnóstico | ninguno | [08](08-convenciones-y-estilo.md) |
 | **Capítulo de manga por el que continuar tras el anime** | Falta **un dato**, en qué capítulo acaba cada temporada; lo publica MangaUpdates. Lo demás está | ninguno | [14 §6.9](14-manga.md) |
 
 ### Orden sugerido
@@ -559,12 +571,12 @@ que la lista avanza.**
    del plan del reproductor, que la necesitaba antes de añadir una **segunda** petición en el mismo
    punto (la resolución del medio).
 4b. ~~**Reproducir dentro de la aplicación**~~ — ✅ **hecho entre el 2026-09-23 y el 2026-10-20**, en
-   7 fases (`plan-reproductor/`). No estaba en esta lista: se cruzó
+   7 fases. No estaba en esta lista: se cruzó
    por delante, igual que el rediseño. Deja **B14** (hosters sin resolver) y **C12** (la DLL fuera del
    repo), y fuera de alcance a propósito: **recordar el minuto donde lo dejaste** (una columna más en
    `ANIMES`, no pedida) y elegir calidad o subtítulos (los playlists no ofrecen alternativas).
 4c. ~~**Versión 0.5.0: temporadas, relacionados, «Te puede interesar» y B13**~~ — ✅ **hecha el
-   2026-10-28**, en 6 fases (`plan-050/`). Deja **B18** (17 widgets sin `font=`), **C13** y el aviso de
+   2026-10-28**, en 6 fases. Deja **B18** (17 widgets sin `font=`), **C13** y el aviso de
    nueva temporada (**P5**, aparcado con su regla). **B18 y C13 se cerraron el 2026-10-29**, antes de
    publicarla, en `release/0.5.0`.
 5. ~~**La convivencia anime/manga**~~ — ✅ **hecha entre el 2026-12-21 y el 2026-12-24** (0.6.0), y «Inicio», el

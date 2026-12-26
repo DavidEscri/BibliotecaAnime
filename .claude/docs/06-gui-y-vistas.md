@@ -8,13 +8,9 @@
 
 Procedencia: ✅ verificado en ejecución (arranque real de la GUI) · 📖 leído en código · ⚠️ sin verificar.
 
-> La **especificación** visual —tokens, medidas, reglas de composición— vive en
-> `.claude/plan-rediseno/DISENO.md`, y el histórico de por qué cada
-> cosa es como es, en `ESTADO.md`. Este documento describe **el código
-> que resultó**, no el diseño.
->
-> El **reproductor** tiene su propio diseño aprobado —`plan-reproductor/DISENO-VISUAL.html`, 2026-09-23—
-> y su histórico en `plan-reproductor/ESTADO.md`, tabla de *Decisiones*.
+> Los tokens y las medidas mandan en `gui/theme.py`. Los diseños que aprobó el usuario y el porqué de cada decisión
+> siguen en el historial de git: `git show bdf82ae^:.claude/plan-rediseno/DISENO.md` (y `ESTADO.md`) y, del reproductor,
+> `git show bdf82ae^:.claude/plan-reproductor/DISENO-VISUAL.html` (y `ESTADO.md`).
 
 ---
 
@@ -653,7 +649,7 @@ botón de orden dice **el orden que llega del proveedor**: no es el mismo en tod
 
 ### Pestañas, temporadas y «Te puede interesar» 🆕 *(2026-10-28, versión 0.5.0)*
 
-Diseño aprobado en `plan-050/DISENO-VISUAL.html` (decisiones P1-P8 del usuario); flujos con su hilo
+Diseño aprobado por el usuario; flujos con su hilo
 en [03 §16 y §17](03-flujos-de-ejecucion.md).
 
 🔴 **Abrir una ficha no sale más a la red que antes.** Todo lo nuevo que pide algo lo pide **al
@@ -719,7 +715,7 @@ pestaña; vale también para volver al otro medio.
 **Tarjeta de fin** (§12): al terminar el **último** episodio de una temporada con secuela, «Era el
 último episodio. Sigue con «X».» y el botón «Empezar X», que abre la secuela por el episodio 1.
 
-**Lo que no se hizo como en la maqueta** (anotado en `plan-050/ESTADO.md`): sin teclado en las
+**Lo que no se hizo como en la maqueta**: sin teclado en las
 pestañas (un `CTkFrame` no toma el foco), pestañas no fijas al desplazar (no se puede dentro del
 `CTkScrollableFrame`), tarjetas de 300 px en vez de 260 (el texto no cabía) y «Cargando» sin el aro
 animado.

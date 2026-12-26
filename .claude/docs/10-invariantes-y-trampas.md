@@ -568,7 +568,7 @@ atarlas con `tkinter.Misc.bind(marco, …)`.
 ## Reproductor in-app
 
 Lo que tienen en común casi todas: **fallan cayendo al navegador**, que es la degradación
-diseñada (`plan-reproductor/README.md`, regla 2). Así que el
+diseñada. Así que el
 síntoma típico **no** es un error, sino «este servidor se abre fuera cuando debería verse aquí», y
 eso se confunde fácilmente con que el hoster haya cambiado. Antes de tocar un resolutor, descarta
 las de este apartado y las cabeceras de cada hoster, que son cosa del sitio y están en

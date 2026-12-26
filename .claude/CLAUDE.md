@@ -291,8 +291,7 @@ Para añadir una columna o una tabla → `docs/11 §2` y `§2b`. **La migración
 
 ### 3. GUI (`src/gui/`)
 
-**Rediseñada por completo entre el 2026-08-20 y el 2026-08-21** (plan de 9 fases en
-`.claude/plan-rediseno/`). La GUI pasó de 1 800 a **6 800** líneas y ganó
+**Rediseñada por completo entre el 2026-08-20 y el 2026-08-21** (9 fases). La GUI pasó de 1 800 a **6 800** líneas y ganó
 dos piezas que antes no existían:
 
 - **`gui/theme.py`** — `Theme` (los tokens de color en tuplas `(claro, oscuro)` + tipografía) y
@@ -535,8 +534,7 @@ línea «◀ Temporada anterior · Temporada siguiente ▶» y las pestañas se 
   era del otro medio.
 - Al terminar el **último** episodio de una temporada con secuela, la tarjeta de fin ofrece **«Empezar <secuela>»**.
 
-Detalle en [`docs/06 §8`](docs/06-gui-y-vistas.md) y [`docs/03 §16 y §17`](docs/03-flujos-de-ejecucion.md); diseño
-aprobado en `.claude/plan-050/DISENO-VISUAL.html`.
+Detalle en [`docs/06 §8`](docs/06-gui-y-vistas.md) y [`docs/03 §16 y §17`](docs/03-flujos-de-ejecucion.md).
 
 🔴 **La sinopsis se normaliza al pintar, no al raspar** (2026-09-02). `wraplength` se recalcula en
 cada `<Configure>` desde el rediseño, pero **no puede deshacer un `\n` que traiga el texto**: Tk lo
@@ -607,9 +605,7 @@ cambiar un estado, `sync_saved_posters_async()` relee la fila en un hilo y deja 
 carpetas de sus estados activos y solo en ésas, porque la BD mueve estados por su cuenta (quitar de
 «Finalizados» lo pasa a «Pendientes»). Quien cambie un estado desde otro sitio tiene que llamarla.
 
-**El reproductor acoplado** (2026-09-24 a 2026-10-20, plan de 7 fases en
-`.claude/plan-reproductor/`; aspecto en
-`DISENO-VISUAL.html`, el diseño aprobado):
+**El reproductor acoplado** (2026-09-24 a 2026-10-20):
 
 - **Pulsar un servidor ya no es `webbrowser.open()`.** `__play_video()` monta el panel si hace falta,
   enseña «Cargando», resuelve en un hilo daemon y carga el medio en `VideoPlayer`. Si no hay
@@ -828,16 +824,16 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
 **El orden lo fija el usuario y no se reinterpreta.** La historia de lo hecho, con sus decisiones, en
 [`docs/12 §6`](docs/12-deuda-tecnica-y-roadmap.md); aquí, en una línea por hito:
 
-| Cuándo | Qué | Plan |
+| Cuándo | Qué | Detalle |
 |---|---|---|
 | 2026-08-06 | JKAnime, y el pin del proveedor | — |
 | 2026-08-16 | Columna `provider_id`, mudar una fila de sitio y aviso de duplicado | [`docs/13 §14`](docs/13-selector-de-proveedor.md) |
-| 2026-08-21 | Rediseño completo de la interfaz | `plan-rediseno/` |
-| 2026-10-20 | Los episodios, dentro de la aplicación | `plan-reproductor/` |
-| 2026-10-28 | 0.5.0: temporadas y relacionados, «Te puede interesar» y vistas conservadas | `plan-050/` |
-| 2026-12-24 | **0.6.0: leer manga en la aplicación**, y el cruce entre anime y manga | `plan-manga/` |
-| 2026-12-25 | **0.7.0: «Inicio»**, el arranque sin esperar a la red, y apartar lo explícito que LeerCapitulo no marca | `plan-manga/`, cerrado |
-| 2026-12-25 | **0.8.0: «Te puede interesar» por lo que caracteriza a la obra** y por tipo de manga, y el orden de «Buscar» en AnimeAV1 | `plan-generos/` |
+| 2026-08-21 | Rediseño completo de la interfaz | [`docs/06`](docs/06-gui-y-vistas.md) |
+| 2026-10-20 | Los episodios, dentro de la aplicación | [`docs/06 §12`](docs/06-gui-y-vistas.md) |
+| 2026-10-28 | 0.5.0: temporadas y relacionados, «Te puede interesar» y vistas conservadas | [`docs/06 §5 y §8`](docs/06-gui-y-vistas.md) |
+| 2026-12-24 | **0.6.0: leer manga en la aplicación**, y el cruce entre anime y manga | [`docs/14`](docs/14-manga.md) |
+| 2026-12-25 | **0.7.0: «Inicio»**, el arranque sin esperar a la red, y apartar lo explícito que LeerCapitulo no marca | [`docs/14 §7 y §1.11`](docs/14-manga.md) |
+| 2026-12-25 | **0.8.0: «Te puede interesar» por lo que caracteriza a la obra** y por tipo de manga, y el orden de «Buscar» en AnimeAV1 | [`docs/03 §17`](docs/03-flujos-de-ejecucion.md) |
 | 2026-12-25 | **0.8.1**: solo correcciones (B21, B22, B24 y B25) | — |
 | 2026-12-26 | **0.8.2: la interfaz va de 2 a 4 veces más rápida**, y de 9 a 45 en «Viendo» y «Pendientes» con bibliotecas grandes | reglas [R33 y R34](docs/10-invariantes-y-trampas.md) |
 
@@ -867,6 +863,10 @@ contra los sitios reales, vive en [`.claude/docs/`](docs/README.md).
 
 Guía de colaboración (cómo plantear una tarea en este repo, qué asumo por defecto y qué palancas
 cambian mi comportamiento): [`.claude/COMO-PEDIR-TAREAS.md`](COMO-PEDIR-TAREAS.md).
+
+🔴 **En `.claude/` solo son permanentes, y van en git, este fichero, `COMO-PEDIR-TAREAS.md` y `docs/`.** Lo demás —planes, informes,
+medidas— es temporal y se borra al cerrarse: lo que haya que recordar se pasa antes a `docs/`, que no puede apoyarse en ello. La
+excepción es el arnés de pruebas, `plan-manga/arnes/`, con los datos que lee ([`docs/09 §6n`](docs/09-verificacion-y-pruebas.md)).
 
 **Antes de tocar cualquier cosa, lee [`docs/10-invariantes-y-trampas.md`](docs/10-invariantes-y-trampas.md)**
 — **46** trampas con su síntoma observable y **34** reglas que sostienen arreglos. Lo que no es

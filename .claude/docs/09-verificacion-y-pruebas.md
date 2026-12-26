@@ -937,7 +937,7 @@ ventana no lo cambia: la prueba sale verde sin probar nada—; `geometry(f"{w}x{
 
 ## 6l. El arnés de la 0.5.0: ficha, pestañas y vistas sin castigar a los sitios *(2026-10-28)*
 
-Con el que se verificaron las fases 3-5 del plan `plan-050/`. Resuelve tres problemas que la prueba
+Con el que se verificaron las fases 3-5 de la 0.5.0. Resuelve tres problemas que la prueba
 de humo de §6 no resuelve: un arranque normal hace **decenas de peticiones** ajenas a lo que se mide
 (estrenos, precarga, `EpisodeRefresher`), el coste de abrir la ficha se mueve **15-30 ms** entre
 arranques, y lo nuevo de la 0.5.0 tiene caminos que en vivo casi nunca salen (segunda página, fallo,
