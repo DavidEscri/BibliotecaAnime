@@ -566,7 +566,7 @@ y **solo pinta la última**.
 
 ## 8. `AnimeWindowViewer` — sigue sin ser una ventana
 
-📖 `gui/anime_window.py` (**2 888** líneas). Reemplaza el contenido de `content_frame`. Desde la 0.6.0 **compone piezas**
+📖 `gui/anime_window.py` (**2 769** líneas). Reemplaza el contenido de `content_frame`. Desde la 0.6.0 **compone piezas**
 de `gui/components/`, las mismas que la ficha de manga (`gui/manga/manga_window.py`).
 
 **Disposición**: «← Volver a …» si se viene de otra ficha; la carátula de 248 × 372 con los estados encima; título,

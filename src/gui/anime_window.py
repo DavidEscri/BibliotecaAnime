@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_window.py"
-__version__ = "0.26"
+__version__ = "0.27"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Ficha de detalle de un anime: la pantalla desde la que se ve un episodio.
@@ -681,11 +681,13 @@ class AnimeWindowViewer:
                 print(f"Anotado el proveedor {self.persistence_provider_id.value} "
                       f"para {self.persistence_anime_id}")
                 self.__saved_provider_id = self.persistence_provider_id
-        # Sin episodios es que el proveedor no los ha dado: los guardados siguen valiendo.
-        if self.anime_info.episodes and len(anime_record.episodes) != len(self.anime_info.episodes):
-            self.main_window.animes_persistence.update_anime_episodes(self.persistence_anime_id, self.anime_info.episodes)
+        # Los episodios de otro proveedor no son los de la fila: ni se guardan ni se dan por conocidos.
+        # Y sin episodios es que el proveedor no los ha dado: los guardados siguen valiendo.
+        own_episodes = self.anime_info.episodes if self.provider_id == self.__saved_provider_id else []
+        if own_episodes and len(anime_record.episodes) != len(own_episodes):
+            self.main_window.animes_persistence.update_anime_episodes(self.persistence_anime_id, own_episodes)
         self.main_window.episode_news.mark_seen(
-            self.persistence_anime_id, [*anime_record.episodes, *(episode.id for episode in self.anime_info.episodes or [])])
+            self.persistence_anime_id, [*anime_record.episodes, *(episode.id for episode in own_episodes)])
         for status in self.__status_state:
             self.__status_state[status] = bool(getattr(anime_record, status.value))
 

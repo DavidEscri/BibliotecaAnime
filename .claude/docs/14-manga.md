@@ -898,7 +898,7 @@ La ✕ sale en lo empezado **sin guardar**: `set_resume_hidden()`, que no borra 
 - **Manga**: los números mayores que `seen_until` y sin leer.
 - **Anime**: `seen_anime_episodes`, en `USER_SETTINGS`: el **último número de episodio** que había al abrir la ficha, por `anime_id`. `DB_Animes.db` no se toca.
 - 🔴 De un anime del que no se sabe nada, lo que hay hoy **se da por conocido** (`note_known()`), y hay que anotarlo **antes** de refrescarlo. Por eso la primera vez no se anuncia nada, ni al mudar una fila a otro sitio.
-- Lo que deja de seguirse se olvida. Abrir la ficha lo apaga (`mark_seen()`).
+- Lo que deja de seguirse se olvida. Abrir la ficha lo apaga (`mark_seen()`), pero los episodios de otro proveedor no cuentan.
 
 ### 7.5 · Nada se mueve
 

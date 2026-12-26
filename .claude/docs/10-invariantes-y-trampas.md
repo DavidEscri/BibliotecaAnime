@@ -330,6 +330,11 @@ AnimeAV1 y `one-piece-tv` en AnimeFLV.
 `download/move_anime_poster_by_status` y a `sync_saved_posters_async` usa `self.persistence_anime_id` o
 `self.__persistence_anime_info()`. Nunca `self.anime_info` a secas.
 
+🔴 **Y no basta con la clave: los episodios también son de quien sirve la ficha.** Solo se guardan, y solo se dan por
+conocidos para los avisos (`mark_seen()`), si `provider_id` es el de la fila. ✅ Sin esa condición, un sitio con menos
+episodios dejaba «1176 de 1176» en «Viendo», y uno con más se tragaba el aviso del siguiente. También pasa sin tocar el
+desplegable, por *fallback*. Una fila de un sitio caído no se pone al día hasta mudarla con «Actualizar a …».
+
 **Síntoma si se incumple**: pulsas «Añadir a favoritos» y el anime aparece **dos veces** en la vista
 de favoritos, con dos pósters en disco; o pulsas «Eliminar de favoritos» y no desaparece, porque se ha
 desmarcado una fila distinta de la que ve la vista.
