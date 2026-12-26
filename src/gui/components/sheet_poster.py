@@ -11,6 +11,7 @@ from typing import Callable, Optional, Tuple
 import customtkinter as ctk
 from PIL import Image
 
+from gui.components.cover_motion import fade_label, image_for
 from gui.theme import Metrics, Theme
 from utils.threads import start_thread
 from utils.utils import round_image
@@ -44,8 +45,9 @@ class SheetPoster(ctk.CTkLabel):
     def __show(self, poster: Image.Image) -> None:
         # La ficha puede haberse cerrado mientras llegaba.
         if self.winfo_exists():
-            self.configure(image=round_image(poster, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER))
-            self.on_image()
+            before = image_for(self.cget("image"), 0 if ctk.get_appearance_mode() == "Light" else 1, Metrics.SHEET_POSTER)
+            fade_label(self, before, round_image(poster, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER),
+                       on_end=self.on_image)
 
     def corner(self, side: int) -> Tuple[Image.Image, Image.Image]:
         """:return: El cuadrado de su esquina superior derecha tal como se ve en el tema claro y en el oscuro.

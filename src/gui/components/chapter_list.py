@@ -24,6 +24,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageTk
 
+from gui.animation import HOVER_MS, SWITCH_MS, animator, cascade_delay, mix
 from gui.theme import ANIME_ACCENT, Accent, ColorToken, Metrics, Theme
 
 #: Medidas de una fila, a escala 1.
@@ -45,6 +46,9 @@ BOTTOM_GAP = 24
 TOP_GAP = 12
 
 _SUPERSAMPLE = 4
+#: En cuántos pasos se enciende el fondo de una fila y se desliza un interruptor. Cada uno es una imagen, que se dibuja una vez.
+_HOVER_LEVELS = 8
+_SWITCH_LEVELS = 10
 
 
 @dataclass(frozen=True)
@@ -115,6 +119,13 @@ class ChapterList(ctk.CTkFrame):
         self.__offset = 0
         self.__slots: List[_Slot] = []
         self.__images: Dict[str, ImageTk.PhotoImage] = {}
+        #: El fondo de una fila bajo el ratón, sin pasar a Tk, para sacar de él los pasos intermedios.
+        self.__hover_plate: Optional[Image.Image] = None
+        #: Lo que está a medio cambiar, de 0 a 1: el fondo de una fila, por su índice, y el interruptor de un capítulo, por su clave.
+        self.__lit: Dict[int, float] = {}
+        self.__switching: Dict[str, float] = {}
+        #: El capítulo cuyo interruptor se ha pulsado: los demás se mueven detrás de él.
+        self.__toggled: Optional[str] = None
         self.__hovered: Optional[int] = None
         #: Fila elegida con el teclado, y clave de la que se quiere destacar.
         self.__cursor: Optional[int] = None
@@ -154,7 +165,9 @@ class ChapterList(ctk.CTkFrame):
         if rows == self.__rows:
             return
         anchor = None if to_top or not self.__offset else self.__anchor()
+        moved = self.__switches_to_move(rows)
         self.__rows = rows
+        self.__lit.clear()
         self.__hovered = self.__cursor = None
         self.__measure()
         offset = 0
@@ -165,6 +178,7 @@ class ChapterList(ctk.CTkFrame):
         self.__offset = min(max(0, offset), self.max_offset)
         self.__paint(everything=True)
         self.__scroll.refresh()
+        self.__move_switches(moved)
 
     def has_key(self, key: str) -> bool:
         return self.__index_of(key) is not None
@@ -342,11 +356,10 @@ class ChapterList(ctk.CTkFrame):
         caption_w = Theme.font(*Theme.T_UI).measure("Leído")
         self.__switch_x = width - self.__px(ROW_PAD_X + caption_w + SWITCH_GAP + SWITCH_SIZE[0])
         size = (width, self.__px(ROW_H) - 1)
+        self.__hover_plate = self.__plate(size, Theme.CARD_HOVER)
         self.__images = {
-            "hover":   self.__photo(self.__plate(size, Theme.CARD_HOVER)),
-            "current": self.__photo(self.__plate(size, Theme.CARD)),
-            "on":      self.__photo(self.__switch(True)),
-            "off":     self.__photo(self.__switch(False)),
+            f"hover{_HOVER_LEVELS}": self.__photo(self.__hover_plate),
+            "current":               self.__photo(self.__plate(size, Theme.CARD)),
         }
         self.__measure()
         if anchor is not None:
@@ -364,18 +377,36 @@ class ChapterList(ctk.CTkFrame):
                                                 radius=self.__px(ROW_RADIUS) * _SUPERSAMPLE, fill=self.__tone(fill))
         return image.resize(size, Image.LANCZOS)
 
-    def __switch(self, is_on: bool) -> Image.Image:
-        """El interruptor, como el de las filas de episodios."""
+    def __hover_image(self, level: float) -> ImageTk.PhotoImage:
+        """:return: El fondo de una fila encendido hasta un punto, de 0 a 1."""
+        step = round(level * _HOVER_LEVELS)
+        key = f"hover{step}"
+        if key not in self.__images:
+            faded = self.__hover_plate.copy()
+            faded.putalpha(faded.getchannel("A").point(lambda alpha: alpha * step // _HOVER_LEVELS))
+            self.__images[key] = self.__photo(faded)
+        return self.__images[key]
+
+    def __switch_image(self, position: float) -> ImageTk.PhotoImage:
+        """:return: El interruptor con el botón en un punto, de 0, apagado, a 1."""
+        step = round(position * _SWITCH_LEVELS)
+        key = f"switch{step}"
+        if key not in self.__images:
+            self.__images[key] = self.__photo(self.__switch(step / _SWITCH_LEVELS))
+        return self.__images[key]
+
+    def __switch(self, position: float) -> Image.Image:
+        """El interruptor, como el de las filas de episodios, con el botón entre 0, apagado, y 1."""
         width, height = (self.__px(side) * _SUPERSAMPLE for side in SWITCH_SIZE)
         image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         draw = ImageDraw.Draw(image)
         draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=height // 2,
-                               fill=self.__tone(self.__accent.base if is_on else Theme.LINE))
+                               fill=mix(self.__tone(Theme.LINE), self.__tone(self.__accent.base), position))
         margin = self.__px(3) * _SUPERSAMPLE
         side = height - 2 * margin
-        left = width - margin - side if is_on else margin
+        left = margin + (width - 2 * margin - side) * position
         draw.ellipse((left, margin, left + side, margin + side),
-                     fill=self.__tone(self.__accent.ink if is_on else Theme.TXT_3))
+                     fill=mix(self.__tone(Theme.TXT_3), self.__tone(self.__accent.ink), position))
         return image.resize((width // _SUPERSAMPLE, height // _SUPERSAMPLE), Image.LANCZOS)
 
     def __new_slot(self) -> _Slot:
@@ -447,7 +478,7 @@ class ChapterList(ctk.CTkFrame):
         canvas.itemconfigure(slot.note, text=note, state="normal", font=self.__font(Theme.T_UI[0], row.is_note_strong),
                              fill=self.__tone(self.__accent.base if row.is_note_strong else Theme.TXT_3))
         canvas.coords(slot.switch, self.__switch_x, middle)
-        canvas.itemconfigure(slot.switch, image=self.__images["on" if row.is_read else "off"], state="normal")
+        canvas.itemconfigure(slot.switch, image=self.__switch_image(self.__switching.get(row.key, float(row.is_read))), state="normal")
         canvas.coords(slot.caption, self.__switch_x + self.__px(SWITCH_SIZE[0] + SWITCH_GAP), middle)
         canvas.itemconfigure(slot.caption, state="normal")
         canvas.coords(slot.back, 0, top)
@@ -458,8 +489,12 @@ class ChapterList(ctk.CTkFrame):
         row = self.__rows[slot.index]
         name = ("" if isinstance(row, GapRow) else "hover" if slot.index in (self.__hovered, self.__cursor)
                 else "current" if row.key == self.__current else "")
-        if name:
+        # La destacada ya tiene fondo: pasa de uno a otro sin apagarse entre medias.
+        level = self.__lit.get(slot.index) if isinstance(row, ChapterRow) and row.key != self.__current else None
+        if name == "current":
             self.__canvas.itemconfigure(slot.back, image=self.__images[name], state="normal")
+        elif name or level:
+            self.__canvas.itemconfigure(slot.back, image=self.__hover_image(1.0 if level is None else level), state="normal")
         else:
             self.__canvas.itemconfigure(slot.back, state="hidden")
 
@@ -495,7 +530,24 @@ class ChapterList(ctk.CTkFrame):
             return
         previous, self.__hovered = self.__hovered, index
         self.__canvas.configure(cursor="hand2" if index is not None else "")
-        self.__repaint_backs(previous, index)
+        self.__fade_back(previous, 0.0)
+        self.__fade_back(index, 1.0)
+
+    def __fade_back(self, index: Optional[int], end: float) -> None:
+        """Enciende o apaga poco a poco el fondo de una fila."""
+        if index is None:
+            return
+        start = self.__lit.get(index, 1.0 - end)
+
+        def _step(t: float) -> None:
+            if t < 1:
+                self.__lit[index] = start + (end - start) * t
+            else:
+                self.__lit.pop(index, None)
+            self.__repaint_backs(index)
+
+        self.__lit[index] = start
+        animator.run(self, f"back{index}", HOVER_MS, _step)
 
     def __repaint_backs(self, *indexes: Optional[int]) -> None:
         for slot in self.__slots:
@@ -520,7 +572,43 @@ class ChapterList(ctk.CTkFrame):
 
     def __toggle_row(self, index: int) -> None:
         row = self.__rows[index]
+        self.__toggled = row.key
         self.__on_toggle(row.key, not row.is_read)
+        self.__toggled = None
+
+    def __switches_to_move(self, rows: Sequence[Row]) -> List[str]:
+        """Prepara los interruptores a la vista que cambian con unas filas nuevas, para que sigan donde estaban.
+
+        :return: Sus claves, desde el más cercano al que se ha pulsado.
+        """
+        shown = {self.__rows[slot.index].key: slot.index for slot in self.__slots
+                 if slot.index >= 0 and isinstance(self.__rows[slot.index], ChapterRow)}
+        read = {row.key: row.is_read for row in rows if isinstance(row, ChapterRow) and row.key in shown}
+        moved = [key for key, index in shown.items() if key in read and read[key] != self.__rows[index].is_read]
+        for key in moved:
+            self.__switching.setdefault(key, float(not read[key]))
+        origin = shown.get(self.__toggled, min(shown.values(), default=0))
+        return sorted(moved, key=lambda key: abs(shown[key] - origin))
+
+    def __move_switches(self, keys: Sequence[str]) -> None:
+        """Lleva esos interruptores a su sitio, uno detrás de otro."""
+        read = {row.key: row.is_read for row in self.__rows if isinstance(row, ChapterRow) and row.key in keys}
+        for position, key in enumerate(keys):
+            self.__move_switch(key, float(read[key]), cascade_delay(position, len(keys)))
+
+    def __move_switch(self, key: str, end: float, delay_ms: float) -> None:
+        start = self.__switching[key]
+
+        def _step(t: float) -> None:
+            if t < 1:
+                self.__switching[key] = start + (end - start) * t
+            else:
+                self.__switching.pop(key, None)
+            for slot in self.__slots:
+                if slot.index >= 0 and isinstance(self.__rows[slot.index], ChapterRow) and self.__rows[slot.index].key == key:
+                    self.__canvas.itemconfigure(slot.switch, image=self.__switch_image(self.__switching.get(key, end)))
+
+        animator.run(self, f"switch{key}", SWITCH_MS, _step, delay_ms)
 
     def __on_key(self, action: Callable[[int], None]) -> str:
         if self.__cursor is not None:

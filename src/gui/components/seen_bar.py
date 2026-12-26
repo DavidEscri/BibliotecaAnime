@@ -8,6 +8,7 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 
 from typing import Optional, Tuple
 
+from gui.animation import BAR_MS, animator
 from gui.components.painted_frame import PaintedFrame
 from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
 
@@ -33,6 +34,8 @@ class SeenBar(PaintedFrame):
         self.__caption_height = caption_height
         #: Fracción llena y leyenda; None si no hay nada que contar.
         self.__shown: Optional[Tuple[float, str]] = None
+        #: Hasta dónde se ve llena ahora mismo: al cambiar, va hasta su sitio poco a poco.
+        self.__filled = 0.0
         super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
 
     def show(self, done: int, total: int, caption: str) -> None:
@@ -43,9 +46,22 @@ class SeenBar(PaintedFrame):
         shown = (done / total, caption) if total else None
         if shown == self.__shown or not self.winfo_exists():
             return
-        self.__shown = shown
+        is_first, self.__shown = self.__shown is None, shown
         self.__fit()
-        self._repaint()
+        if shown is None:
+            animator.cancel(self, "bar")
+            self._repaint()
+            return
+        start = shown[0] if is_first else self.__filled
+
+        def _step(t: float) -> None:
+            self.__filled = start + (shown[0] - start) * t
+            self._repaint()
+
+        # La leyenda ya dice lo nuevo: lo que tarda en llegar es la barra.
+        _step(0)
+        if start != shown[0]:
+            animator.run(self, "bar", BAR_MS, _step)
 
     def _set_scaling(self, *args, **kwargs):
         super()._set_scaling(*args, **kwargs)
@@ -64,9 +80,9 @@ class SeenBar(PaintedFrame):
     def _paint(self, width: int, height: int) -> None:
         if self.__shown is None:
             return
-        value, caption = self.__shown
+        caption = self.__shown[1]
         scaling, font = self._get_widget_scaling(), self._font_of(Theme.font(*Theme.T_SUB))
         bar_width, bar_height = self._px(self.__bar_width()), self._px(Metrics.PROGRESS_H)
-        self._draw_bar(0, (height - bar_height) // 2, bar_width, bar_height, Metrics.PROGRESS_RADIUS * scaling, value,
+        self._draw_bar(0, (height - bar_height) // 2, bar_width, bar_height, Metrics.PROGRESS_RADIUS * scaling, self.__filled,
                        Theme.LINE, self.__accent.base)
         self._draw_text(bar_width + self._px(SEEN_GAP), (height - self._line_height(font)) // 2, caption, font, Theme.TXT_3)

@@ -250,15 +250,17 @@ def round_image(image: Image.Image, image_size: tuple[int, int], radius: int = 0
     return ctk.CTkImage(light_image=image, dark_image=image, size=image_size)
 
 
-def round_corners(image: Image.Image, image_size: tuple[int, int], radius: int = 0) -> Image.Image:
+def round_corners(image: Image.Image, image_size: tuple[int, int], radius: int = 0,
+                  box: tuple[float, float, float, float] | None = None) -> Image.Image:
     """Reduce una imagen al tamaño pedido y vuelve transparente lo que queda fuera de sus esquinas.
 
     :param image: Imagen de origen; no se modifica.
     :param image_size: Tamaño al que se reduce.
     :param radius: Radio de las esquinas; 0 para no redondear.
+    :param box: Trozo de la imagen que se usa; None para usarla entera.
     :return: Imagen nueva, en RGBA.
     """
-    image = image.convert("RGBA").resize(image_size, Image.LANCZOS)
+    image = image.convert("RGBA").resize(image_size, Image.LANCZOS, box)
     if radius > 0:
         # La máscara va en escala de grises y se pega como canal alfa: lo que
         # queda fuera del rectángulo redondeado se vuelve transparente y deja ver

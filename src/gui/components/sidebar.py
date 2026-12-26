@@ -29,6 +29,7 @@ from PIL import Image
 
 from APIs.common.models import MediaType
 from dataPersistence.userPersistence import UserPersistence
+from gui.animation import SLIDE_MS, animator
 from gui.components.media_icons import MEDIA_GLYPHS, media_icon
 from gui.components.painted_frame import PaintedFrame
 from gui.media_mode import MEDIA_NAMES, DestinationKey, MediaContext
@@ -60,6 +61,8 @@ class _NavItem(PaintedFrame):
         #: «Inicio» va algo separado: es de los dos medios, y lo demás, del que esté puesto.
         self.__gap_below: int = Metrics.NAV_START_GAP if key is DestinationKey.START else 0
         self.__active = False
+        #: Cuánto se ve de la barra de acento, que crece desde el centro al activarse: de 0 a 1.
+        self.__accent_at = 1.0
         self.__collapsed = False
         self.__count: Optional[int] = None
         #: El icono en cada medio y forma. Leerlo cuesta más que todo lo demás, así que se hace
@@ -108,7 +111,17 @@ class _NavItem(PaintedFrame):
         if active == self.__active:
             return
         self.__active = active
+        self.__accent_at = 0.0
         self.__set_background(Theme.CARD if active else Theme.TRANSPARENT)
+
+        def _step(t: float) -> None:
+            self.__accent_at = t
+            self._repaint()
+
+        if active:
+            animator.run(self, "accent", SLIDE_MS, _step)
+        else:
+            animator.cancel(self, "accent")
 
     def set_count(self, count: Optional[int]) -> None:
         """Fija el contador. ``None`` lo deja en blanco (es el caso de Buscar)."""
@@ -119,7 +132,7 @@ class _NavItem(PaintedFrame):
     def __set_background(self, color: ColorToken | str) -> None:
         """Pone el fondo y repinta. Solo se redondea cuando se ve: dibujar las esquinas es lo que más tarda."""
         radius = Metrics.NAV_COLLAPSED_RADIUS if self.__collapsed else Metrics.RADIUS_CONTROL
-        self.configure(fg_color=color, corner_radius=0 if color == Theme.TRANSPARENT else radius)
+        self._fade_to(color, 0 if color == Theme.TRANSPARENT else radius)
 
     # ------------------------------------------------------------------
     # Disposición
@@ -174,7 +187,9 @@ class _NavItem(PaintedFrame):
             # La barra de acento tapa las esquinas de su lado, se vea o no.
             self._draw_rectangle(0, 0, accent_width, height, self._fg_color)
         if self.__active:
-            self._draw_box(0, 0, accent_width, Metrics.NAV_ITEM_H * self._get_widget_scaling(), 0, self.__accent.base)
+            full = Metrics.NAV_ITEM_H * self._get_widget_scaling()
+            shown = full * self.__accent_at
+            self._draw_box(0, round((full - shown) / 2), accent_width, shown, 0, self.__accent.base)
         x = accent_width + self._px(Metrics.NAV_ITEM_PAD_X - self.__ACCENT_W)
         self._draw_image(x, self.__centered(height, icon_side), self.__icon())
         x += icon_side + self._px(Metrics.NAV_ITEM_GAP)

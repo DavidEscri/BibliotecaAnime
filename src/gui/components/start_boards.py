@@ -17,10 +17,12 @@ el triple.
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from PIL import Image
+from PIL import Image, ImageTk
 
 from APIs.common.models import MediaType
+from gui.animation import ZOOM_MS, animator
 from gui.components.canvas_board import CanvasBoard, Target
+from gui.components.cover_motion import zoomed
 from gui.components.media_icons import MEDIA_GLYPHS, draw_cover_placeholder, draw_glyph
 from gui.library_item import LibraryItem, NewsItem, ResumeItem
 from gui.media_mode import MEDIA_ACCENTS, MEDIA_NAMES
@@ -48,19 +50,21 @@ class _MediaBoard(CanvasBoard):
         self.__covers.clear()
         super().destroy()
 
-    def _draw_cover(self, item: LibraryItem, x: int, y: int, size: Tuple[int, int], radius: int) -> None:
+    def _draw_cover(self, item: LibraryItem, x: int, y: int, size: Tuple[int, int], radius: int) -> int:
         """Dibuja la carátula de una obra o, si no la hay, una de relleno.
 
         :param size: Tamaño a escala 1.
         :param radius: Radio de las esquinas, a escala 1.
+        :return: El elemento del lienzo.
         """
         pixels = (self._px(size[0]), self._px(size[1]))
         key = (item.media, item.key, item.poster_path, pixels, None if item.poster_path else self._theme_index)
         if key not in self.__covers:
-            self.__covers[key] = round_corners(self.__open_cover(item, pixels), pixels, self._px(radius))
-        self._board.create_image(x, y, image=self._keep(self.__covers[key]), anchor="nw")
+            self.__covers[key] = round_corners(self._open_cover(item, pixels), pixels, self._px(radius))
+        return self._board.create_image(x, y, image=self._keep(self.__covers[key]), anchor="nw")
 
-    def __open_cover(self, item: LibraryItem, pixels: Tuple[int, int]) -> Image.Image:
+    def _open_cover(self, item: LibraryItem, pixels: Tuple[int, int]) -> Image.Image:
+        """:return: La carátula sin cortar, o la de relleno."""
         if item.poster_path is not None:
             try:
                 with Image.open(item.poster_path) as cover:
@@ -300,8 +304,22 @@ class NewsBoard(_MediaBoard):
 # ----------------------------------------------------------------------
 # Pendientes de empezar
 # ----------------------------------------------------------------------
+@dataclass
+class _Zoom:
+    """Una carátula que se está viendo ampliada."""
+
+    art: Image.Image
+    #: Lo que se enseña en su lugar, y el nombre de la imagen que hay que devolverle.
+    frame: ImageTk.PhotoImage
+    still: str
+    #: Cuánto está ampliada, de 0 a 1.
+    amount: float = 0.0
+
+
 class PendingBoard(_MediaBoard):
     """Una fila de carátulas con lo pendiente: las que quepan."""
+
+    _RADIUS = 8
 
     def __init__(self, parent, items: Sequence[LibraryItem], on_open: OnItem, width: int, **kwargs):
         """
@@ -311,6 +329,8 @@ class PendingBoard(_MediaBoard):
         super().__init__(parent, **kwargs)
         self.__items: List[LibraryItem] = list(items)
         self.__on_open = on_open
+        #: Las ampliadas, por su elemento del lienzo.
+        self.__zooms: Dict[int, _Zoom] = {}
         self._start(width)
 
     def show(self, items: Sequence[LibraryItem]) -> None:
@@ -323,11 +343,44 @@ class PendingBoard(_MediaBoard):
         poster_w, poster_h = (self._px(side) for side in Metrics.START_PENDING_POSTER)
         gap = self._px(Metrics.START_PENDING_GAP)
         bottom = poster_h
+        self.__zooms.clear()
         for index, item in enumerate(self.__items[:max(1, (width + gap) // (poster_w + gap))]):
             x = index * (poster_w + gap)
-            self._draw_cover(item, x, 0, Metrics.START_PENDING_POSTER, 8)
+            cover = self._draw_cover(item, x, 0, Metrics.START_PENDING_POSTER, self._RADIUS)
             self._draw_badge(item.media, x + self._px(7), self._px(7))
             title = self._draw_text(x, poster_h + self._px(7), self._fitted(item.title, (12,), poster_w, 2), (12,), Theme.TXT_2)
             bottom = max(bottom, self._board.bbox(title)[3])
-            self._targets.append(Target((x, 0, x + poster_w, bottom), lambda item=item: self.__on_open(item.media, item.key)))
+            self._targets.append(Target((x, 0, x + poster_w, bottom), lambda item=item: self.__on_open(item.media, item.key),
+                                        on_hover=lambda is_inside, item=item, cover=cover: self.__zoom(item, cover, is_inside)))
         return bottom
+
+    def destroy(self) -> None:
+        self.__zooms.clear()
+        super().destroy()
+
+    def __zoom(self, item: LibraryItem, cover: int, is_inside: bool) -> None:
+        """Amplía una carátula, o la devuelve a su tamaño. Una de relleno no se mueve."""
+        if item.poster_path is None:
+            return
+        pixels = (self._px(Metrics.START_PENDING_POSTER[0]), self._px(Metrics.START_PENDING_POSTER[1]))
+        zoom = self.__zooms.get(cover)
+        if zoom is None:
+            if not is_inside:
+                return
+            frame = ImageTk.PhotoImage("RGBA", pixels, master=self._board)
+            zoom = self.__zooms[cover] = _Zoom(self._open_cover(item, pixels), frame, self._board.itemcget(cover, "image"))
+        start, end = zoom.amount, 1.0 if is_inside else 0.0
+
+        def _step(t: float) -> None:
+            if self.__zooms.get(cover) is not zoom:
+                # Se ha dibujado todo otra vez mientras se movía.
+                return
+            zoom.amount = start + (end - start) * t
+            if zoom.amount:
+                zoom.frame.paste(zoomed(zoom.art, pixels, self._px(self._RADIUS), zoom.amount))
+                self._board.itemconfigure(cover, image=zoom.frame)
+            else:
+                self._board.itemconfigure(cover, image=zoom.still)
+                del self.__zooms[cover]
+
+        animator.run(self, f"zoom{cover}", ZOOM_MS, _step)

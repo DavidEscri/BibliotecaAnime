@@ -38,6 +38,7 @@ from APIs.metadata.identity_rules import pick_certain_anime
 from APIs.resolvers import registry
 from APIs.resolvers.base import MediaSource
 from dataPersistence.animesPersistence import AnimeStatus, AnimeRecord
+from gui.animation import cascade_delay
 from gui.components.counterpart_panel import CounterpartPanel
 from gui.components.episode_row import EPISODE_PAD_X, EpisodeRow
 from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, RelatedCard, RelatedGrid, \
@@ -1807,10 +1808,14 @@ class AnimeWindowViewer:
     def __refresh_episode_states(self) -> None:
         """Repasa la línea de apoyo y el interruptor de las filas en pantalla."""
         next_episode_id = self.__next_unwatched_episode_id()
+        # Marcar uno marca los anteriores: se mueven seguidos, desde el más cercano.
+        changed = sorted((episode_id for episode_id, row in self.__episode_rows.items()
+                          if row.is_watched != self.watched_status.get(episode_id, False)), reverse=True)
+        delays = {episode_id: cascade_delay(position, len(changed)) for position, episode_id in enumerate(changed, start=1)}
         for episode_id, row in self.__episode_rows.items():
             if not row.winfo_exists():
                 continue
-            row.set_watched(self.watched_status.get(episode_id, False))
+            row.set_watched(self.watched_status.get(episode_id, False), delays.get(episode_id, 0))
             row.set_state_text(self.__episode_state_text(row.episode_info, next_episode_id))
             row.set_current(self.__is_playing(episode_id))
 

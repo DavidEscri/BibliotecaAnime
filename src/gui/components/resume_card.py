@@ -169,11 +169,11 @@ class ResumeCard(PaintedFrame):
 
     def __handle_enter(self, _event=None) -> None:
         """Aplica el estilo de hover."""
-        self.configure(fg_color=Theme.CARD_HOVER, border_color=self.__accent.base)
+        self._fade_to(Theme.CARD_HOVER, Metrics.RADIUS_CARD, self.__accent.base)
 
     def __handle_leave(self, _event=None) -> None:
         """Restaura el estilo normal."""
-        self.configure(fg_color=Theme.CARD, border_color=Theme.LINE)
+        self._fade_to(Theme.CARD, Metrics.RADIUS_CARD, Theme.LINE)
 
 
 class ResumeBand(ctk.CTkFrame):

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-12-26 · rama `release/0.8.2` |
-| **Última revisión** | 2026-12-26 (**0.8.2**): los cinco módulos nuevos de `components/` y el total; las líneas de cada módulo son de la 0.8.1. 2026-12-25 (**0.8.1**): inventario recontado y lo nuevo de `MainWindow`, `utils.py` y `covers.py`. 2026-12-25 (**0.8.0**): inventario recontado, con `genre_rules.py`, `identity_rules.py` y `genre_offers.py`. 2026-12-25 (**0.7.0**): inventario recontado, seis módulos nuevos y el arranque de `main_window.py`. 2026-12-24 (**versión 0.6.0, el manga**): inventario rehecho de cero (43 → **101** módulos), proveedores de anime en `APIs/anime/`, fichas nuevas de `provider_base.py`, `media_source.py`, `library_item.py`, `anime_source.py`, `media_mode.py`, `provider_queue.py`, `sheet_history.py` y de los componentes de la ficha. Las citas `:línea` se han reubicado comparando el contenido; donde no se pudo, se ha quitado el número. **La ficha de cada módulo de manga está en [14](14-manga.md)** |
+| **Última revisión** | 2026-12-26 (animaciones): `animation.py` y `cover_motion.py`, que faltan en el total de líneas. 2026-12-26 (**0.8.2**): los cinco módulos nuevos de `components/` y el total; las líneas de cada módulo son de la 0.8.1. 2026-12-25 (**0.8.1**): inventario recontado y lo nuevo de `MainWindow`, `utils.py` y `covers.py`. 2026-12-25 (**0.8.0**): inventario recontado, con `genre_rules.py`, `identity_rules.py` y `genre_offers.py`. 2026-12-25 (**0.7.0**): inventario recontado, seis módulos nuevos y el arranque de `main_window.py`. 2026-12-24 (**versión 0.6.0, el manga**): inventario rehecho de cero (43 → **101** módulos), proveedores de anime en `APIs/anime/`, fichas nuevas de `provider_base.py`, `media_source.py`, `library_item.py`, `anime_source.py`, `media_mode.py`, `provider_queue.py`, `sheet_history.py` y de los componentes de la ficha. Las citas `:línea` se han reubicado comparando el contenido; donde no se pudo, se ha quitado el número. **La ficha de cada módulo de manga está en [14](14-manga.md)** |
 | **Cubre** | los **141** ficheros `.py` de `src/`: `app.py`, **110** módulos y **30** `__init__.py`, todos vacíos |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -641,7 +641,14 @@ Si cambia uno, cambia el otro.
 
 ---
 
-## `src/gui/components/` — las 35 piezas compartidas
+## `src/gui/animation.py` 🆕 *(2026-12-26)*
+
+`animator` (el único `Animator` de la aplicación: `run()`, `cancel()`), las duraciones, `cascade_delay()` y `mix()`. No conoce
+ningún componente. Cómo se usa: [regla R35](10-invariantes-y-trampas.md).
+
+---
+
+## `src/gui/components/` — las 43 piezas compartidas
 
 Todas viven en `gui/components/` y **ninguna conoce la persistencia ni los proveedores**: reciben datos
 (`LibraryItem`, no `AnimeRecord`), callbacks y, si van en los dos medios, `accent=` y `media=`. Una vista **compone**; si necesita una variante, se añade un **parámetro**,
@@ -684,6 +691,7 @@ nunca una copia del fichero.
 | `chapter_list.py` | `ChapterList`: la lista de capítulos, en un lienzo | manga |
 | `painted_frame.py` 🆕 | `PaintedFrame`: la base de lo que se dibuja en vez de llenarse de widgets ([regla R33](10-invariantes-y-trampas.md)) | casi todas |
 | `episode_row.py` 🆕 · `poster_cell.py` 🆕 · `text_line.py` 🆕 | `EpisodeRow`, la celda de `PosterGrid` y una línea con trozos de distinta letra | la ficha de anime, las rejillas y las dos fichas |
+| `cover_motion.py` 🆕 | `zoomed()`, `fade_label()` e `image_for()`: cómo crece y cómo aparece una carátula ([regla R35](10-invariantes-y-trampas.md)) | las rejillas, «Inicio», las fichas y la franquicia |
 | `row_cascade.py` 🆕 | `RowCascade`: la lista de `AnimeRow`, con solo las que se ven ([regla R34](10-invariantes-y-trampas.md)) | «Viendo» y «Pendientes» |
 | `page_pipeline.py` · `manga_reader.py` · `reader_controls.py` · `chapter_end.py` | el lector | manga |
 

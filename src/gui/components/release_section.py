@@ -16,6 +16,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PIL import Image, ImageTk
 
+from gui.animation import FADE_MS, animator
 from gui.components.canvas_board import CanvasBoard, Target
 from gui.components.media_icons import draw_cover_placeholder
 from gui.theme import Metrics, Theme
@@ -99,11 +100,21 @@ class ReleaseSection(CanvasBoard):
         return any(card.key == key for card in self.__cards)
 
     def set_cover(self, key: str, cover: Image.Image) -> None:
-        """Pone la carátula de una obra, esté dibujada o no. Vale para las que llegan tarde."""
-        self.__covers[key] = cover
+        """Pone la carátula de una obra, esté dibujada o no. Vale para las que llegan tarde, que aparecen con un fundido."""
         item = self.__cover_items.get(key)
-        if item is not None:
-            self._board.itemconfigure(item, image=self._keep(self.__cover_image(key)))
+        before = self.__cover_image(key) if item is not None else None
+        self.__covers[key] = cover
+        if item is None:
+            return
+        after, photo = self.__cover_image(key), self._keep(before)
+        self._board.itemconfigure(item, image=photo)
+
+        def _step(t: float) -> None:
+            # Si se ha dibujado todo otra vez, la definitiva ya está puesta.
+            if self.__cover_items.get(key) == item:
+                photo.paste(Image.blend(before, after, t))
+
+        animator.run(self, f"cover{key}", FADE_MS, _step)
 
     def refresh_ages(self) -> None:
         """Vuelve a decir hace cuánto salió cada capítulo, sin redibujar nada más."""

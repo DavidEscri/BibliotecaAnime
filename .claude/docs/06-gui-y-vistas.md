@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-12-26 · rama `release/0.8.2` |
-| **Última revisión** | 2026-12-26 (**0.8.2**): §8, `EpisodeRow` se dibuja. 2026-12-25 (**0.8.1**): §2, `await_sheet()` y compañía. 2026-12-25 (**0.8.0**): §8, las fichas de género y el desplegable de «Te puede interesar». 2026-12-25 (**0.7.0**): §2, el arranque nuevo y «Inicio»; §3, siete destinos. 2026-12-24 (**versión 0.6.0, el manga**): §0 con el mapa nuevo, §2 con los dos medios y los paneles, §3 con el selector, §4-§7 con las fuentes y `LibraryItem`, y §8 con la ficha hecha de piezas, los estados sobre la carátula, el reparto alrededor de ella y el panel «El manga». Lo que solo es del manga, en [14 §4 y §5](14-manga.md) |
+| **Última revisión** | 2026-12-26 (animaciones): §0. 2026-12-26 (**0.8.2**): §8, `EpisodeRow` se dibuja. 2026-12-25 (**0.8.1**): §2, `await_sheet()` y compañía. 2026-12-25 (**0.8.0**): §8, las fichas de género y el desplegable de «Te puede interesar». 2026-12-25 (**0.7.0**): §2, el arranque nuevo y «Inicio»; §3, siete destinos. 2026-12-24 (**versión 0.6.0, el manga**): §0 con el mapa nuevo, §2 con los dos medios y los paneles, §3 con el selector, §4-§7 con las fuentes y `LibraryItem`, y §8 con la ficha hecha de piezas, los estados sobre la carátula, el reparto alrededor de ella y el panel «El manga». Lo que solo es del manga, en [14 §4 y §5](14-manga.md) |
 | **Cubre** | `src/gui/theme.py`, `src/gui/components/**` (incluido `video_player.py`), `src/gui/main_window.py`, `src/gui/anime_window.py`, `src/gui/sidebarButtons/**`, `src/utils/buttons/utilsButtons.py` |
 
 Procedencia: ✅ verificado en ejecución (arranque real de la GUI) · 📖 leído en código · ⚠️ sin verificar.
@@ -19,6 +19,7 @@ Procedencia: ✅ verificado en ejecución (arranque real de la GUI) · 📖 leí
 ```
 gui/
 ├── theme.py                 Theme (colores + tipografía) y Metrics (medidas). NADIE define un color fuera
+├── animation.py             animator — las animaciones cortas (R35)
 ├── components/              piezas compartidas; una vista no dibuja nada que ya esté aquí
 │   ├── sidebar.py           Sidebar + _NavItem — la barra entera, plegable
 │   ├── view_header.py       ViewHeader — título + subtítulo + zona de controles, alto fijo 80

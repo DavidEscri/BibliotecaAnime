@@ -325,7 +325,8 @@ class PosterGrid(ctk.CTkFrame):
         on_click = None if self.__on_click is None else lambda key=item.key: self.__on_click(key)
         cell = PosterCell(self, self.__poster_of(item),
                           Theme.ellipsize(item.title, Theme.font(*Theme.T_UI), self.poster_size[0], 2),
-                          footer=item.footer, badge=item.badge, badge_icon=badge_icon, on_click=on_click)
+                          footer=item.footer, badge=item.badge, badge_icon=badge_icon, on_click=on_click,
+                          load_art=lambda: self.__art_of(item))
         # sticky="n" y no "nw": con las columnas repartiéndose el ancho sobrante,
         # dejar la celda centrada en la suya es lo que convierte ese sobrante en
         # huecos iguales en vez de acumularlo entero al final de la fila.
@@ -335,6 +336,17 @@ class PosterGrid(ctk.CTkFrame):
             extra_widget = self.__extra_builder(cell, item)
             if extra_widget is not None:
                 cell.add_extra(extra_widget)
+
+    def __art_of(self, item: PosterItem) -> Optional[Image.Image]:
+        """:return: El póster de una obra sin reducir, o None si no lo hay."""
+        late_poster = self.__late_posters.get(item.key)
+        if late_poster is not None or not item.poster_path:
+            return late_poster
+        try:
+            with Image.open(item.poster_path) as poster:
+                return poster.convert("RGB")
+        except OSError:
+            return None
 
     def __poster_of(self, item: PosterItem) -> ctk.CTkImage:
         """:return: El póster de una obra, reducido: el que llegó después, el de la caché o el de relleno."""

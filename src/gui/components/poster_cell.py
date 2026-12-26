@@ -13,7 +13,10 @@ Lo único que es un widget aparte es la fila libre que construye la vista (las e
 from typing import Callable, Optional, Tuple
 
 import customtkinter as ctk
+from PIL import Image, ImageTk
 
+from gui.animation import FADE_MS, ZOOM_MS, animator
+from gui.components.cover_motion import image_for, zoomed
 from gui.components.painted_frame import PaintedFrame
 from gui.theme import Metrics, Theme
 
@@ -41,13 +44,16 @@ class PosterCell(PaintedFrame):
 
     def __init__(self, parent, poster: ctk.CTkImage, title: str, footer: Optional[str] = None,
                  badge: Optional[str] = None, badge_icon: Optional[ctk.CTkImage] = None,
-                 on_click: Optional[Callable[[], None]] = None):
+                 on_click: Optional[Callable[[], None]] = None,
+                 load_art: Callable[[], Optional[Image.Image]] = lambda: None):
         """
         :param poster: Póster ya reducido; su tamaño es el ancho de la celda.
         :param title: Título, con los saltos ya puestos para que quepa.
         :param footer: Línea de apoyo bajo todo lo demás.
         :param badge: Texto del sello superpuesto al póster, y el glifo que va delante.
         :param on_click: Se llama al pulsar la celda. Sin él no responde al ratón.
+        :param load_art: Da la carátula sin reducir, o None si no la hay. Se llama al
+            pasar el ratón, para ampliarla, y no se conserva después.
         """
         self.__poster: Optional[ctk.CTkImage] = poster
         self.__poster_size: Tuple[int, int] = poster.cget("size")
@@ -56,6 +62,13 @@ class PosterCell(PaintedFrame):
         self.__badge = badge
         self.__badge_icon = badge_icon
         self.__on_click = on_click
+        self.__load_art = load_art
+        #: Cuánto está ampliado el póster, de 0 a 1, y de dónde sale mientras lo está.
+        self.__zoom = 0.0
+        self.__art: Optional[Image.Image] = None
+        #: El póster en el lienzo y lo que se enseña en su lugar mientras se mueve.
+        self.__poster_item: Optional[int] = None
+        self.__frame: Optional[ImageTk.PhotoImage] = None
         #: Dónde ha quedado el sello, en píxeles: es lo único que no se pulsa.
         self.__badge_box: Tuple[int, int, int, int] = (0, 0, 0, 0)
         #: Ancho que pide el contenido, en píxeles: el del póster, o el del pie si es más largo.
@@ -64,6 +77,8 @@ class PosterCell(PaintedFrame):
         self.__fit()
         if on_click is not None:
             self.bind("<Button-1>", self.__handle_click)
+            self.bind("<Enter>", lambda _event: self.__zoom_to(1.0))
+            self.bind("<Leave>", lambda _event: self.__zoom_to(0.0))
             self.configure(cursor="hand2")
 
     def add_extra(self, widget: ctk.CTkBaseClass) -> None:
@@ -71,14 +86,59 @@ class PosterCell(PaintedFrame):
         widget.grid(row=1, column=0, pady=(_EXTRA_GAP, 0))
 
     def set_poster(self, poster: ctk.CTkImage) -> None:
-        """Cambia el póster por otro del mismo tamaño."""
-        self.__poster = poster
-        self._repaint()
+        """Cambia el póster por otro del mismo tamaño, que acaba de llegar: aparece con un fundido."""
+        before, self.__poster = self.__poster, poster
+        animator.cancel(self, "zoom")
+        self.__zoom, self.__art = 0.0, None
+        if self.__poster_item is None:
+            return
+        tone, pixels = 0 if self._get_appearance_mode() == "light" else 1, self.__scaled(self.__poster_size)
+        start, end = image_for(before, tone, pixels), image_for(poster, tone, pixels)
+        animator.run(self, "poster", FADE_MS, lambda t: self.__show_frame(Image.blend(start, end, t) if t < 1 else None))
 
     def destroy(self) -> None:
         """Destruye la celda y suelta sus imágenes en el hilo de Tk."""
         super().destroy()
-        self.__poster = self.__badge_icon = None
+        self.__poster = self.__badge_icon = self.__frame = self.__art = None
+
+    # ------------------------------------------------------------------
+    # Movimiento
+    # ------------------------------------------------------------------
+    def __show_frame(self, frame: Optional[Image.Image]) -> None:
+        """Enseña un dibujo donde va el póster; con None, vuelve a él."""
+        if frame is None:
+            self.__frame = None
+            self._repaint()
+            return
+        if self.__frame is None or (self.__frame.width(), self.__frame.height()) != frame.size:
+            self.__frame = ImageTk.PhotoImage(frame, master=self)
+        else:
+            self.__frame.paste(frame)
+        self._canvas.itemconfigure(self.__poster_item, image=self.__frame)
+
+    def __zoom_to(self, end: float) -> None:
+        """Amplía el póster, o lo devuelve a su tamaño."""
+        if self.__poster_item is None:
+            return
+        if self.__art is None and end:
+            self.__art = self.__load_art()
+        if self.__art is None:
+            return
+        # Si estaba apareciendo, ya está: se amplía el definitivo.
+        animator.cancel(self, "poster")
+        start = self.__zoom
+
+        def _step(t: float) -> None:
+            self.__zoom = start + (end - start) * t
+            if self.__zoom:
+                art = zoomed(self.__art, self.__poster_size, Metrics.RADIUS_POSTER, self.__zoom)
+                pixels = self.__scaled(self.__poster_size)
+                self.__show_frame(art if art.size == pixels else art.resize(pixels))
+            else:
+                self.__art = None
+                self.__show_frame(None)
+
+        animator.run(self, "zoom", ZOOM_MS, _step)
 
     def _set_scaling(self, *args, **kwargs):
         super()._set_scaling(*args, **kwargs)
@@ -124,7 +184,9 @@ class PosterCell(PaintedFrame):
         width = self.__content_width
         poster_width, poster_height = self.__scaled(self.__poster_size)
         left = (width - poster_width) // 2
-        self._draw_image(left, 0, self.__poster)
+        self.__poster_item = self._draw_image(left, 0, self.__poster)
+        if self.__frame is not None:
+            self._canvas.itemconfigure(self.__poster_item, image=self.__frame)
         if self.__badge:
             self.__paint_badge(left + self._px(self.BADGE_INSET), self._px(self.BADGE_INSET))
         self._draw_text((width - self.__measure_title()[0]) // 2, poster_height + self._px(_TITLE_GAP), self.__title,
@@ -156,4 +218,6 @@ class PosterCell(PaintedFrame):
     def __handle_click(self, event) -> None:
         left, top, right, bottom = self.__badge_box
         if not (left <= event.x < right and top <= event.y < bottom):
+            # Al esconderse la vista no llega ningún <Leave>: sin esto seguiría ampliado al volver.
+            self.__zoom_to(0.0)
             self.__on_click()
