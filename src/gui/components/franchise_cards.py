@@ -29,10 +29,11 @@ import customtkinter as ctk
 from PIL import Image, ImageDraw
 
 from dataPersistence.library_status import LibraryStatus
+from gui.components.cover_motion import fade_label
 from gui.components.painted_frame import PaintedFrame
 from gui.components.status_pill import StatusPill
 from gui.theme import ANIME_ACCENT, Accent, ColorToken, Metrics, Theme
-from utils.utils import round_image
+from utils.utils import round_corners, round_image
 
 #: Alto de la ficha de formato y relleno lateral de su texto.
 CHIP_H = 18
@@ -241,9 +242,12 @@ def _poster_slot(parent, size: Tuple[int, int], radius: int) -> ctk.CTkLabel:
 
 
 def _show_poster(slot: ctk.CTkLabel, image: Image.Image, size: Tuple[int, int], radius: int) -> None:
-    """Pone el póster en su hueco. Un CTkImage nuevo por widget, nunca compartido."""
-    if slot.winfo_exists():
-        slot.configure(image=round_image(image, size, radius), fg_color=Theme.TRANSPARENT)
+    """Pone el póster en su hueco, con un fundido si ya se está viendo. Un CTkImage nuevo por widget, nunca compartido."""
+    if not slot.winfo_exists():
+        return
+    slot.configure(fg_color=Theme.TRANSPARENT)
+    gap = Theme.LINE_SOFT[0 if ctk.get_appearance_mode() == "Light" else 1]
+    fade_label(slot, round_corners(Image.new("RGB", size, gap), size, radius), round_image(image, size, radius))
 
 
 def _status_pill(parent, status: Optional[LibraryStatus], text: Optional[str] = None) -> Optional[StatusPill]:

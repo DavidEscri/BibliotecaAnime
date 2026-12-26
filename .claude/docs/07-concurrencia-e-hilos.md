@@ -501,7 +501,8 @@ ocurrencias a la vez**: cambia una, verifica que la rejilla mantiene sus columna
   `MangaHub.post()`, que lo descarta si la ventana ya no está.
 - **Diferir dentro del propio hilo de Tk**: el GIF de carga; `FOCUS_DELAY_MS` y el desplazamiento hasta un episodio;
   juntar los `<Configure>` de un arrastre (`PosterGrid`, `ReleaseSection`, `ChapterList`); los temporizadores del
-  reproductor —el sondeo de 100 ms (§1b), el aro, el volumen, el primer plano y ocultar la barra— y los del lector.
+  reproductor —el sondeo de 100 ms (§1b), el aro, el volumen, el primer plano y ocultar la barra—, los del lector y el
+  bucle único de las animaciones ([regla R35](10-invariantes-y-trampas.md)).
 
 > 🆕 **Los temporizadores del reproductor se cancelan al cerrarlo** (`VideoPlayer.close()` pasa
 > `after_cancel` a sus cuatro trabajos), y los que repintan comprueban `winfo_exists()` antes de tocar

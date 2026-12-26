@@ -4,7 +4,7 @@
 |---|---|
 | **Fecha** | 2026-12-26 · rama `release/0.8.2` |
 | **Cubre** | los **111** módulos con contenido de `src/` (110 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
-| **Última revisión** | 2026-12-26 (**0.8.2**): R8 rehecha, y **R33** y **R34** nuevas. 2026-12-25 (**0.8.1**): regla **R32**, una ficha tardía se reclama antes de pintarla, y R30 sin aprovechar las carátulas viejas. 2026-12-25 (**0.8.0**): regla **R31**, AniList es de los dos medios. 2026-12-25 (**0.7.0**): trampa 46 y regla R30 ampliada. 2026-12-24 (**versión 0.6.0, el manga**): ocho trampas nuevas de Tk y CustomTkinter, de la **38** a la **45**, y las reglas **R29** (lo que llega tarde no se pinta en otro medio) y **R30** (las carátulas de manga, aparte). Se amplían la 8, la 11, la 12, la 21 y la 37. **45 trampas y 30 reglas.** Las trampas de los sitios de manga y del lector, en [14](14-manga.md) |
+| **Última revisión** | 2026-12-26 (animaciones): regla **R35**. 2026-12-26 (**0.8.2**): R8 rehecha, y **R33** y **R34** nuevas. 2026-12-25 (**0.8.1**): regla **R32**, una ficha tardía se reclama antes de pintarla, y R30 sin aprovechar las carátulas viejas. 2026-12-25 (**0.8.0**): regla **R31**, AniList es de los dos medios. 2026-12-25 (**0.7.0**): trampa 46 y regla R30 ampliada. 2026-12-24 (**versión 0.6.0, el manga**): ocho trampas nuevas de Tk y CustomTkinter, de la **38** a la **45**, y las reglas **R29** (lo que llega tarde no se pinta en otro medio) y **R30** (las carátulas de manga, aparte). Se amplían la 8, la 11, la 12, la 21 y la 37. **45 trampas y 30 reglas.** Las trampas de los sitios de manga y del lector, en [14](14-manga.md) |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -1210,6 +1210,23 @@ al acercarse a ellas y destruye las lejanas. Quien quiera una fila la busca en `
 los datos nuevos se guardan en la lista de la vista, de donde sale la fila al construirse.
 
 ⚠️ Tk no coloca nada más allá de 32 768 píxeles: es la deuda **B26**.
+
+### R35. Lo que se mueve pasa por `animator`, y lo que se guarda no espera a que acabe
+
+Las animaciones (`gui/animation.py`) son un solo bucle de `after()` para toda la aplicación. `animator.run()` llama a un paso
+con lo recorrido, de 0 a 1; el último es siempre 1, y si el widget no se ve es el único y llega en el acto.
+
+- 🔴 **El dato cambia al momento; lo que tarda es el dibujo.** `EpisodeRow.is_watched` y la leyenda de `SeenBar` ya dicen lo
+  nuevo mientras el interruptor y la barra van de camino. Nada puede leer su estado de lo que se está pintando.
+- 🔴 En cada paso se cambia el color o la imagen de lo ya dibujado. Dibujar otra vez las esquinas, o mover widgets, no da
+  60 fotogramas por segundo: por eso no se animan ni el cambio de vista ni el plegado de la barra.
+- El fondo de lo que hereda de `PaintedFrame` se cambia con `_fade_to()`, no con `configure()`.
+- El fundido es solo para carátulas que llegan con la pantalla ya pintada; en las del disco, haría esperar por algo que ya se tiene.
+- ⚠️ La espera es de 5 ms a propósito: el reloj de Windows la sube a 15,6. Con 16 se pierde uno de cada pocos fotogramas ✅.
+- 🔴 **En un equipo modesto tiene que quedar sitio para lo demás**: tras cada fotograma se espera la mitad de lo que ha costado,
+  pintarlo incluido. Lo que se mueve va en su trozo (`_draw_part()` y `_repaint_part()`), y las carátulas, sin transparencia
+  (`flattened()`): con ella, a Tk le cuestan el doble ✅.
+- ⚠️ Una prueba que mire justo después del gesto ve el principio: hay que esperar a que `animator` acabe.
 
 ---
 

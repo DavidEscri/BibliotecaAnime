@@ -19,6 +19,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import customtkinter as ctk
 
+from gui.animation import SLIDE_MS, animator
 from gui.components.painted_frame import PaintedFrame
 from gui.theme import ANIME_ACCENT, Accent, Theme
 
@@ -65,6 +66,8 @@ class _Bar(PaintedFrame):
         self.__spans: List[Tuple[int, int]] = []
         self.__selected: Optional[str] = None
         self.__hovered: Optional[str] = None
+        #: Dónde empieza y acaba la raya mientras se desliza de una pestaña a otra; None si está en su sitio.
+        self.__sliding: Optional[Tuple[float, float]] = None
         super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         # El hueco con peso empuja las herramientas al borde derecho.
         self.grid_columnconfigure(0, weight=1)
@@ -74,9 +77,31 @@ class _Bar(PaintedFrame):
 
     def show(self, tabs: List[Tuple[str, _Tab]], selected: Optional[str]) -> None:
         """Enseña unas pestañas, en ese orden, y cuál está activa."""
+        start, has_changed = self.__sliding or self.__selected_span(), selected != self.__selected
         self.__shown, self.__selected = tabs, selected
         self.__fit()
+        end = self.__selected_span()
+        if not has_changed or start is None or end is None:
+            animator.cancel(self, "rule")
+            self.__sliding = None
+            self._repaint()
+            return
+
+        def _step(t: float) -> None:
+            if t < 1:
+                self.__sliding = start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t
+                self._repaint_part("rule", self.__draw_sliding)
+            else:
+                self.__sliding = None
+                self._repaint()
+
+        self.__sliding = start
         self._repaint()
+        animator.run(self, "rule", SLIDE_MS, _step)
+
+    def __selected_span(self) -> Optional[Tuple[int, int]]:
+        """:return: Dónde empieza y acaba la pestaña activa, en píxeles."""
+        return next((span for (key, _), span in zip(self.__shown, self.__spans) if key == self.__selected), None)
 
     def _set_scaling(self, *args, **kwargs):
         super()._set_scaling(*args, **kwargs)
@@ -130,7 +155,7 @@ class _Bar(PaintedFrame):
             is_active, is_lit = key == self.__selected, key in (self.__selected, self.__hovered)
             # La pestaña tapa su tramo de la raya con el suyo.
             self._draw_rectangle(start, height - self._px(UNDERLINE_H), end - start, self._px(UNDERLINE_H), self._bg_color)
-            self.__paint_rule(start, end - start, height, is_active)
+            self.__paint_rule(start, end - start, height, is_active and self.__sliding is None)
             x = start + self._px(TAB_PAD_X)
             self._draw_text(x, row_top + (row_height - line_height) // 2, tab.text, font, Theme.TXT if is_lit else Theme.TXT_3)
             if tab.count is None:
@@ -142,6 +167,13 @@ class _Bar(PaintedFrame):
             self._draw_text(x + (bubble_width - self._text_width(count_font, count)) // 2,
                             bubble_top + (bubble_height - count_height) // 2, count, count_font,
                             self.__accent.base if is_active else Theme.TXT_2)
+        self._draw_part("rule", self.__draw_sliding)
+
+    def __draw_sliding(self) -> None:
+        """La raya de la pestaña activa mientras va de una a otra."""
+        if self.__sliding is not None:
+            left, right = round(self.__sliding[0]), round(self.__sliding[1])
+            self.__paint_rule(left, right - left, self.winfo_height(), True)
 
     def __paint_rule(self, left: int, width: int, height: int, is_active: bool) -> None:
         """La raya de debajo: 2 px en el acento bajo la pestaña activa y, en lo demás, 1 px, con el otro fuera del marco."""

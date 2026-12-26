@@ -17,6 +17,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import customtkinter as ctk
 
 from APIs.common.models import MediaType
+from gui.components.cover_motion import fade_label, image_for
 from gui.components.media_icons import cover_placeholder, media_icon
 from gui.components.sheet_header import SheetHeader
 from gui.theme import ANIME_ACCENT, MANGA_ACCENT, Accent, Metrics, Theme
@@ -164,7 +165,8 @@ class CounterpartPanel(ctk.CTkFrame):
         if self.winfo_exists():
             if key in self.__covers:
                 label, size, radius = self.__covers[key]
-                label.configure(image=load_rounded_image(path, size, radius))
+                tone = 0 if ctk.get_appearance_mode() == "Light" else 1
+                fade_label(label, image_for(label.cget("image"), tone, size), load_rounded_image(path, size, radius))
             # También en el estado, se vea ahora o no: el panel se pinta entero otra vez al cambiar de sitio.
             self.__state = replace(self.__state, items=tuple(replace(item, cover_path=path) if item.key == key else item
                                                              for item in self.__state.items))

@@ -9,6 +9,7 @@ import shutil
 import sys
 import customtkinter as ctk
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from PIL import Image, ImageDraw
 from io import BytesIO
 
@@ -263,12 +264,18 @@ def round_corners(image: Image.Image, image_size: tuple[int, int], radius: int =
         # La máscara va en escala de grises y se pega como canal alfa: lo que
         # queda fuera del rectángulo redondeado se vuelve transparente y deja ver
         # el fondo del contenedor.
-        mask = Image.new("L", image_size, 0)
-        ImageDraw.Draw(mask).rounded_rectangle(
-            (0, 0, image_size[0] - 1, image_size[1] - 1), radius=radius, fill=255
-        )
-        image.putalpha(mask)
+        image.putalpha(corner_mask(tuple(image_size), radius))
     return image
+
+
+@lru_cache(maxsize=32)
+def corner_mask(image_size: tuple[int, int], radius: int) -> Image.Image:
+    """:return: La máscara de unas esquinas redondeadas. Hay pocos tamaños, y no se modifica."""
+    mask = Image.new("L", image_size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (0, 0, image_size[0] - 1, image_size[1] - 1), radius=radius, fill=255
+    )
+    return mask
 
 
 def load_dual_image(light_path: str, dark_path: str,

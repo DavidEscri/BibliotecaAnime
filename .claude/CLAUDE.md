@@ -19,7 +19,7 @@ internamente lo pedido usando [`.claude/COMO-PEDIR-TAREAS.md`](COMO-PEDIR-TAREAS
 3. **Ficheros exactos y frontera de alcance.** Las 4 vistas de estado son casi idénticas línea por
    línea: decide si la tarea afecta a una o a las cuatro. Y **¿anime, manga o los dos?**: las vistas y
    las piezas de la ficha son las mismas.
-4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (**46** trampas y **34** reglas con su
+4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (**46** trampas y **35** reglas con su
    síntoma) **antes** de investigar desde cero; si lo que falla es un sitio o un hoster, también con
    `docs/05` (o `docs/14`, si es de manga), y si es un script de verificación o una medición, con `docs/09 §6m`.
 5. **Nivel de verificación** — ejecutar la GUI · script en el scratchpad · solo lectura. No hay
@@ -302,7 +302,7 @@ dos piezas que antes no existían:
   ni hereda del padre — sale del gris por defecto de CustomTkinter, que no es de `Theme`. No hay
   literal que buscar, porque el problema es la **ausencia** de uno. Le pasaba a la pantalla de carga
   hasta el 2026-08-31 ([regla R7](docs/10-invariantes-y-trampas.md)).
-- **`gui/components/`** — **42** piezas compartidas (inventario en [`docs/02`](docs/02-mapa-de-modulos.md)): `Sidebar`, `ViewHeader`, `PosterGrid`, `Pager`,
+- **`gui/components/`** — **43** piezas compartidas (inventario en [`docs/02`](docs/02-mapa-de-modulos.md)): `Sidebar`, `ViewHeader`, `PosterGrid`, `Pager`,
   `AnimeRow`, `SidePanel`, `ResumeBand`, `RatingStars`, `StatusPill`, `GenreChips`, `EmptyState`,
   desde el 2026-09-24 **`VideoPlayer`** (`video_player.py`, ver *El reproductor acoplado* más abajo),
   desde el 2026-10-21 **`OrderMenu`**, el desplegable de orden de tres vistas, y desde la 0.5.0
@@ -312,6 +312,8 @@ dos piezas que antes no existían:
   ventanas de Tk, y cada widget son de dos a cuatro: filas, celdas, estrellas, pestañas y destinos de la barra heredan de
   `PaintedFrame`. Y todo marco transparente lleva `corner_radius=0`, porque si no dibuja esquinas que no se ven
   ([reglas R33 y R34](docs/10-invariantes-y-trampas.md)).
+  🆕 **Lo que se enciende, se desliza o crece pasa por `animator`** (`gui/animation.py`): el dato cambia al momento y lo que tarda
+  es el dibujo. El fondo de una pieza dibujada se cambia con `_fade_to()`, no con `configure()` ([regla R35](docs/10-invariantes-y-trampas.md)).
   🔴 **Todo widget de CustomTkinter lleva `font=`, aunque no tenga texto** (2026-10-28). Sin ella crea
   su propio `CTkFont` en un ciclo de referencias, y si el recolector lo libera en un hilo recién creado
   por el de Tk, **la aplicación se congela** sin error ([regla R20](docs/10-invariantes-y-trampas.md)).
@@ -596,7 +598,7 @@ vista reduce con su propio `size=` al construir el `CTkImage`. ⚠️ Ese valor 
 en `utils/utils.py` y en `Metrics.POSTER_CACHE_SIZE`, porque `utils/` no puede importar de
 `gui/`: si cambia uno, cambia el otro. La ficha de detalle los pinta a `Metrics.SHEET_POSTER` (248 × 372).
 `find_cached_poster_path()` busca en las **6** carpetas de `POSTER_FOLDERS` (`favourite`, `watching`,
-`finished`, `pending`, `recent_animes` y `search`); si no está en ninguna, la ficha pinta el cuadro gris y
+`finished`, `pending`, `recent_animes` y `search`); si no está en ninguna, la ficha pinta la carátula de relleno y
 lo baja **en un hilo** con `download_poster()`, que no toca Tk (desde el 2026-10-21; antes se bajaba en el
 hilo de la interfaz). Las descargas van en un
 `ThreadPoolExecutor` de 8 workers y borran del disco lo que ya no está en la lista actual.
@@ -749,7 +751,7 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
 
 ## Notas de mantenimiento
 
-- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **116** nombres desde el 2026-12-26 —los 115 módulos de `src/` y
+- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **118** nombres desde el 2026-12-26 —los 117 módulos de `src/` y
   `mpv`, que `video_player.py` importa **dentro** de `load_mpv()` y el análisis estático no ve—. ✅ Auditado con AST en las
   dos direcciones: todos resuelven a ficheros reales y **ningún módulo queda sin declarar** salvo `app.py`, que es el script
   de entrada. 🔴 **Todo módulo nuevo bajo `src/` hay que declararlo aquí**, o el `.exe` compila y revienta: al arrancar o,
@@ -869,7 +871,7 @@ medidas— es temporal y se borra al cerrarse: lo que haya que recordar se pasa 
 excepción es el arnés de pruebas, `plan-manga/arnes/`, con los datos que lee ([`docs/09 §6n`](docs/09-verificacion-y-pruebas.md)).
 
 **Antes de tocar cualquier cosa, lee [`docs/10-invariantes-y-trampas.md`](docs/10-invariantes-y-trampas.md)**
-— **46** trampas con su síntoma observable y **34** reglas que sostienen arreglos. Lo que no es
+— **46** trampas con su síntoma observable y **35** reglas que sostienen arreglos. Lo que no es
 del código vive en su documento: el comportamiento de los sitios y los hosters, en
 [`docs/05`](docs/05-proveedores-y-scraping.md); lo que engaña a un script de verificación o a una
 medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
@@ -886,7 +888,7 @@ medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
 | [docs/07-concurrencia-e-hilos.md](docs/07-concurrencia-e-hilos.md) | Qué corre en qué hilo, reglas y carreras conocidas |
 | [docs/08-convenciones-y-estilo.md](docs/08-convenciones-y-estilo.md) | Cabecera obligatoria, singletons, **plantillas copiables** |
 | [docs/09-verificacion-y-pruebas.md](docs/09-verificacion-y-pruebas.md) | Cómo probar cada capa sin GUI; scripts listos; **lo que engaña a un script (§6m)**; checklist manual |
-| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** **46** trampas con síntoma observable y **34** reglas |
+| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** **46** trampas con síntoma observable y **35** reglas |
 | [docs/11-playbooks.md](docs/11-playbooks.md) | Recetas: añadir vista, columna, proveedor, campo, **resolutor**; empaquetar |
 | [docs/12-deuda-tecnica-y-roadmap.md](docs/12-deuda-tecnica-y-roadmap.md) | TODOs con `fichero:línea`, discrepancias, riesgos, roadmap técnico **y licencia/cumplimiento de la distribución (§7)** |
 | [docs/13-selector-de-proveedor.md](docs/13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14). **Léelo antes de tocar `animeProviderMgr.py`, `main_window.py` o `anime_window.py`** |

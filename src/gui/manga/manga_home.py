@@ -91,6 +91,7 @@ class MangaHomeView(SidebarButton):
         else:
             for section in self.__sections:
                 section.refresh_ages()
+                section.refresh_hover()
         self.__hub.catalog.load_feed()
         self.__check_adults()
         if self.__hub.catalog.feed().status is not FeedStatus.LOADING:

@@ -15,7 +15,8 @@ from typing import Callable, List, Optional, Sequence
 import customtkinter as ctk
 from PIL import Image, ImageDraw
 
-from gui.components.media_icons import item_poster, media_icon
+from gui.components.cover_motion import zoom_label
+from gui.components.media_icons import item_poster, load_cover, media_icon
 from gui.library_item import LibraryItem, ReadingPlace
 from gui.theme import Accent, ColorToken, Metrics, Theme
 
@@ -100,6 +101,7 @@ class ContinuePanel(ctk.CTkFrame):
         poster = ctk.CTkLabel(card, text="", font=Theme.font(*Theme.T_UI), cursor="hand2",
                               image=item_poster(self.__hero, Metrics.HERO_POSTER, Metrics.RADIUS_POSTER))
         poster.grid(row=0, column=0, rowspan=7, padx=(self.__HERO_PAD, self.__HERO_GAP), pady=self.__HERO_PAD, sticky="n")
+        zoom_label(poster, lambda: load_cover(self.__hero.poster_path), Metrics.RADIUS_POSTER, Theme.CARD)
         poster.bind("<Button-1>", lambda _event: self.__on_open(self.__hero.key), add="+")
 
         when = ctk.CTkLabel(card, text=place.when, font=Theme.font(*Theme.T_UI), text_color=Theme.TXT_2, anchor="w", height=18)

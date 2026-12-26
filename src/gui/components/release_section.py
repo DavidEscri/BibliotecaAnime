@@ -16,7 +16,9 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PIL import Image, ImageTk
 
+from gui.animation import FADE_MS, animator
 from gui.components.canvas_board import CanvasBoard, Target
+from gui.components.cover_motion import flattened
 from gui.components.media_icons import draw_cover_placeholder
 from gui.theme import Metrics, Theme
 from utils.utils import round_corners
@@ -52,6 +54,7 @@ class ReleaseSection(CanvasBoard):
     ROWS: int = 2
 
     _CARD_PAD = 13
+    _COVER_RADIUS = 8
     _TEXT_GAP = 16
     _LINE_H = 28
 
@@ -99,11 +102,22 @@ class ReleaseSection(CanvasBoard):
         return any(card.key == key for card in self.__cards)
 
     def set_cover(self, key: str, cover: Image.Image) -> None:
-        """Pone la carátula de una obra, esté dibujada o no. Vale para las que llegan tarde."""
-        self.__covers[key] = cover
+        """Pone la carátula de una obra, esté dibujada o no. Vale para las que llegan tarde, que aparecen con un fundido."""
         item = self.__cover_items.get(key)
-        if item is not None:
-            self._board.itemconfigure(item, image=self._keep(self.__cover_image(key)))
+        before = flattened(self.__cover_image(key), self._tone(Theme.CARD)) if item is not None else None
+        self.__covers[key] = cover
+        if item is None:
+            return
+        self._forget_zoom(item)
+        after, photo = flattened(self.__cover_image(key), self._tone(Theme.CARD)), self._keep(before)
+        self._board.itemconfigure(item, image=photo)
+
+        def _step(t: float) -> None:
+            # Si se ha dibujado todo otra vez, la definitiva ya está puesta.
+            if self.__cover_items.get(key) == item:
+                photo.paste(Image.blend(before, after, t))
+
+        animator.run(self, f"cover{key}", FADE_MS, _step)
 
     def refresh_ages(self) -> None:
         """Vuelve a decir hace cuánto salió cada capítulo, sin redibujar nada más."""
@@ -168,9 +182,14 @@ class ReleaseSection(CanvasBoard):
     def __draw_card(self, card: ReleaseCard, x: int, y: int, card_w: int, card_h: int,
                     text_x: int, text_w: int, highlight: ImageTk.PhotoImage) -> None:
         canvas, pad = self._board, self._px(self._CARD_PAD)
-        self._targets.append(Target((x, y, x + card_w, y + card_h), lambda: self.__on_open(card.key)))
-        self.__cover_items[card.key] = canvas.create_image(x + pad, y + pad, image=self._keep(self.__cover_image(card.key)),
-                                                           anchor="nw")
+        cover = self.__cover_items[card.key] = canvas.create_image(
+            x + pad, y + pad, image=self._keep(self.__cover_image(card.key)), anchor="nw")
+
+        def _on_hover(is_inside: bool) -> None:
+            self._zoom(cover, is_inside, Metrics.RELEASE_POSTER, self._COVER_RADIUS, Theme.CARD,
+                       lambda: self.__covers.get(card.key))
+
+        self._targets.append(Target((x, y, x + card_w, y + card_h), lambda: self.__on_open(card.key), on_hover=_on_hover))
         scaling = self._get_widget_scaling()
         title = Theme.ellipsize(card.title, Theme.font(14, True), int(text_w / scaling), 2)
         canvas.create_text(x + text_x, y + pad - self._px(3), text=title, anchor="nw", font=self._text_font((14, True)),
@@ -196,7 +215,7 @@ class ReleaseSection(CanvasBoard):
                                fill=self._tone(Theme.TXT_3 if chapter.is_new is False else Theme.TXT))
             self._targets.append(Target(
                 (x + text_x - margin, line_y, x + text_x + text_w + margin, line_y + line_h),
-                lambda chapter_key=chapter.key: self.__on_chapter(card.key, chapter_key), background))
+                lambda chapter_key=chapter.key: self.__on_chapter(card.key, chapter_key), background, _on_hover))
 
     def __cover_image(self, key: str) -> Image.Image:
         """:return: La carátula de una obra al tamaño de la pantalla, o el relleno si aún no ha llegado."""
@@ -204,7 +223,7 @@ class ReleaseSection(CanvasBoard):
         cover = self.__covers.get(key)
         if cover is None:
             cover = draw_cover_placeholder(size, self._theme_index)
-        return round_corners(cover, size, self._px(8))
+        return round_corners(cover, size, self._px(self._COVER_RADIUS))
 
     def __toggle_expanded(self) -> None:
         self.__expanded = not self.__expanded

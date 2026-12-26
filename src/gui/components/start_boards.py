@@ -48,19 +48,21 @@ class _MediaBoard(CanvasBoard):
         self.__covers.clear()
         super().destroy()
 
-    def _draw_cover(self, item: LibraryItem, x: int, y: int, size: Tuple[int, int], radius: int) -> None:
+    def _draw_cover(self, item: LibraryItem, x: int, y: int, size: Tuple[int, int], radius: int) -> int:
         """Dibuja la carátula de una obra o, si no la hay, una de relleno.
 
         :param size: Tamaño a escala 1.
         :param radius: Radio de las esquinas, a escala 1.
+        :return: El elemento del lienzo.
         """
         pixels = (self._px(size[0]), self._px(size[1]))
         key = (item.media, item.key, item.poster_path, pixels, None if item.poster_path else self._theme_index)
         if key not in self.__covers:
-            self.__covers[key] = round_corners(self.__open_cover(item, pixels), pixels, self._px(radius))
-        self._board.create_image(x, y, image=self._keep(self.__covers[key]), anchor="nw")
+            self.__covers[key] = round_corners(self._open_cover(item, pixels), pixels, self._px(radius))
+        return self._board.create_image(x, y, image=self._keep(self.__covers[key]), anchor="nw")
 
-    def __open_cover(self, item: LibraryItem, pixels: Tuple[int, int]) -> Image.Image:
+    def _open_cover(self, item: LibraryItem, pixels: Tuple[int, int]) -> Image.Image:
+        """:return: La carátula sin cortar, o la de relleno."""
         if item.poster_path is not None:
             try:
                 with Image.open(item.poster_path) as cover:
@@ -303,6 +305,8 @@ class NewsBoard(_MediaBoard):
 class PendingBoard(_MediaBoard):
     """Una fila de carátulas con lo pendiente: las que quepan."""
 
+    _RADIUS = 8
+
     def __init__(self, parent, items: Sequence[LibraryItem], on_open: OnItem, width: int, **kwargs):
         """
         :param on_open: Se llama al pulsar una carátula.
@@ -325,9 +329,15 @@ class PendingBoard(_MediaBoard):
         bottom = poster_h
         for index, item in enumerate(self.__items[:max(1, (width + gap) // (poster_w + gap))]):
             x = index * (poster_w + gap)
-            self._draw_cover(item, x, 0, Metrics.START_PENDING_POSTER, 8)
+            cover = self._draw_cover(item, x, 0, Metrics.START_PENDING_POSTER, self._RADIUS)
             self._draw_badge(item.media, x + self._px(7), self._px(7))
             title = self._draw_text(x, poster_h + self._px(7), self._fitted(item.title, (12,), poster_w, 2), (12,), Theme.TXT_2)
             bottom = max(bottom, self._board.bbox(title)[3])
-            self._targets.append(Target((x, 0, x + poster_w, bottom), lambda item=item: self.__on_open(item.media, item.key)))
+            self._targets.append(Target((x, 0, x + poster_w, bottom), lambda item=item: self.__on_open(item.media, item.key),
+                                        on_hover=lambda is_inside, item=item, cover=cover: self._zoom(
+                                            cover, is_inside, Metrics.START_PENDING_POSTER, self._RADIUS, Theme.BG, lambda: self.__art_of(item))))
         return bottom
+
+    def __art_of(self, item: LibraryItem) -> Optional[Image.Image]:
+        size = Metrics.START_PENDING_POSTER
+        return self._open_cover(item, (self._px(size[0]), self._px(size[1]))) if item.poster_path is not None else None
