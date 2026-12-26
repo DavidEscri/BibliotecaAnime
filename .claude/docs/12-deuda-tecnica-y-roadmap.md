@@ -2,15 +2,20 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
+| **Fecha** | 2026-12-26 · rama `release/0.8.2` |
 | **Cubre** | `src/**`, `.claude/CLAUDE.md`, `README.md`, `requirements.txt`, `MiBibliotecaAnime.spec`, `LICENSE`, `LEEME.txt`, `THIRD-PARTY-NOTICES.txt` |
-| **Última revisión** | 2026-12-25 (**0.8.1**): **B21**, **B22** y **B24** cerradas, y **B25** encontrada y cerrada; §1 al día. 2026-12-25 (**0.8.0**): §1 y §6 al día. 2026-12-25 (**0.7.0**): §1, §6 con «Inicio» hecho, y B11 sin los GIF. 2026-12-24 (**versión 0.6.0, el manga**): §1 con cómo entró; §2 con los **2** TODOs que quedan; **B21-B24** y **C14** nuevas en §4; §6 cierra la convivencia anime y manga y apunta lo que viene |
+| **Última revisión** | 2026-12-26 (**0.8.2**): §1 al día y **B26** nueva. 2026-12-25 (**0.8.1**): **B21**, **B22** y **B24** cerradas, y **B25** encontrada y cerrada; §1 al día. 2026-12-25 (**0.8.0**): §1 y §6 al día. 2026-12-25 (**0.7.0**): §1, §6 con «Inicio» hecho, y B11 sin los GIF. 2026-12-24 (**versión 0.6.0, el manga**): §1 con cómo entró; §2 con los **2** TODOs que quedan; **B21-B24** y **C14** nuevas en §4; §6 cierra la convivencia anime y manga y apunta lo que viene |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
 ---
 
 ## 1. Estado del árbol de trabajo
+
+🆕 **2026-12-26 — rama `release/0.8.2`**, desde `develop` en `fa9aff9`. Una rama desde la 0.8.1, `feature/optimizacion`: lo que se
+repite se dibuja en un lienzo y las listas largas solo construyen las filas que se ven ([reglas R33 y R34](10-invariantes-y-trampas.md)).
+Medidas, lo descartado y lo pendiente, en [`OPTIMIZACION.md`](../../OPTIMIZACION.md). Corrige dos fallos: la aplicación se rompía con unas
+200 obras por sección, y filtrar una lista estando muy abajo la dejaba en blanco. Deja **B26**.
 
 🆕 **2026-12-25 — rama `hotfix/0.8.1`**, desde `main` en `11a1e2a`. Solo correcciones, un commit por fallo:
 
@@ -564,7 +569,7 @@ que la lista avanza.**
 5. ~~**La convivencia anime/manga**~~ — ✅ **hecha entre el 2026-12-21 y el 2026-12-24** (0.6.0), y «Inicio», el
    2026-12-25 (0.7.0).
 6. ~~**«Te puede interesar» por lo que caracteriza a la obra, y el orden de «Buscar»**~~ — ✅ **hechos el 2026-12-25** (0.8.0).
-   La **0.8.1**, del mismo día, son solo correcciones (§1).
+   La **0.8.1**, del mismo día, son solo correcciones (§1), y la **0.8.2**, del 2026-12-26, rendimiento.
    No hay nada más ordenado por el usuario.
 
 > ~~**Selector de proveedor con preferencia persistida** (TODO #4)~~ — ✅ **hecho el 2026-07-30**

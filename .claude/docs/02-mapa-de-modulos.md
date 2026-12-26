@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
-| **Última revisión** | 2026-12-25 (**0.8.1**): inventario recontado y lo nuevo de `MainWindow`, `utils.py` y `covers.py`. 2026-12-25 (**0.8.0**): inventario recontado, con `genre_rules.py`, `identity_rules.py` y `genre_offers.py`. 2026-12-25 (**0.7.0**): inventario recontado, seis módulos nuevos y el arranque de `main_window.py`. 2026-12-24 (**versión 0.6.0, el manga**): inventario rehecho de cero (43 → **101** módulos), proveedores de anime en `APIs/anime/`, fichas nuevas de `provider_base.py`, `media_source.py`, `library_item.py`, `anime_source.py`, `media_mode.py`, `provider_queue.py`, `sheet_history.py` y de los componentes de la ficha. Las citas `:línea` se han reubicado comparando el contenido; donde no se pudo, se ha quitado el número. **La ficha de cada módulo de manga está en [14](14-manga.md)** |
+| **Fecha** | 2026-12-26 · rama `release/0.8.2` |
+| **Última revisión** | 2026-12-26 (**0.8.2**): los cinco módulos nuevos de `components/` y el total; las líneas de cada módulo son de la 0.8.1. 2026-12-25 (**0.8.1**): inventario recontado y lo nuevo de `MainWindow`, `utils.py` y `covers.py`. 2026-12-25 (**0.8.0**): inventario recontado, con `genre_rules.py`, `identity_rules.py` y `genre_offers.py`. 2026-12-25 (**0.7.0**): inventario recontado, seis módulos nuevos y el arranque de `main_window.py`. 2026-12-24 (**versión 0.6.0, el manga**): inventario rehecho de cero (43 → **101** módulos), proveedores de anime en `APIs/anime/`, fichas nuevas de `provider_base.py`, `media_source.py`, `library_item.py`, `anime_source.py`, `media_mode.py`, `provider_queue.py`, `sheet_history.py` y de los componentes de la ficha. Las citas `:línea` se han reubicado comparando el contenido; donde no se pudo, se ha quitado el número. **La ficha de cada módulo de manga está en [14](14-manga.md)** |
 | **Cubre** | los **141** ficheros `.py` de `src/`: `app.py`, **110** módulos y **30** `__init__.py`, todos vacíos |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -127,8 +127,8 @@ Todas las líneas citadas corresponden al **árbol de trabajo actual**, no al ú
 | `src/gui/start_view.py` 🆕 | 334 | GUI |
 | `src/gui/sheet_history.py` | 64 | GUI |
 
-**38 132 líneas** en `app.py` y **110 módulos** (más 30 `__init__.py`, ✅ **todos vacíos**). ✅ Contado el 2026-12-25 en
-`hotfix/0.8.1`, línea a línea y sin contar los `__init__.py`. En la 0.8.0 eran 38 071 en 110, en la 0.7.0 eran 37 364 en 107, en la 0.6.0 eran 35 706 en 101, y en la 0.5.0, 16 995 en 43.
+**39 184 líneas** en `app.py` y **115 módulos** (más 30 `__init__.py`, ✅ **todos vacíos**). ✅ Contado el 2026-12-26 en
+`release/0.8.2`, línea a línea y sin contar los `__init__.py`. En la 0.8.1 eran 38 132 en 110, en la 0.8.0 eran 38 071 en 110, en la 0.7.0 eran 37 364 en 107, en la 0.6.0 eran 35 706 en 101, y en la 0.5.0, 16 995 en 43.
 
 ---
 
