@@ -9,8 +9,8 @@
 | **Siguiente tarea** | Ninguna ordenada por el usuario. Abiertas: la correspondencia capítulo ↔ episodio, el aviso de nueva temporada (**P5**), **B14** y **B11** — [12 §4 y §6](12-deuda-tecnica-y-roadmap.md) |
 | **Cubre** | los **148** ficheros `.py` de `src/`: **118** con contenido (39 184 líneas en 116, sin los dos de las animaciones) + 30 `__init__.py`, ✅ **todos vacíos** |
 
-`.claude/CLAUDE.md` es el **resumen de entrada** (qué es el proyecto, comandos, arquitectura en una
-página). Esta carpeta es la **profundidad**: lo que hay que saber antes de tocar algo frágil.
+`.claude/CLAUDE.md` es el **resumen de entrada** (qué es el proyecto, comandos, prohibiciones
+y, por capas, qué documento leer). Esta carpeta es la **profundidad**: lo que hay que saber antes de tocar algo frágil.
 No se duplica contenido; se enlaza.
 
 ---
@@ -45,6 +45,9 @@ Toda afirmación de comportamiento va marcada:
 | [12-deuda-tecnica-y-roadmap.md](12-deuda-tecnica-y-roadmap.md) | TODOs con `fichero:línea`, discrepancias, riesgos, roadmap técnico **y §7: licencia GPL-3.0 y cumplimiento de la distribución** |
 | [13-selector-de-proveedor.md](13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14): decisiones de diseño, qué quedó fuera y **qué está verificado y qué no** |
 | [14-manga.md](14-manga.md) 🆕 | **Todo lo propio del manga**: los seis sitios, el lector, `DB_Mangas.db`, el modo manga, la ficha y el puente con el anime. Empieza por su tabla «Si quieres…» |
+| [15-resumen-proveedores.md](15-resumen-proveedores.md) 🆕 | Resumen de `src/APIs/`. Salió de `.claude/CLAUDE.md`; el detalle, en [05](05-proveedores-y-scraping.md) y [13](13-selector-de-proveedor.md) |
+| [16-resumen-persistencia.md](16-resumen-persistencia.md) 🆕 | Resumen de la persistencia. Salió de `.claude/CLAUDE.md`; el detalle, en [04](04-modelo-de-datos.md) |
+| [17-resumen-gui.md](17-resumen-gui.md) 🆕 | Resumen de la GUI. Salió de `.claude/CLAUDE.md`; el detalle, en [06](06-gui-y-vistas.md) y [03](03-flujos-de-ejecucion.md) |
 
 ---
 
