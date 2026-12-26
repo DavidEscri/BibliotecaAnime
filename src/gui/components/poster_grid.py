@@ -87,8 +87,8 @@ class PosterGrid(ctk.CTkFrame):
     UNIFORM_GROUP: str = "poster"
 
     #: Espera antes de repintar tras un cambio de ancho, en milisegundos.
-    #: ✅ Medido: repintar 16 celdas cuesta ~350 ms **en el hilo de la interfaz**,
-    #: porque cada una abre su JPG y lo reescala con PIL. Arrastrar el borde de la
+    #: Repintar va **en el hilo de la interfaz**, y cada celda abre su JPG y lo
+    #: reescala con PIL. Arrastrar el borde de la
     #: ventana justo por encima de un límite de columna repintaría a cada tirón y
     #: se notaría. Con esta espera un arrastre entero cuesta **un** repintado, el
     #: de cuando el usuario suelta, y 75 ms no se ven. Solo afecta al
