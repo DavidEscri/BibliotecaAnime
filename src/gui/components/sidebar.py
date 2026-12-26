@@ -30,168 +30,74 @@ from PIL import Image
 from APIs.common.models import MediaType
 from dataPersistence.userPersistence import UserPersistence
 from gui.components.media_icons import MEDIA_GLYPHS, media_icon
+from gui.components.painted_frame import PaintedFrame
 from gui.media_mode import MEDIA_NAMES, DestinationKey, MediaContext
-from gui.theme import Accent, Metrics, Theme
+from gui.theme import Accent, ColorToken, Metrics, Theme
 from utils.buttons.utilsButtons import SidebarButton
 from utils.utils import get_resource_path, load_dual_image
 
 
-class _NavItem:
-    """Un destino pintado en la barra: el marco, sus hijos y su estado activo.
+class _NavItem(PaintedFrame):
+    """Un destino de la barra, en la forma que toque: desplegado, con su nombre y su contador, o plegado, solo el icono."""
 
-    No hereda de ningún widget a propósito. Un ítem son cuatro piezas (barra de
-    acento, icono, etiqueta y contador) que tienen que reaccionar juntas al hover
-    y al clic, y en Tk los eventos de ``<Enter>`` / ``<Button-1>`` **no burbujean**
-    desde los hijos: hay que atarlos uno a uno. Tenerlos agrupados aquí evita
-    olvidarse de alguno.
-    """
+    #: Separación del contador con el nombre y con el borde derecho.
+    __COUNT_PAD = (4, Metrics.NAV_ITEM_PAD_X - 4)
+    #: Ancho de la barra de acento. Siempre tiene su sitio, para que nada se mueva al activarse.
+    __ACCENT_W = 2
+    #: Separación del globo del contador con la esquina de arriba a la derecha.
+    __BADGE_INSET = 2
+    #: Alto en el que CustomTkinter centra un texto o un icono.
+    __LABEL_H = 28
 
     def __init__(self, parent: ctk.CTkFrame, key: DestinationKey, context: MediaContext,
                  on_click: Callable[["_NavItem"], None]):
         self.key = key
         self.destination: SidebarButton = context.destinations[key]
         self.show_counter: bool = key in context.counters
+        self.__media: MediaType = context.media
         self.__accent: Accent = context.accent
         self.__on_click = on_click
         #: «Inicio» va algo separado: es de los dos medios, y lo demás, del que esté puesto.
         self.__gap_below: int = Metrics.NAV_START_GAP if key is DestinationKey.START else 0
         self.__active = False
+        self.__collapsed = False
         self.__count: Optional[int] = None
-
-        # --- desplegado -------------------------------------------------
-        # El alto se fija con minsize en la fila y no con height= +
-        # grid_propagate(False): esa combinación deja la rejilla interna
-        # centrando los hijos como si aún midiera el alto por defecto de CTkFrame.
-        self.expanded_frame = ctk.CTkFrame(
-            parent,
-            corner_radius=Metrics.RADIUS_CONTROL,
-            fg_color=Theme.TRANSPARENT
-        )
-        self.expanded_frame.grid_columnconfigure(2, weight=1)
-        self.expanded_frame.grid_rowconfigure(0, minsize=Metrics.NAV_ITEM_H)
-
-        # Barra de acento de 2 px. Siempre está; lo que cambia es su color, para
-        # que el texto no se desplace al activarse el ítem. El height= es
-        # obligatorio: un CTkFrame sin hijos conserva su alto por defecto (200).
-        self.accent_bar = ctk.CTkFrame(
-            self.expanded_frame, width=2, height=Metrics.NAV_ITEM_H,
-            corner_radius=0, fg_color=Theme.TRANSPARENT
-        )
-        self.accent_bar.grid(row=0, column=0, sticky="ns")
-
-        #: Los dos iconos del ítem en cada medio. Leerlos cuesta más que todo lo demás del
-        #: cambio, y aquí se pueden conservar: la barra vive lo que la aplicación.
-        self.__icons: Dict[MediaType, Tuple[ctk.CTkImage, ctk.CTkImage]] = {}
-        self.expanded_icon, self.collapsed_icon = self.__icons_of(context.media)
-        self.icon_label = ctk.CTkLabel(self.expanded_frame, text="", font=Theme.font(*Theme.T_UI), image=self.expanded_icon)
-        self.icon_label.grid(row=0, column=1, padx=(Metrics.NAV_ITEM_PAD_X - 2, Metrics.NAV_ITEM_GAP))
-
-        self.text_label = ctk.CTkLabel(
-            self.expanded_frame,
-            text=self.destination.sidebar_text,
-            font=Theme.font(*Theme.T_UI),
-            text_color=Theme.TXT_2,
-            anchor="w"
-        )
-        self.text_label.grid(row=0, column=2, sticky="ew")
-
-        self.count_label = ctk.CTkLabel(
-            self.expanded_frame,
-            text="",
-            font=Theme.font(*Theme.T_META),
-            text_color=Theme.TXT_3,
-            anchor="e"
-        )
-        self.count_label.grid(row=0, column=3, padx=(4, Metrics.NAV_ITEM_PAD_X - 4))
-
-        # --- plegado ----------------------------------------------------
-        # Mismo motivo que arriba para el cuadrado de 48: minsize, no height=.
-        self.collapsed_frame = ctk.CTkFrame(
-            parent,
-            corner_radius=Metrics.NAV_COLLAPSED_RADIUS,
-            fg_color=Theme.TRANSPARENT
-        )
-        self.collapsed_frame.grid_rowconfigure(0, minsize=Metrics.NAV_COLLAPSED_SIZE)
-        self.collapsed_frame.grid_columnconfigure(0, minsize=Metrics.NAV_COLLAPSED_SIZE)
-
-        self.collapsed_icon_label = ctk.CTkLabel(
-            self.collapsed_frame, text="", font=Theme.font(*Theme.T_UI), image=self.collapsed_icon
-        )
-        self.collapsed_icon_label.grid(row=0, column=0)
-
-        # El globo del contador va con place() y no con grid: se superpone al
-        # icono en la esquina, no ocupa sitio en la rejilla.
-        self.badge_label = ctk.CTkLabel(
-            self.collapsed_frame,
-            text="",
-            width=Metrics.NAV_BADGE,
-            height=Metrics.NAV_BADGE,
-            corner_radius=Metrics.pill_radius(Metrics.NAV_BADGE),
-            font=Theme.font(*Theme.T_META),
-            fg_color=self.__accent.soft,
-            text_color=self.__accent.base
-        )
-
-        for widget in self.__all_widgets():
-            widget.bind("<Button-1>", self.__handle_click)
-            widget.bind("<Enter>", self.__handle_enter)
-            widget.bind("<Leave>", self.__handle_leave)
-            widget.configure(cursor="hand2")
-
-        self.__paint()
+        #: El icono en cada medio y forma. Leerlo cuesta más que todo lo demás, así que se hace
+        #: cuando se ve, y se conserva: la barra vive lo que la aplicación.
+        self.__icons: Dict[Tuple[MediaType, bool], ctk.CTkImage] = {}
+        super().__init__(parent, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
+        self._canvas.configure(cursor="hand2")
+        self.bind("<Button-1>", self.__handle_click)
+        self.bind("<Enter>", self.__handle_enter)
+        self.bind("<Leave>", self.__handle_leave)
 
     # ------------------------------------------------------------------
     # Eventos
     # ------------------------------------------------------------------
-    def __all_widgets(self) -> List[ctk.CTkBaseClass]:
-        """:return: Las piezas del ítem, en las dos variantes (desplegada y plegada)."""
-        return [
-            self.expanded_frame, self.accent_bar, self.icon_label,
-            self.text_label, self.count_label,
-            self.collapsed_frame, self.collapsed_icon_label, self.badge_label
-        ]
-
     def __handle_click(self, _event=None) -> None:
         """Delega en on_click con este ítem."""
         self.__on_click(self)
 
     def __handle_enter(self, _event=None) -> None:
         """Aplica el hover, salvo que el ítem esté activo."""
-        if self.__active:
-            return
-        self.expanded_frame.configure(fg_color=Theme.CARD_HOVER)
-        self.collapsed_frame.configure(fg_color=Theme.CARD_HOVER)
+        if not self.__active:
+            self.__set_background(Theme.CARD_HOVER)
 
     def __handle_leave(self, _event=None) -> None:
         """Restaura el fondo normal, salvo que el ítem esté activo."""
-        if self.__active:
-            return
-        self.expanded_frame.configure(fg_color=Theme.TRANSPARENT)
-        self.collapsed_frame.configure(fg_color=Theme.TRANSPARENT)
+        if not self.__active:
+            self.__set_background(Theme.TRANSPARENT)
 
     # ------------------------------------------------------------------
     # Estado
     # ------------------------------------------------------------------
-    def __icons_of(self, media: MediaType) -> Tuple[ctk.CTkImage, ctk.CTkImage]:
-        """:return: Los iconos del destino actual, desplegado y plegado, que son los de ese medio."""
-        if media not in self.__icons:
-            self.__icons[media] = (
-                self.destination.sidebar_icon((Metrics.NAV_ICON, Metrics.NAV_ICON)),
-                self.destination.sidebar_icon((Metrics.NAV_COLLAPSED_ICON, Metrics.NAV_COLLAPSED_ICON))
-            )
-        return self.__icons[media]
-
     def set_context(self, context: MediaContext) -> None:
         """Reapunta el ítem a la vista del mismo sitio en otro medio."""
         self.destination = context.destinations[self.key]
         self.show_counter = self.key in context.counters
+        self.__media = context.media
         self.__accent = context.accent
-        self.expanded_icon, self.collapsed_icon = self.__icons_of(context.media)
-        self.icon_label.configure(image=self.expanded_icon)
-        self.collapsed_icon_label.configure(image=self.collapsed_icon)
-        self.text_label.configure(text=self.destination.sidebar_text)
-        self.badge_label.configure(fg_color=self.__accent.soft, text_color=self.__accent.base)
-        self.__paint()
+        self._repaint()
 
     def set_active(self, active: bool) -> None:
         """Marca el ítem como activo o no, y repinta solo si cambia.
@@ -202,49 +108,102 @@ class _NavItem:
         if active == self.__active:
             return
         self.__active = active
-        self.__paint()
+        self.__set_background(Theme.CARD if active else Theme.TRANSPARENT)
 
     def set_count(self, count: Optional[int]) -> None:
         """Fija el contador. ``None`` lo deja en blanco (es el caso de Buscar)."""
-        self.__count = count
-        self.__paint_count()
+        if count != self.__count:
+            self.__count = count
+            self._repaint()
 
-    def __paint(self) -> None:
-        """Repinta fondo, barra de acento y color de texto según el estado activo."""
-        background = Theme.CARD if self.__active else Theme.TRANSPARENT
-        self.expanded_frame.configure(fg_color=background)
-        self.collapsed_frame.configure(fg_color=background)
-        self.accent_bar.configure(fg_color=self.__accent.base if self.__active else Theme.TRANSPARENT)
-        self.text_label.configure(text_color=Theme.TXT if self.__active else Theme.TXT_2)
-        self.__paint_count()
-
-    def __paint_count(self) -> None:
-        """Repinta el contador de texto y el globo plegado, según haya cuenta o no."""
-        if not self.show_counter or self.__count is None:
-            self.count_label.configure(text="")
-            self.badge_label.place_forget()
-            return
-        self.count_label.configure(text=str(self.__count))
-        if self.__count > 0:
-            # place() en coordenadas relativas para que el globo quede pegado a
-            # la esquina superior derecha del cuadrado del icono.
-            self.badge_label.place(relx=1.0, rely=0.0, x=-2, y=2, anchor="ne")
-        else:
-            self.badge_label.place_forget()
-        self.badge_label.configure(text=str(self.__count))
+    def __set_background(self, color: ColorToken | str) -> None:
+        """Pone el fondo y repinta. Solo se redondea cuando se ve: dibujar las esquinas es lo que más tarda."""
+        radius = Metrics.NAV_COLLAPSED_RADIUS if self.__collapsed else Metrics.RADIUS_CONTROL
+        self.configure(fg_color=color, corner_radius=0 if color == Theme.TRANSPARENT else radius)
 
     # ------------------------------------------------------------------
     # Disposición
     # ------------------------------------------------------------------
-    def grid_expanded(self, row: int) -> None:
-        """Coloca la variante desplegada del ítem en esa fila, y esconde la plegada."""
-        self.collapsed_frame.grid_forget()
-        self.expanded_frame.grid(row=row, column=0, sticky="ew", padx=10, pady=(1, 1 + self.__gap_below))
+    def show_at(self, row: int, collapsed: bool) -> None:
+        """Coloca el ítem en esa fila, desplegado o plegado."""
+        self.__collapsed = collapsed
+        self.__fit()
+        self.__set_background(self._fg_color)
+        if collapsed:
+            self.grid(row=row, column=0, sticky="", padx=0, pady=(3, 3 + self.__gap_below))
+        else:
+            self.grid(row=row, column=0, sticky="ew", padx=10, pady=(1, 1 + self.__gap_below))
 
-    def grid_collapsed(self, row: int) -> None:
-        """Coloca la variante plegada del ítem en esa fila, y esconde la desplegada."""
-        self.expanded_frame.grid_forget()
-        self.collapsed_frame.grid(row=row, column=0, pady=(3, 3 + self.__gap_below))
+    def __fit(self) -> None:
+        # El cuadrado plegado mide lo mismo a cualquier escala; el ítem desplegado, no.
+        if self.__collapsed:
+            self._set_pixel_size(Metrics.NAV_COLLAPSED_SIZE, Metrics.NAV_COLLAPSED_SIZE)
+        else:
+            self._set_pixel_size(1, max(Metrics.NAV_ITEM_H, self._px(Metrics.NAV_ITEM_H)))
+
+    def _set_scaling(self, *args, **kwargs):
+        super()._set_scaling(*args, **kwargs)
+        self.__fit()
+
+    # ------------------------------------------------------------------
+    # Dibujo
+    # ------------------------------------------------------------------
+    def _paint(self, width: int, height: int) -> None:
+        if self.__collapsed:
+            self.__paint_collapsed(width, height)
+        else:
+            self.__paint_expanded(width, height)
+
+    def __icon(self) -> ctk.CTkImage:
+        """:return: El del destino, en el medio y la forma en que está."""
+        key = (self.__media, self.__collapsed)
+        if key not in self.__icons:
+            side = Metrics.NAV_COLLAPSED_ICON if self.__collapsed else Metrics.NAV_ICON
+            self.__icons[key] = self.destination.sidebar_icon((side, side))
+        return self.__icons[key]
+
+    def __centered(self, height: int, piece: int) -> int:
+        """:return: Dónde empieza algo de ese alto, centrado en el ítem."""
+        room = max(self._px(self.__LABEL_H), piece)
+        return (height - room) // 2 + (room - piece) // 2
+
+    def __paint_expanded(self, width: int, height: int) -> None:
+        font, count_font = self._font_of(Theme.font(*Theme.T_UI)), self._font_of(Theme.font(*Theme.T_META))
+        accent_width, icon_side = self._px(self.__ACCENT_W), round(Metrics.NAV_ICON * self._get_widget_scaling())
+        if self._fg_color != Theme.TRANSPARENT:
+            # La barra de acento tapa las esquinas de su lado, se vea o no.
+            self._draw_rectangle(0, 0, accent_width, height, self._fg_color)
+        if self.__active:
+            self._draw_box(0, 0, accent_width, Metrics.NAV_ITEM_H * self._get_widget_scaling(), 0, self.__accent.base)
+        x = accent_width + self._px(Metrics.NAV_ITEM_PAD_X - self.__ACCENT_W)
+        self._draw_image(x, self.__centered(height, icon_side), self.__icon())
+        x += icon_side + self._px(Metrics.NAV_ITEM_GAP)
+        self._draw_text(x, self.__centered(height, self._line_height(font)), self.destination.sidebar_text, font,
+                        Theme.TXT if self.__active else Theme.TXT_2)
+        if self.show_counter and self.__count is not None:
+            count = str(self.__count)
+            self._draw_text(width - self._px(self.__COUNT_PAD[1]) - self._text_width(count_font, count),
+                            self.__centered(height, self._line_height(count_font)), count, count_font, Theme.TXT_3)
+
+    def __paint_collapsed(self, width: int, height: int) -> None:
+        icon_side = round(Metrics.NAV_COLLAPSED_ICON * self._get_widget_scaling())
+        self._draw_image((width - icon_side) // 2, self.__centered(height, icon_side), self.__icon())
+        if not self.show_counter or not self.__count:
+            return
+        font, text, scaling = self._font_of(Theme.font(*Theme.T_META)), str(self.__count), self._get_widget_scaling()
+        radius, text_width = Metrics.pill_radius(Metrics.NAV_BADGE), self._text_width(font, text)
+        inset, pad = self._px(self.__BADGE_INSET), self._px(radius)
+        badge_width = max(self._px(Metrics.NAV_BADGE), text_width + 2 * pad)
+        badge_height = max(self._px(Metrics.NAV_BADGE), self._line_height(font))
+        left = width - inset - badge_width
+        # El globo no deja ver el icono ni por fuera de sus esquinas.
+        self._draw_rectangle(left, inset, badge_width, badge_height,
+                             self._bg_color if self._fg_color == Theme.TRANSPARENT else self._fg_color)
+        self._draw_box(left, inset, badge_width, badge_height, radius * scaling, self.__accent.soft)
+        text_x, text_y = left + pad + (badge_width - 2 * pad - text_width) // 2, inset + (badge_height - self._line_height(font)) // 2
+        # El renglón puede ser un píxel más alto que el globo: su fondo también.
+        self._draw_rectangle(text_x, text_y, text_width, self._line_height(font), self.__accent.soft)
+        self._draw_text(text_x, text_y, text, font, self.__accent.base)
 
 
 class Sidebar(ctk.CTkFrame):
@@ -342,7 +301,7 @@ class Sidebar(ctk.CTkFrame):
             self.__build_switch()
 
     def __build_switch(self) -> None:
-        """Completa el selector: la raya y el otro medio, y los dos botones de la barra plegada."""
+        """Completa el selector: la raya y el otro medio."""
         self.__title_label.configure(cursor="hand2")
         self.__title_label.bind("<Button-1>", lambda _event: self.__on_media(self.__context.media), add="+")
         self.__media_rule = ctk.CTkFrame(self.__header_frame, width=Metrics.MEDIA_RULE[0], height=Metrics.MEDIA_RULE[1],
@@ -362,7 +321,13 @@ class Sidebar(ctk.CTkFrame):
             text_color=Theme.TXT_3,
             command=lambda: self.__on_media(self.__other_media())
         )
-        self.__media_squares: List[ctk.CTkButton] = [
+        #: Los dos botones de la barra plegada. Se crean la primera vez que se pliega.
+        self.__media_squares: List[ctk.CTkButton] = []
+        self.__paint_switch()
+
+    def __build_media_squares(self) -> None:
+        """Crea los dos botones de la barra plegada."""
+        self.__media_squares = [
             ctk.CTkButton(
                 self.__header_frame,
                 text="",
@@ -389,6 +354,8 @@ class Sidebar(ctk.CTkFrame):
         self.__title_label.configure(text=MEDIA_NAMES[current])
         self.__media_rule.configure(fg_color=accent.base)
         self.__other_media_button.configure(text=f" {MEDIA_NAMES[other]}", image=media_icon("swap", 15, Theme.TXT_3))
+        if not self.__media_squares:
+            return
         current_square, other_square = self.__media_squares
         current_square.configure(text=MEDIA_NAMES[current], image=media_icon(MEDIA_GLYPHS[current], 19, accent.ink),
                                  fg_color=accent.base, hover_color=accent.base, text_color=accent.ink)
@@ -397,6 +364,8 @@ class Sidebar(ctk.CTkFrame):
 
     def __place_switch(self) -> None:
         """Coloca las piezas del selector que tocan según esté plegada la barra."""
+        if self.__collapsed and not self.__media_squares:
+            self.__build_media_squares()
         expanded = (self.__media_rule, self.__other_media_button)
         for widget in (self.__media_squares if not self.__collapsed else expanded):
             widget.grid_remove()
@@ -547,10 +516,7 @@ class Sidebar(ctk.CTkFrame):
             self.__place_switch()
 
         for index, item in enumerate(self.__items):
-            if self.__collapsed:
-                item.grid_collapsed(index + 1)
-            else:
-                item.grid_expanded(index + 1)
+            item.show_at(index + 1, self.__collapsed)
 
         # Pie: las etiquetas de sección solo tienen sentido desplegada, y el
         # desplegable de apariencia no cabe a 84 px.
