@@ -348,10 +348,9 @@ class AnimeRow(PaintedFrame):
         self.__body.configure(height=body_height)
 
     def _paint(self, width: int, height: int) -> None:
-        scaling = self._get_widget_scaling()
-        # Por debajo del doble de tamaño, la línea se queda en nada: las piezas se redondean a pares hacia abajo.
-        if self.__show_separator and scaling >= 2:
-            self._draw_box(0, height - self.separator_height, width, _SEPARATOR_H * scaling, 0, Theme.LINE_SOFT)
+        # Con un solo píxel la línea se queda en nada: las piezas se redondean a pares hacia abajo.
+        if self.__show_separator and self.separator_height >= 2:
+            self._draw_box(0, height - self.separator_height, width, self.separator_height, 0, Theme.LINE_SOFT)
 
     def __fitted_meta(self, text: str) -> str:
         return Theme.ellipsize(text, Theme.font(*Theme.T_META), self.__meta_width, 1)

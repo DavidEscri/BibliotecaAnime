@@ -135,9 +135,9 @@ class _NavItem(PaintedFrame):
             self.grid(row=row, column=0, sticky="ew", padx=10, pady=(1, 1 + self.__gap_below))
 
     def __fit(self) -> None:
-        # El cuadrado plegado mide lo mismo a cualquier escala; el ítem desplegado, no.
+        # El cuadrado plegado mide lo mismo a cualquier escala mientras quepa el icono; el ítem desplegado, no.
         if self.__collapsed:
-            self._set_pixel_size(Metrics.NAV_COLLAPSED_SIZE, Metrics.NAV_COLLAPSED_SIZE)
+            self._set_pixel_size(Metrics.NAV_COLLAPSED_SIZE, max(Metrics.NAV_COLLAPSED_SIZE, self._px(self.__LABEL_H)))
         else:
             self._set_pixel_size(1, max(Metrics.NAV_ITEM_H, self._px(Metrics.NAV_ITEM_H)))
 
