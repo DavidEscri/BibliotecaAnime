@@ -468,7 +468,7 @@ class PlayerControls(ctk.CTkFrame):
         self.seek_slider.bind("<ButtonPress-1>", self.__seek_pressed, add="+")
         self.seek_slider.bind("<ButtonRelease-1>", self.__seek_released, add="+")
 
-        time_frame = ctk.CTkFrame(self, fg_color=Theme.TRANSPARENT, height=1)
+        time_frame = ctk.CTkFrame(self, corner_radius=0, fg_color=Theme.TRANSPARENT, height=1)
         time_frame.grid(row=0, column=6, padx=(0, 8))
         self.position_label = ctk.CTkLabel(time_frame, text="--:--", font=Theme.font(*Theme.T_NUM),
                                            text_color=Theme.TXT)
@@ -541,9 +541,16 @@ class PlayerControls(ctk.CTkFrame):
                              image=player_icon(icon, color=Theme.TXT_2 if allowed else Theme.LINE))
 
     def __refresh_time(self, position: Optional[float], duration: Optional[float]) -> None:
-        self.position_label.configure(text=format_time(position))
-        self.duration_label.configure(text=f" / {format_time(duration)}")
-        self.seek_slider.set(min(1.0, max(0.0, position / duration)) if position and duration else 0)
+        """Pone el tiempo y la barra. Se llama diez veces por segundo: solo toca lo que cambia en pantalla."""
+        for label, text in ((self.position_label, format_time(position)),
+                            (self.duration_label, f" / {format_time(duration)}")):
+            if label.cget("text") != text:
+                label.configure(text=text)
+        value = min(1.0, max(0.0, position / duration)) if position and duration else 0
+        moved = abs(value - self.seek_slider.get())
+        # Menos de medio píxel no se ve, salvo en los extremos, que tienen que quedar justos.
+        if moved * self.seek_slider.winfo_width() >= 0.5 or (moved and value in (0, 1)):
+            self.seek_slider.set(value)
 
     # ---- Progreso ----
     def __seek_pressed(self, _event=None) -> None:
@@ -1085,7 +1092,7 @@ class VideoPlayer(ctk.CTkFrame):
                          compound="left", font=Theme.font(12), text_color=Theme.TXT_2,
                          fg_color=Theme.BG, anchor="w").pack(anchor="w", padx=13, pady=8)
         if buttons:
-            row = ctk.CTkFrame(content, fg_color=Theme.TRANSPARENT, height=1)
+            row = ctk.CTkFrame(content, corner_radius=0, fg_color=Theme.TRANSPARENT, height=1)
             row.pack(fill="x", pady=(20, 0))
             for column, (text, command, primary) in enumerate(buttons):
                 row.grid_columnconfigure(column, weight=1, uniform="card_buttons")
@@ -1125,10 +1132,10 @@ class VideoPlayer(ctk.CTkFrame):
             box = ctk.CTkFrame(self.__card_frame, width=Metrics.PLAYER_CARD_W, corner_radius=14,
                                fg_color=Theme.CARD, border_width=1, border_color=Theme.LINE)
             box.place(relx=0.5, rely=0.5, anchor="center")
-            content = ctk.CTkFrame(box, fg_color=Theme.TRANSPARENT, width=Metrics.PLAYER_CARD_W - 56, height=1)
+            content = ctk.CTkFrame(box, corner_radius=0, fg_color=Theme.TRANSPARENT, width=Metrics.PLAYER_CARD_W - 56, height=1)
             content.pack(padx=28, pady=(26, 24))
             return content
-        content = ctk.CTkFrame(self.__card_frame, fg_color=Theme.TRANSPARENT, height=1)
+        content = ctk.CTkFrame(self.__card_frame, corner_radius=0, fg_color=Theme.TRANSPARENT, height=1)
         content.place(relx=0.5, rely=0.5, anchor="center")
         return content
 

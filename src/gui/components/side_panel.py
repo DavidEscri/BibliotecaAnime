@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "side_panel.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Panel lateral de «Viendo»: la tarjeta grande de lo último que estabas viendo.
@@ -14,16 +14,136 @@ el póster en disco (``Metrics.SHEET_POSTER``) más 21 px de aire a cada lado,
 para pintarlo a tamaño natural sin ampliar el JPG.
 """
 
-from typing import Callable, Optional
+from typing import Callable, Dict, Optional, Tuple
 
 import customtkinter as ctk
 
 from gui.components.media_icons import item_poster
+from gui.components.painted_frame import PaintedFrame
 from gui.library_item import LibraryItem
 from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
 
+#: Alto de cada texto.
+_LABEL_H = 28
+#: Entre la etiqueta de sección y la tarjeta.
+_TITLE_GAP = 10
+#: Aire por encima del título, del pie, de la barra y del botón.
+_NAME_GAP = 15
+_CAPTION_GAP = 9
+_PROGRESS_GAP = 12
+_ACTION_GAP = 16
+#: Entre la barra y su contador.
+_COUNTER_GAP = 11
 
-class SidePanel(ctk.CTkFrame):
+
+class _Card(PaintedFrame):
+    """La tarjeta, con todo dibujado menos el botón, al que le deja su sitio."""
+
+    def __init__(self, parent, item: LibraryItem, pad: int, action_height: int, accent: Accent):
+        """
+        :param pad: Aire entre el borde y el contenido.
+        """
+        self.__poster: Optional[ctk.CTkImage] = item_poster(item, Metrics.SHEET_POSTER, Metrics.RADIUS_POSTER)
+        self.__name = Theme.ellipsize(item.title, Theme.font(*Theme.T_CARD), Metrics.SHEET_POSTER[0], 2)
+        self.__pad = pad
+        self.__action_height = action_height
+        self.__accent = accent
+        self.__caption = ""
+        self.__counter = ""
+        self.__fraction = 0.0
+        #: Alto del título ya medido, por fuente: cada escala tiene la suya.
+        self.__name_heights: Dict[tuple, int] = {}
+        super().__init__(parent, corner_radius=Metrics.RADIUS_CARD, fg_color=Theme.CARD, border_width=1,
+                         border_color=Theme.LINE)
+
+    def destroy(self) -> None:
+        # Aquí, y no cuando pase el recolector: soltar una imagen de Tk hay que hacerlo en su hilo.
+        self.__poster = None
+        super().destroy()
+
+    def set_progress(self, caption: str, fraction: float, counter: str) -> None:
+        self.__caption, self.__fraction, self.__counter = caption, min(max(fraction, 0), 1), counter
+        self._repaint()
+
+    # ------------------------------------------------------------------
+    # Medidas, en píxeles
+    # ------------------------------------------------------------------
+    def __label_height(self, font: tuple) -> int:
+        return max(self._px(_LABEL_H), self._line_height(font))
+
+    def __poster_pixels(self) -> Tuple[int, int]:
+        scaling = self._get_widget_scaling()
+        return round(Metrics.SHEET_POSTER[0] * scaling), round(Metrics.SHEET_POSTER[1] * scaling)
+
+    def __name_height(self) -> int:
+        """:return: Alto del título, que puede ir en dos líneas, sin el aire de su etiqueta."""
+        font = self._font_of(Theme.font(*Theme.T_CARD))
+        if font not in self.__name_heights:
+            probe = self._draw_text(0, 0, self.__name, font, Theme.TXT, wrap=self._px(Metrics.SHEET_POSTER[0]))
+            _, top, _, bottom = self._canvas.bbox(probe)
+            self._canvas.delete(probe)
+            self.__name_heights[font] = bottom - top
+        return self.__name_heights[font]
+
+    def __tops(self) -> Tuple[int, int, int, int]:
+        """:return: Dónde empiezan el título, el pie, la barra y el botón."""
+        caption_height = self.__label_height(self._font_of(Theme.font(*Theme.T_SUB)))
+        progress_height = self.__label_height(self._font_of(Theme.font(*Theme.T_NUM)))
+        name = self._px(self.__pad) + self.__poster_pixels()[1] + self._px(_NAME_GAP)
+        caption = name + max(self._px(_LABEL_H), self.__name_height()) + self._px(_CAPTION_GAP)
+        progress = caption + caption_height + self._px(_PROGRESS_GAP)
+        return name, caption, progress, progress + progress_height + self._px(_ACTION_GAP)
+
+    def natural_size(self) -> Tuple[int, int]:
+        """:return: Ancho y alto que le hacen falta."""
+        caption_width = self._text_width(self._font_of(Theme.font(*Theme.T_SUB)), self.__caption)
+        content = max(self.__poster_pixels()[0], self._px(Metrics.SHEET_POSTER[0]), caption_width)
+        return content + 2 * self._px(self.__pad), self.__tops()[3] + self._px(self.__action_height) + self._px(self.__pad)
+
+    def action_place(self) -> Tuple[int, int]:
+        """:return: Esquina de arriba a la izquierda del botón."""
+        return self._px(self.__pad), self.__tops()[3]
+
+    def is_on_item(self, x: int, y: int) -> bool:
+        """:return: True si ese punto cae en la carátula, el título o el pie, que es lo que se pulsa."""
+        pad, (_, poster_height) = self._px(self.__pad), self.__poster_pixels()
+        if not pad <= x < self.winfo_width() - pad:
+            return False
+        name, caption, progress, _ = self.__tops()
+        return (pad <= y < pad + poster_height or name <= y < caption - self._px(_CAPTION_GAP)
+                or caption <= y < progress - self._px(_PROGRESS_GAP))
+
+    def set_cursor(self, cursor: str) -> None:
+        self._canvas.configure(cursor=cursor)
+
+    # ------------------------------------------------------------------
+    # Dibujo
+    # ------------------------------------------------------------------
+    def _paint(self, width: int, height: int) -> None:
+        left, right = self._px(self.__pad), width - self._px(self.__pad)
+        name_y, caption_y, progress_y, _ = self.__tops()
+        self._draw_image(left + (right - left - self.__poster_pixels()[0]) // 2, left, self.__poster)
+
+        name_height = self.__name_height()
+        self._draw_text(left, name_y + (max(self._px(_LABEL_H), name_height) - name_height) // 2, self.__name,
+                        self._font_of(Theme.font(*Theme.T_CARD)), Theme.TXT, wrap=self._px(Metrics.SHEET_POSTER[0]))
+        self.__text_in_label(left, caption_y, self.__caption, self._font_of(Theme.font(*Theme.T_SUB)))
+
+        # Monoespaciada: es el único número de la vista que se lee como cifra
+        # («12 / 24»), y con Segoe UI los dígitos bailan de ancho.
+        counter_font = self._font_of(Theme.font(*Theme.T_NUM))
+        self.__text_in_label(right, progress_y, self.__counter, counter_font, "ne")
+        scaling, bar_height = self._get_widget_scaling(), self._px(Metrics.PROGRESS_H)
+        bar_width = right - left - self._px(_COUNTER_GAP) - self._text_width(counter_font, self.__counter)
+        self._draw_bar(left, progress_y + (self.__label_height(counter_font) - bar_height) // 2, bar_width, bar_height,
+                       Metrics.PROGRESS_RADIUS * scaling, self.__fraction, Theme.LINE, self.__accent.base)
+
+    def __text_in_label(self, x: int, y: int, text: str, font: tuple, anchor: str = "nw") -> None:
+        """Un renglón centrado en el alto de su etiqueta."""
+        self._draw_text(x, y + (self.__label_height(font) - self._line_height(font)) // 2, text, font, Theme.TXT_3, anchor)
+
+
+class SidePanel(PaintedFrame):
     """Tarjeta grande de retomar, de ancho fijo.
 
     Quien lo coloca decide si hay algo que enseñar: sin obra el panel no se
@@ -48,91 +168,16 @@ class SidePanel(ctk.CTkFrame):
         :param on_click: Qué hace pulsar el póster o el título; por defecto, lo mismo que el botón.
         :param accent: Acento del medio al que pertenece.
         """
-        super().__init__(parent, width=Metrics.SIDE_PANEL_W, height=1,
-                         corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
-
         self.item = item
+        self.__refit_job: Optional[str] = None
+        self.__title = title
         self.__on_action = on_action
         self.__on_click = on_click or on_action
+        super().__init__(parent, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
 
-        label = ctk.CTkLabel(
-            self,
-            text=title,
-            font=Theme.font(*Theme.T_LABEL),
-            text_color=Theme.TXT_3,
-            anchor="w"
-        )
-        label.grid(row=0, column=0, sticky="w", pady=(0, 10))
-
-        card = ctk.CTkFrame(
-            self,
-            corner_radius=Metrics.RADIUS_CARD,
-            fg_color=Theme.CARD,
-            border_width=1,
-            border_color=Theme.LINE
-        )
-        card.grid(row=1, column=0, sticky="ew")
-        card.grid_columnconfigure(0, weight=1)
-
-        #: Referencia viva a la imagen: Tk no la mantiene y el panel saldría en blanco.
-        self.__image = item_poster(item, Metrics.SHEET_POSTER, Metrics.RADIUS_POSTER)
-        poster_label = ctk.CTkLabel(card, text="", font=Theme.font(*Theme.T_UI), image=self.__image)
-        poster_label.grid(row=0, column=0, padx=self.CARD_PAD, pady=(self.CARD_PAD, 0))
-
-        text_width = Metrics.SHEET_POSTER[0]
-        title_font = Theme.font(*Theme.T_CARD)
-        title_label = ctk.CTkLabel(
-            card,
-            text=Theme.ellipsize(item.title, title_font, text_width, 2),
-            font=title_font,
-            text_color=Theme.TXT,
-            wraplength=text_width,
-            justify="left",
-            anchor="w"
-        )
-        title_label.grid(row=1, column=0, sticky="ew", padx=self.CARD_PAD, pady=(15, 0))
-
-        self.__caption_label = ctk.CTkLabel(
-            card,
-            text="",
-            width=text_width,
-            font=Theme.font(*Theme.T_SUB),
-            text_color=Theme.TXT_3,
-            anchor="w"
-        )
-        self.__caption_label.grid(row=2, column=0, sticky="ew", padx=self.CARD_PAD, pady=(9, 0))
-
-        progress_frame = ctk.CTkFrame(card, height=1, fg_color=Theme.TRANSPARENT)
-        progress_frame.grid(row=3, column=0, sticky="ew", padx=self.CARD_PAD, pady=(12, 0))
-        progress_frame.grid_columnconfigure(0, weight=1)
-
-        self.__progress_bar = ctk.CTkProgressBar(
-            progress_frame,
-            # El ancho lo pone el `sticky="ew"` de la columna, no este número. Va
-            # pequeño a propósito: una CTkProgressBar pide 200 px por defecto y,
-            # sumada al contador, hacía que la tarjeta reclamara 330 px de ancho en
-            # vez de los 290 del diseño.
-            width=100,
-            height=Metrics.PROGRESS_H,
-            corner_radius=Metrics.PROGRESS_RADIUS,
-            fg_color=Theme.LINE,
-            progress_color=accent.base
-        )
-        self.__progress_bar.grid(row=0, column=0, sticky="ew")
-
-        self.__counter_label = ctk.CTkLabel(
-            progress_frame,
-            # Monoespaciada: es el único número de la vista que se lee como cifra
-            # («12 / 24»), y con Segoe UI los dígitos bailan de ancho.
-            text="",
-            font=Theme.font(*Theme.T_NUM),
-            text_color=Theme.TXT_3,
-            anchor="e"
-        )
-        self.__counter_label.grid(row=0, column=1, padx=(11, 0))
-
+        self.__card = _Card(self, item, self.CARD_PAD, self.ACTION_H, accent)
         self.__action_button = ctk.CTkButton(
-            card,
+            self.__card,
             text="",
             height=self.ACTION_H,
             corner_radius=Metrics.RADIUS_POSTER,
@@ -142,17 +187,49 @@ class SidePanel(ctk.CTkFrame):
             text_color=accent.ink,
             command=self.__handle_action
         )
-        self.__action_button.grid(row=4, column=0, sticky="ew",
-                                  padx=self.CARD_PAD, pady=(16, self.CARD_PAD))
         self.__apply_progress()
+        self.__fit()
 
-        if self.__on_click is None:
-            return
-        # Los eventos de Tk no burbujean: el clic va atado pieza a pieza. El botón
-        # se queda fuera, que ya tiene su propio comando.
-        for widget in (poster_label, title_label, self.__caption_label):
-            widget.bind("<Button-1>", self.__handle_click)
-            widget.configure(cursor="hand2")
+        if self.__on_click is not None:
+            self.__card.bind("<Button-1>", self.__handle_press)
+            self.__card.bind("<Motion>", self.__handle_motion)
+
+    # ------------------------------------------------------------------
+    # Medidas y dibujo
+    # ------------------------------------------------------------------
+    def __label_height(self) -> int:
+        return max(self._px(_LABEL_H), self._line_height(self._font_of(Theme.font(*Theme.T_LABEL))))
+
+    def __fit(self) -> None:
+        """Pide el tamaño que hace falta y coloca la tarjeta y su botón. Va entre su escala porque son píxeles."""
+        scaling, top = self._get_widget_scaling(), self.__label_height() + self._px(_TITLE_GAP)
+        width, height = self.__card.natural_size()
+        self.configure(width=width / scaling, height=(top + height) / scaling)
+        self.__card.configure(width=width / scaling, height=height / scaling)
+        self.__card.place(x=0, y=top / scaling)
+        left, action_top = self.__card.action_place()
+        # El ancho, en proporción: así el botón recibe su tamaño de Tk y redondea igual que en una rejilla.
+        self.__action_button.place(x=left / scaling, y=action_top / scaling, relwidth=(width - 2 * left) / width)
+
+    def _set_scaling(self, *args, **kwargs):
+        super()._set_scaling(*args, **kwargs)
+        # Después de que se enteren sus piezas, que es cuando ya miden lo nuevo. No vale
+        # after_idle(): CustomTkinter atiende lo pendiente mientras las va avisando.
+        if self.__refit_job is None:
+            self.__refit_job = self.after(0, self.__refit)
+
+    def __refit(self) -> None:
+        self.__refit_job = None
+        self.__fit()
+
+    def destroy(self) -> None:
+        if self.__refit_job is not None:
+            self.after_cancel(self.__refit_job)
+        super().destroy()
+
+    def _paint(self, width: int, height: int) -> None:
+        font = self._font_of(Theme.font(*Theme.T_LABEL))
+        self._draw_text(0, (self.__label_height() - self._line_height(font)) // 2, self.__title, font, Theme.TXT_3)
 
     # ------------------------------------------------------------------
     # Actualización
@@ -161,14 +238,13 @@ class SidePanel(ctk.CTkFrame):
         """Repinta pie, barra, contador y botón con la obra recién leída, sin recrear la tarjeta."""
         self.item = item
         self.__apply_progress()
+        self.__fit()
 
     def __apply_progress(self) -> None:
         """Vuelca en la tarjeta el progreso de la obra actual."""
         progress = self.item.progress
-        self.__caption_label.configure(
-            text=self.__fitted_caption(Theme.font(*Theme.T_SUB), Metrics.SHEET_POSTER[0]))
-        self.__progress_bar.set(progress.fraction)
-        self.__counter_label.configure(text=f"{progress.done} / {progress.total}" if progress.total else "—")
+        self.__card.set_progress(self.__fitted_caption(Theme.font(*Theme.T_SUB), Metrics.SHEET_POSTER[0]),
+                                 progress.fraction, f"{progress.done} / {progress.total}" if progress.total else "—")
         self.__action_button.configure(text=progress.resume_action)
 
     # ------------------------------------------------------------------
@@ -196,6 +272,14 @@ class SidePanel(ctk.CTkFrame):
         """Delega en on_action con el key de la obra."""
         if self.__on_action is not None:
             self.__on_action(self.item.key)
+
+    def __handle_press(self, event) -> None:
+        """Atiende el clic en la tarjeta: solo vale en la carátula, el título y el pie."""
+        if self.__card.is_on_item(event.x, event.y):
+            self.__handle_click()
+
+    def __handle_motion(self, event) -> None:
+        self.__card.set_cursor("hand2" if self.__card.is_on_item(event.x, event.y) else "")
 
     def __handle_click(self, _event=None) -> None:
         """Delega en on_click con el key de la obra."""

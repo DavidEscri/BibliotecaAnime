@@ -109,7 +109,7 @@ class ContinuePanel(ctk.CTkFrame):
         self.__hero_title.grid(row=1, column=1, columnspan=2, sticky="w", pady=(2, 0))
         self.__hero_title.bind("<Button-1>", lambda _event: self.__on_open(self.__hero.key), add="+")
 
-        unit = ctk.CTkFrame(card, width=1, height=1, fg_color=Theme.TRANSPARENT)
+        unit = ctk.CTkFrame(card, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         unit.grid(row=2, column=1, columnspan=2, sticky="w", pady=(8, 0))
         ctk.CTkLabel(unit, text=place.unit, font=Theme.font(16, True), text_color=Theme.TXT).grid(row=0, column=0)
         if self.__hero.progress.news:
@@ -125,7 +125,7 @@ class ContinuePanel(ctk.CTkFrame):
         self.__rule_label = ctk.CTkLabel(card, text="", font=Theme.font(*Theme.T_UI), height=self.__RULE_H, anchor="w")
         self.__rule_label.grid(row=5, column=1, columnspan=2, sticky="w", pady=(6, 0))
 
-        buttons = ctk.CTkFrame(card, width=1, height=1, fg_color=Theme.TRANSPARENT)
+        buttons = ctk.CTkFrame(card, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         buttons.grid(row=6, column=1, columnspan=2, sticky="w", pady=(18, self.__HERO_PAD))
         ctk.CTkButton(buttons, text="  Seguir leyendo", image=media_icon("book", 18, self.__accent.ink), width=176,
                       height=Metrics.HERO_BUTTON_H, corner_radius=Metrics.RADIUS_POSTER, font=Theme.font(15, True),

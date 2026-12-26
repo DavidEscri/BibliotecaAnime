@@ -13,6 +13,7 @@ biblioteca trabaja.
 
 import tkinter
 
+from functools import lru_cache
 from typing import AbstractSet, Callable, Dict, List, Mapping, Optional, Tuple
 
 import customtkinter as ctk
@@ -21,9 +22,10 @@ from PIL import Image, ImageDraw, ImageTk
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
 from gui.components.media_icons import media_icon
+from gui.components.painted_frame import PaintedFrame
 from gui.components.sheet_poster import SheetPoster
 from gui.components.status_pill import StatusPill
-from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
+from gui.theme import ANIME_ACCENT, Accent, ColorToken, Metrics, Theme
 
 #: Secciones de la lista, de arriba abajo. Se excluyen entre sí.
 MENU_ORDER: Tuple[LibraryStatus, ...] = (LibraryStatus.WATCHING, LibraryStatus.PENDING, LibraryStatus.FINISHED)
@@ -33,6 +35,8 @@ _STATUS_ICON = 15
 _CHEVRON = 12
 #: Hueco entre el glifo del pie y su nombre.
 _FOOT_ICON_GAP = 13
+#: Separación del galón con el borde derecho del pie.
+_CHEVRON_X = 14
 #: Cuánto asoma el fondo del pie por encima de él: lo recorta su marco, y así solo se ven redondas las esquinas de abajo.
 _FOOT_OVERHANG = 12
 #: Dónde empiezan el glifo y el texto de cada opción.
@@ -60,6 +64,15 @@ def _take_keys(widget: tkinter.Misc, on_press: Callable[[], None], on_arrow: Cal
     tkinter.Misc.bind(widget, "<Escape>", lambda _event: widget.winfo_toplevel().focus_set(), add="+")
     tkinter.Misc.bind(widget, "<FocusIn>", lambda _event: on_focus(True), add="+")
     tkinter.Misc.bind(widget, "<FocusOut>", lambda _event: on_focus(False), add="+")
+
+
+@lru_cache(maxsize=16)
+def _rounded_mask(side: int, inset: int, radius: float) -> Image.Image:
+    """:return: Máscara de un cuadrado de esquinas redondeadas. Se dibuja una vez: es siempre la misma, y no se toca."""
+    big, start = side * _SUPERSAMPLE, inset * _SUPERSAMPLE
+    mask = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((start, start, big - 1 - start, big - 1 - start), radius=radius * _SUPERSAMPLE, fill=255)
+    return mask.resize((side, side), Image.LANCZOS)
 
 
 class _Heart(ctk.CTkLabel):
@@ -124,8 +137,8 @@ class _Heart(ctk.CTkLabel):
         photo.paste((0, 0, 0, 0), (side - round(radius), 0, side, round(radius)))
         image.alpha_composite(photo)
         inset = round(border[1] * scale)
-        image.paste(border[0][tone], (0, 0), self.__rounded(0, radius))
-        image.paste(background[tone], (0, 0), self.__rounded(inset, radius - inset))
+        image.paste(border[0][tone], (0, 0), _rounded_mask(side, 0, radius))
+        image.paste(background[tone], (0, 0), _rounded_mask(side, inset, radius - inset))
 
         icon_side = round(_HEART_ICON * scale)
         icon = StatusPill.draw_icon(LibraryStatus.FAVOURITE, icon_side, ink[tone])
@@ -134,83 +147,79 @@ class _Heart(ctk.CTkLabel):
         image.alpha_composite(icon, (left, left + round(scale)))
         return image
 
-    def __rounded(self, inset: int, radius: float) -> Image.Image:
-        """:return: Máscara de un cuadrado de esquinas redondeadas, metido ``inset`` píxeles por cada lado."""
-        big, start = self.__side * _SUPERSAMPLE, inset * _SUPERSAMPLE
-        mask = Image.new("L", (big, big), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((start, start, big - 1 - start, big - 1 - start), radius=radius * _SUPERSAMPLE, fill=255)
-        return mask.resize((self.__side, self.__side), Image.LANCZOS)
 
-
-class _Foot(ctk.CTkFrame):
+class _Foot(PaintedFrame):
     """El pie de la carátula: la sección en la que está la obra, o «Marcar como…»."""
 
     def __init__(self, parent, on_press: Callable[[], None], texts: Mapping[LibraryStatus, str], media: MediaType, accent: Accent):
-        super().__init__(parent, width=Metrics.SHEET_POSTER[0], height=Metrics.STATUS_FOOT_H, corner_radius=0,
-                         fg_color=Theme.TRANSPARENT)
         self.__texts = texts
         self.__media = media
         self.__accent = accent
         self.__status: Optional[LibraryStatus] = None
         self.__is_hovered = self.__has_focus = self.__is_open = False
-        self.__base = ctk.CTkFrame(self, width=Metrics.SHEET_POSTER[0], height=Metrics.STATUS_FOOT_H,
-                                   corner_radius=Metrics.RADIUS_SHEET_POSTER, cursor="hand2")
-        self.__name = ctk.CTkLabel(self, text="", width=1, height=Metrics.STATUS_FOOT_H - 8, compound="left",
-                                   font=Theme.font(Theme.T_UI[0], True), cursor="hand2")
-        self.__name.place(relx=0.5, rely=0.5, anchor="center")
-        self.__chevron = ctk.CTkLabel(self, text="", width=_CHEVRON, height=_CHEVRON, font=Theme.font(*Theme.T_UI), cursor="hand2")
-        self.__chevron.place(relx=1, rely=0.5, x=-14, anchor="e")
-        for widget in (self.__base, self.__name, self.__chevron):
-            widget.bind("<Button-1>", lambda _event: on_press(), add="+")
-            widget.bind("<Enter>", lambda _event: self.__set_hover(True), add="+")
-            widget.bind("<Leave>", lambda _event: self.__set_hover(False), add="+")
+        super().__init__(parent, width=Metrics.SHEET_POSTER[0], height=Metrics.STATUS_FOOT_H, corner_radius=0,
+                         fg_color=Theme.TRANSPARENT)
+        self._canvas.configure(cursor="hand2")
+        self.bind("<Button-1>", lambda _event: on_press())
+        self.bind("<Enter>", lambda _event: self.__set_hover(True))
+        self.bind("<Leave>", lambda _event: self.__set_hover(False))
+
+    def __text(self) -> str:
+        """:return: El nombre de la sección, o lo que se ofrece si no está en ninguna."""
+        return self.__texts[self.__status] if self.__status is not None else "Marcar como…"
 
     def show(self, status: Optional[LibraryStatus]) -> None:
         self.__status = status
-        self.__paint()
+        self._repaint()
 
     def set_open(self, is_open: bool) -> None:
         self.__is_open = is_open
-        self.__paint()
+        self._repaint()
 
     def set_focus(self, has_focus: bool) -> None:
         self.__has_focus = has_focus
-        self.__paint()
+        self._repaint()
 
-    # El color del marco va también en bg_color: al 125 % una etiqueta deja ver el suyo por un borde.
     def __set_hover(self, is_hovered: bool) -> None:
         self.__is_hovered = is_hovered
         if self.__status is None:
-            background = Theme.CARD_HOVER if is_hovered else Theme.CARD
-            self.__base.configure(fg_color=background, background_corner_colors=(background, background, Theme.BG, Theme.BG))
-            for label in (self.__name, self.__chevron):
-                label.configure(fg_color=background, bg_color=background)
+            self._repaint()
 
-    def __paint(self) -> None:
-        status = self.__status
+    def _paint(self, width: int, height: int) -> None:
+        status, scaling = self.__status, self._get_widget_scaling()
         if status is not None:
             ink, background = StatusPill.colors(status)
         else:
             ink, background = Theme.TXT, Theme.CARD_HOVER if self.__is_hovered else Theme.CARD
+        if self.__has_focus:
+            # Arriba no hay esquinas que ver: por fuera del aro, el mismo fondo.
+            self._draw_box(0, 0, width, height // 2, 0, background)
         # El aro del teclado tiene que verse entero, así que entonces el fondo no asoma por arriba.
-        overhang = 0 if self.__has_focus else _FOOT_OVERHANG
-        self.__base.configure(height=Metrics.STATUS_FOOT_H + overhang, fg_color=background,
-                              border_width=_RING if self.__has_focus else 0 if status is not None else 1,
-                              border_color=self.__accent.base if self.__has_focus else Theme.LINE,
-                              background_corner_colors=(background, background, Theme.BG, Theme.BG))
-        self.__base.place(x=0, y=-overhang)
-        self.__name.configure(
-            text=self.__texts[status] if status is not None else "Marcar como…", text_color=ink,
-            fg_color=background, bg_color=background,
-            image=StatusPill.icon(status, _STATUS_ICON, ink, _FOOT_ICON_GAP, self.__media) if status is not None else self.__no_icon())
-        self.__chevron.configure(image=media_icon("chevron_down" if self.__is_open else "chevron_up", _CHEVRON, ink, 2.6),
-                                 fg_color=background, bg_color=background)
+        overhang = 0 if self.__has_focus else self._px(_FOOT_OVERHANG)
+        border = round(_RING * scaling) if self.__has_focus else 0 if status is not None else round(scaling)
+        self._draw_box(0, -overhang, width, height + overhang, Metrics.RADIUS_SHEET_POSTER * scaling, background, border,
+                       self.__accent.base if self.__has_focus else Theme.LINE)
+        self.__paint_name(width, height, ink)
+        chevron = media_icon("chevron_down" if self.__is_open else "chevron_up", _CHEVRON, ink, 2.6)
+        side = round(_CHEVRON * scaling)
+        self._draw_image(width - self._px(_CHEVRON_X) - side, (height + 1) // 2 - side // 2, chevron)
 
-    @staticmethod
-    def __no_icon() -> ctk.CTkImage:
-        """:return: Un punto transparente. Con ``image=None``, CTkLabel no suelta la de antes, y Tk falla cuando se borra."""
-        dot = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
-        return ctk.CTkImage(dot, dot, size=(1, 1))
+    def __paint_name(self, width: int, height: int, ink: ColorToken) -> None:
+        """El glifo de la sección y su nombre, centrados."""
+        scaling, font = self._get_widget_scaling(), self._font_of(Theme.font(Theme.T_UI[0], True))
+        # Sin sección no hay glifo, pero su sitio mide uno.
+        icon_width, icon_height = round((_STATUS_ICON + _FOOT_ICON_GAP) * scaling), round(_STATUS_ICON * scaling)
+        if self.__status is None:
+            icon_width = icon_height = round(scaling)
+        line_height = self._line_height(font)
+        left = (width + 1) // 2 - (icon_width + self._text_width(font, self.__text())) // 2
+        content = max(line_height, icon_height)
+        room = max(self._px(Metrics.STATUS_FOOT_H - 8), content)
+        top = (height + 1) // 2 - room // 2 + (room - content) // 2
+        if self.__status is not None:
+            self._draw_image(left, top + (content - icon_height) // 2,
+                             StatusPill.icon(self.__status, _STATUS_ICON, ink, _FOOT_ICON_GAP, self.__media))
+        self._draw_text(left + icon_width, top + (content - line_height) // 2, self.__text(), font, ink)
 
 
 class _Menu(tkinter.Canvas):

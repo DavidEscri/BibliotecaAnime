@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "genre_chips.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Fichas de género: la fila de filtros con lo elegido siempre a la vista.
@@ -150,7 +150,7 @@ class GenreChips(ctk.CTkFrame):
                  max_width: Optional[int] = None,
                  accent: Accent = ANIME_ACCENT,
                  can_combine: Optional[Callable[[List[Enum]], bool]] = None,
-                 visible: int = VISIBLE_GENRES, **kwargs):
+                 visible: int = VISIBLE_GENRES, reserved_width: int = 0, **kwargs):
         """Construye la fila de fichas.
 
         :param parent: Normalmente main_window.content_frame.
@@ -163,6 +163,8 @@ class GenreChips(ctk.CTkFrame):
         :param can_combine: Si se puede buscar por todos esos géneros a la vez. Con él, las fichas se
             quedan en su sitio y nunca se apagan todas.
         :param visible: Cuántas se ven antes de «Más géneros».
+        :param reserved_width: Lo que se le deja libre al lado dentro del contenedor. Con él, la fila nace ya
+            envuelta a su ancho, en vez de rehacerse entera cuando Tk se lo da.
         """
         # height=1 por lo de siempre: un CTkFrame sin hijos conserva su alto por
         # defecto (200) como tamaño pedido y estiraría la fila que lo contiene.
@@ -172,6 +174,7 @@ class GenreChips(ctk.CTkFrame):
         self.__accent = accent
         self.__on_change = on_change
         self.__max_width = max_width
+        self.__reserved_width = reserved_width
         self.__can_combine = can_combine
         self.__visible_count = visible
         self.__selected: List[Enum] = []
@@ -442,6 +445,8 @@ class GenreChips(ctk.CTkFrame):
         width = self.winfo_width()
         if width <= 1:
             width = self.master.winfo_width()
+            if width > 1:
+                width -= math.ceil(self.__reserved_width * self._get_widget_scaling())
         # Un margen de seguridad: si el envuelto pide exactamente el ancho
         # disponible, la fila estira el marco contenedor y aparece la barra de
         # desplazamiento horizontal.

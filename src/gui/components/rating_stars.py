@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "rating_stars.py"
-__version__ = "0.2"
+__version__ = "0.3"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Calificación personal: cinco estrellas con medios puntos y su valor en cifra.
@@ -21,10 +21,8 @@ Tres decisiones de construcción que conviene no deshacer:
   izquierda de una estrella = medio punto, mitad derecha = punto entero. Por eso
   cada estrella ocupa un hueco más ancho que su dibujo (``STAR_SLOT``): el aire
   entre estrellas también es zona pulsable, o las mitades quedarían en 7 px.
-- ⚠️ La mitad se calcula con ``event.widget.winfo_width()`` y no con el ancho
-  pedido al construir. ``CTkLabel.bind()`` no ata al widget que creas, sino a su
-  etiqueta interna **y** a su canvas, y no tienen por qué medir lo mismo; medir
-  el que recibe el evento es lo único que da la misma respuesta en los dos casos.
+- **Todo se dibuja en un solo lienzo**, y la mitad sale de la posición del clic en
+  píxeles de pantalla. La cifra y el aire de encima de las estrellas no se pulsan.
 """
 
 import math
@@ -33,6 +31,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import customtkinter as ctk
 from PIL import Image, ImageDraw
 
+from gui.components.painted_frame import PaintedFrame
 from gui.theme import Theme
 
 #: Dibujos ya hechos (claro, oscuro), indexados por (relleno, tamaño): con 5
@@ -102,7 +101,7 @@ def format_rating(rating: Optional[int]) -> str:
     return f"{rating / 2:.1f}".replace(".", ",")
 
 
-class RatingStars(ctk.CTkFrame):
+class RatingStars(PaintedFrame):
     """Fila de cinco estrellas pulsables con la calificación en cifra al lado.
 
     ``on_change`` recibe la calificación nueva: un entero de 0 a 10, o ``None``
@@ -119,6 +118,9 @@ class RatingStars(ctk.CTkFrame):
     #: Cuántas estrellas, y cuántos puntos vale cada una.
     STARS: int = 5
     POINTS_PER_STAR: int = 2
+    #: Alto de la fila y separación de la cifra.
+    ROW_H: int = 28
+    VALUE_GAP: int = 5
 
     def __init__(self, parent, value: Optional[int] = None,
                  on_change: Optional[Callable[[Optional[int]], None]] = None, **kwargs):
@@ -129,33 +131,25 @@ class RatingStars(ctk.CTkFrame):
         :param on_change: Se llama con la calificación nueva tras repintar; el
             widget no persiste nada por sí mismo.
         """
-        super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
-
         self.__value = value
         self.__on_change = on_change
-        self.__star_labels: List[ctk.CTkLabel] = []
         #: Imágenes por relleno, compartidas por las cinco estrellas de esta fila y
-        #: no entre filas: se destruyen con ella en vez de retenerla.
+        #: no entre filas: se destruyen con ella.
         self.__star_images: Dict[float, ctk.CTkImage] = {}
+        super().__init__(parent, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
+        self.__fit()
+        if on_change is not None:
+            self.bind("<Button-1>", self.__handle_click)
+            self.bind("<Motion>", self.__handle_motion)
 
-        for index in range(self.STARS):
-            star_label = ctk.CTkLabel(self, text="", font=Theme.font(*Theme.T_UI), width=self.STAR_SLOT, height=self.STAR_PX)
-            star_label.grid(row=0, column=index)
-            if on_change is not None:
-                star_label.configure(cursor="hand2")
-                star_label.bind("<Button-1>", lambda event, i=index: self.__on_star_click(event, i))
-            self.__star_labels.append(star_label)
+    def destroy(self) -> None:
+        """Destruye la fila y suelta sus imágenes en el hilo de Tk."""
+        super().destroy()
+        self.__star_images.clear()
 
-        self.__value_label = ctk.CTkLabel(
-            self,
-            text="",
-            font=Theme.font(*Theme.T_META),
-            text_color=Theme.TXT_3,
-            anchor="w"
-        )
-        self.__value_label.grid(row=0, column=self.STARS, padx=(5, 0))
-
-        self.__repaint()
+    def _set_scaling(self, *args, **kwargs):
+        super()._set_scaling(*args, **kwargs)
+        self.__fit()
 
     # ------------------------------------------------------------------
     # Estado
@@ -167,40 +161,69 @@ class RatingStars(ctk.CTkFrame):
     def set_value(self, value: Optional[int]) -> None:
         """Cambia la calificación mostrada. **No** llama a ``on_change``."""
         self.__value = value
-        self.__repaint()
+        self.__fit()
 
     # ------------------------------------------------------------------
     # Pintado
     # ------------------------------------------------------------------
-    def __repaint(self) -> None:
+    def __fit(self) -> None:
+        """Pide el sitio de las estrellas y su cifra, y las vuelve a dibujar si ya lo estaban."""
+        font = self._font_of(Theme.font(*Theme.T_META))
+        width = self.__value_x() + self._text_width(font, format_rating(self.__value))
+        height = max(self._px(self.ROW_H), self._line_height(font))
+        scaling = self._get_widget_scaling()
+        self._set_dimensions(width / scaling, height / scaling)
+
+    def __value_x(self) -> int:
+        return self.STARS * self._px(self.STAR_SLOT) + self._px(self.VALUE_GAP)
+
+    def _paint(self, width: int, height: int) -> None:
         points = self.__value or 0
-        for index, star_label in enumerate(self.__star_labels):
+        slot, (_, star_x, star_y) = self._px(self.STAR_SLOT), self.__star_box(height)
+        for index in range(self.STARS):
             # Cuántos de los dos puntos de esta estrella están cubiertos.
             covered = min(max(points - index * self.POINTS_PER_STAR, 0), self.POINTS_PER_STAR)
             fill = covered / self.POINTS_PER_STAR
             if fill not in self.__star_images:
                 self.__star_images[fill] = star_image(fill, self.STAR_PX)
-            star_label.configure(image=self.__star_images[fill])
-        self.__value_label.configure(text=format_rating(self.__value))
+            self._draw_image(index * slot + star_x, star_y, self.__star_images[fill])
+        font = self._font_of(Theme.font(*Theme.T_META))
+        self._draw_text(self.__value_x(), (height - self._line_height(font)) // 2, format_rating(self.__value),
+                        font, Theme.TXT_3)
+
+    def __star_box(self, height: int) -> Tuple[int, int, int]:
+        """:return: Lado de una estrella y dónde cae: dentro de su hueco, y desde arriba de la fila."""
+        side = round(self.STAR_PX * self._get_widget_scaling())
+        return side, (self._px(self.STAR_SLOT) - side) // 2, (height - side) // 2
 
     # ------------------------------------------------------------------
     # Interacción
     # ------------------------------------------------------------------
-    def __on_star_click(self, event, index: int) -> None:
+    def __points_at(self, x: int, y: int) -> Optional[int]:
+        """:return: La calificación que se pone al pulsar ahí: mitad izquierda, medio punto; None fuera de las estrellas."""
+        slot, (side, star_x, star_y) = self._px(self.STAR_SLOT), self.__star_box(self.winfo_height())
+        index = x // slot
+        if not (0 <= index < self.STARS and star_y <= y < star_y + side):
+            return None
+        is_half = x - index * slot - star_x < side / 2
+        return index * self.POINTS_PER_STAR + (1 if is_half else self.POINTS_PER_STAR)
+
+    def __handle_motion(self, event) -> None:
+        """Pone la mano sobre las estrellas; en el resto queda el cursor de lo que haya debajo."""
+        self._canvas.configure(cursor="" if self.__points_at(event.x, event.y) is None else "hand2")
+
+    def __handle_click(self, event) -> None:
         """Traduce el clic a una calificación y avisa a quien la persiste.
 
-        Mitad izquierda de la estrella, medio punto; mitad derecha, entero.
         Volver a pulsar la calificación que ya estaba la **borra**: es la única
         forma de dejar un anime sin calificar una vez calificado, y repetir el
         gesto es lo que uno prueba antes de buscar un botón de deshacer.
         """
-        width = event.widget.winfo_width()
-        half = width > 1 and event.x < width / 2
-        new_value = index * self.POINTS_PER_STAR + (1 if half else self.POINTS_PER_STAR)
+        new_value = self.__points_at(event.x, event.y)
+        if new_value is None:
+            return
         if new_value == self.__value:
             new_value = None
-
-        self.__value = new_value
-        self.__repaint()
+        self.set_value(new_value)
         if self.__on_change is not None:
             self.__on_change(new_value)

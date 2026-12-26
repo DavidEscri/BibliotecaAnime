@@ -39,6 +39,7 @@ from APIs.resolvers import registry
 from APIs.resolvers.base import MediaSource
 from dataPersistence.animesPersistence import AnimeStatus, AnimeRecord
 from gui.components.counterpart_panel import CounterpartPanel
+from gui.components.episode_row import EPISODE_PAD_X, EpisodeRow
 from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, RelatedCard, RelatedGrid, \
     SeasonCarousel, SeasonLink, format_chip
 from gui.components.order_menu import OrderMenu
@@ -52,6 +53,7 @@ from gui.components.sheet_text import SheetText
 from gui.components.status_buttons import StatusButtons
 from gui.components.status_pill import StatusPill
 from gui.components.tab_bar import TabBar
+from gui.components.text_line import TextLine, TextPart
 from gui.components.video_player import VideoPlayer, load_mpv, mpv_load_finished, player_icon
 from gui.franchise_service import FormatHint, FranchiseLine, closest_related, deduce_format_from_title
 from gui.genre_offers import offer_from_site, offer_from_work
@@ -124,9 +126,6 @@ SEEN_W = 420
 FIX_BUTTON_H = 30
 #: Cabecera y filas de la lista de episodios.
 EPISODES_PAD_TOP = 24
-EPISODE_PAD_X = 14
-EPISODE_GAP = 16
-EPISODE_NUMBER_W = 96
 #: Controles de la cabecera de episodios.
 EPISODE_CONTROL_H = 32
 EPISODE_SEARCH_W = 160
@@ -236,7 +235,7 @@ def find_saved_duplicate(anime_records: List[AnimeRecord], title: str,
     for anime_record in anime_records:
         if exclude_anime_id is not None and str(anime_record.anime_id) == str(exclude_anime_id):
             continue
-        ratio = AnimeProviderManager.title_similarity(title, anime_record.title)
+        ratio = AnimeProviderManager.title_similarity(title, anime_record.title, DUPLICATE_TITLE_THRESHOLD)
         if ratio == 1.0:
             return anime_record
         if ratio > best_ratio:
@@ -469,167 +468,6 @@ def _look_up_in_anilist(client: AniListClient, info: AnimeInfo) -> Optional[Medi
         return None
 
 
-class EpisodeRow(ctk.CTkFrame):
-    """Una fila de la lista de episodios: número, línea de estado e interruptor «Visto».
-
-    La fila entera es pulsable y despliega los servidores debajo. El
-    interruptor no hereda ese clic: los eventos de Tk no burbujean, así que
-    marcar un episodio no abre sus servidores sin querer.
-    """
-
-    __hovered: Optional["EpisodeRow"] = None
-
-    def __init__(self, parent, episode_info: EpisodeInfo, watched: bool, state_text: str,
-                 on_click: Callable[[EpisodeInfo], None],
-                 on_toggle: Callable[[int], None], **kwargs):
-        """
-        :param episode_info: episodio que representa la fila.
-        :param watched: si ya está marcado como visto.
-        :param state_text: la línea de apoyo («Siguiente para ti», «Sin ver»…).
-        :param on_click: se llama con el episodio al pulsar la fila.
-        :param on_toggle: se llama con el ``id`` del episodio al mover el
-            interruptor. Quien marca es la ficha, no la fila: el marcado es
-            **acumulativo** y toca a las demás.
-        """
-        super().__init__(parent, corner_radius=8, fg_color=Theme.TRANSPARENT, **kwargs)
-        self.episode_info = episode_info
-        self.__on_click = on_click
-        self.__expanded = False
-        self.__current = False
-
-        self.grid_rowconfigure(0, minsize=Metrics.EPISODE_ROW_H)
-        self.grid_columnconfigure(1, weight=1)
-
-        self.number_label = ctk.CTkLabel(
-            self,
-            text=f"Episodio {episode_info.id}",
-            width=EPISODE_NUMBER_W,
-            anchor="w",
-            font=Theme.font(Theme.T_UI[0], True),
-            text_color=Theme.TXT
-        )
-        self.number_label.grid(row=0, column=0, sticky="w", padx=(EPISODE_PAD_X, 0))
-
-        self.state_label = ctk.CTkLabel(
-            self,
-            text=state_text,
-            anchor="w",
-            font=Theme.font(*Theme.T_META),
-            text_color=Theme.TXT_3
-        )
-        self.state_label.grid(row=0, column=1, sticky="w", padx=(EPISODE_GAP, 0))
-
-        self.switch = ctk.CTkSwitch(
-            self,
-            text="Visto",
-            switch_width=36,
-            switch_height=20,
-            corner_radius=10,
-            font=Theme.font(*Theme.T_UI),
-            text_color=Theme.TXT_3,
-            fg_color=Theme.LINE,
-            progress_color=Theme.ACCENT,
-            command=lambda: on_toggle(episode_info.id)
-        )
-        self.switch.grid(row=0, column=2, sticky="e", padx=(EPISODE_GAP, EPISODE_PAD_X))
-
-        self.set_watched(watched)
-        self.__bind_interactions()
-
-    # ------------------------------------------------------------------
-    # Estado visible
-    # ------------------------------------------------------------------
-    def set_watched(self, watched: bool) -> None:
-        """Pone el interruptor **sin** disparar su ``command``.
-
-        ``select()`` y ``deselect()`` de CustomTkinter no lo llaman, que es justo
-        lo que hace falta para el marcado acumulativo: la ficha ya sabe lo que
-        tiene que persistir y no quiere veinticinco callbacks encadenados.
-        """
-        if watched:
-            self.switch.select()
-        else:
-            self.switch.deselect()
-        # El botón del interruptor cambia de color con el estado, como en el
-        # diseño: gris sobre la pista apagada, y el color de "sobre acento"
-        # cuando está encendida.
-        self.switch.configure(button_color=Theme.ACCENT_INK if watched else Theme.TXT_3)
-
-    def set_state_text(self, text: str) -> None:
-        self.state_label.configure(text=text)
-
-    def set_expanded(self, expanded: bool) -> None:
-        """Resalta la fila mientras sus servidores están desplegados."""
-        self.__expanded = expanded
-        self.__paint_highlight()
-
-    def set_current(self, current: bool) -> None:
-        """Resalta la fila del episodio que está en el reproductor, esté desplegada o no."""
-        self.__current = current
-        self.__paint_highlight()
-
-    def __is_lit(self) -> bool:
-        return self.__expanded or self.__current
-
-    def __paint_highlight(self) -> None:
-        if self.__is_lit():
-            self.configure(fg_color=Theme.CARD)
-        else:
-            self.configure(fg_color=Theme.CARD_HOVER if self.__pointer_inside() else Theme.TRANSPARENT)
-        self.number_label.configure(text_color=Theme.ACCENT if self.__is_lit() else Theme.TXT)
-
-    # ------------------------------------------------------------------
-    # Interacción
-    # ------------------------------------------------------------------
-    def __bind_interactions(self) -> None:
-        """Ata hover y clic a la fila y a sus hijos, ya que los eventos de Tk no burbujean.
-
-        El clic se queda en la fila y sus dos etiquetas (el interruptor tiene su
-        propio comando); el hover se ata a todos los hijos, interruptor incluido,
-        para no perder el resaltado al pasar sobre ellos. Si se añade un hijo, hay que atarlo.
-        """
-        for widget in (self, self.number_label, self.state_label, self.switch):
-            widget.bind("<Enter>", self.__handle_enter)
-            widget.bind("<Leave>", self.__handle_leave)
-        for widget in (self, self.number_label, self.state_label):
-            widget.bind("<Button-1>", self.__handle_click)
-            widget.configure(cursor="hand2")
-
-    def __handle_click(self, _event=None) -> None:
-        self.__on_click(self.episode_info)
-
-    def __handle_enter(self, _event=None) -> None:
-        previous = EpisodeRow.__hovered
-        if previous is not None and previous is not self:
-            previous.__release_hover()
-        EpisodeRow.__hovered = self
-        if not self.__is_lit():
-            self.configure(fg_color=Theme.CARD_HOVER)
-
-    def __handle_leave(self, _event=None) -> None:
-        # Tk manda Leave también al pasar del marco a uno de sus hijos, así que
-        # apagar el resaltado sin mirar dónde está el puntero hace parpadear la fila.
-        if self.__pointer_inside():
-            return
-        self.__release_hover()
-
-    def __release_hover(self) -> None:
-        """Apaga el resaltado, lo pida esta fila o la que se enciende después."""
-        if EpisodeRow.__hovered is self:
-            EpisodeRow.__hovered = None
-        if not self.__is_lit() and self.winfo_exists():
-            self.configure(fg_color=Theme.TRANSPARENT)
-
-    def __pointer_inside(self) -> bool:
-        """``True`` si el puntero sigue dentro de la fila."""
-        if not self.winfo_exists():
-            return False
-        pointer_x, pointer_y = self.winfo_pointerxy()
-        left, top = self.winfo_rootx(), self.winfo_rooty()
-        return (left <= pointer_x < left + self.winfo_width()
-                and top <= pointer_y < top + self.winfo_height())
-
-
 class AnimeWindowViewer:
     """Ficha de detalle de un anime. No es una ventana: reemplaza el contenido de
     ``main_window.content_frame``.
@@ -722,8 +560,8 @@ class AnimeWindowViewer:
         # --- Widgets de la ficha ------------------------------------------
         self.__seen_bar: Optional[SeenBar] = None
         self.__status_buttons: Optional[StatusButtons] = None
-        #: «· En tu biblioteca», que cambia al guardarlo; None si la fila es de otro sitio.
-        self.__library_label: Optional[ctk.CTkLabel] = None
+        #: Proveedor y «· En tu biblioteca», que cambia al guardarlo; None si la fila es de otro sitio.
+        self.__library_line: Optional[TextLine] = None
         self.__episodes_body: Optional[ctk.CTkFrame] = None
         self.__sort_button: Optional[ctk.CTkButton] = None
         self.__episode_rows: Dict[Any, EpisodeRow] = {}
@@ -928,58 +766,35 @@ class AnimeWindowViewer:
         Hace visible el fallback silencioso: puedes tener un proveedor
         seleccionado y estar viendo datos de otro porque el primero falló.
         """
-        provider_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
-        provider_frame.grid(row=0, column=0, sticky="ew")
-        provider_frame.grid_columnconfigure(0, weight=1)
+        font = Theme.font(*Theme.T_SUB)
+        parts = [TextPart("Proveedor:", font, Theme.TXT_3),
+                 TextPart(self.anime_provider_mgr.get_provider_name(self.provider_id), Theme.font(Theme.T_SUB[0], True), Theme.TXT, 5)]
+        is_split = self.__has_split_identity()
+        target_provider_id = self.__repair_target_provider_id()
+        # Los marcos, solo si hay algo más que la línea: cada uno se paga al abrir la ficha.
+        who_frame = info
+        if is_split or target_provider_id is not None:
+            provider_frame = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
+            provider_frame.grid(row=0, column=0, sticky="ew")
+            provider_frame.grid_columnconfigure(0, weight=1)
+            who_frame = ctk.CTkFrame(provider_frame, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
+            who_frame.grid(row=0, column=0, sticky="w")
 
-        who_frame = ctk.CTkFrame(provider_frame, height=1, fg_color=Theme.TRANSPARENT)
-        who_frame.grid(row=0, column=0, sticky="w")
-
-        provider_title = ctk.CTkLabel(
-            who_frame,
-            text="Proveedor:",
-            font=Theme.font(*Theme.T_SUB),
-            text_color=Theme.TXT_3,
-            anchor="w"
-        )
-        provider_title.grid(row=0, column=0, sticky="w")
-
-        provider_value = ctk.CTkLabel(
-            who_frame,
-            text=self.anime_provider_mgr.get_provider_name(self.provider_id),
-            font=Theme.font(Theme.T_SUB[0], True),
-            text_color=Theme.TXT,
-            anchor="w"
-        )
-        provider_value.grid(row=0, column=1, sticky="w", padx=(5, 0))
-
-        if self.__has_split_identity():
+        line = TextLine(who_frame, parts if is_split else [*parts, TextPart("", font, Theme.TXT_3, 4)])
+        line.grid(row=0, column=0, sticky="w")
+        if is_split:
             # Identidad partida: estos datos vienen de un sitio y la fila de la
             # biblioteca es de otro, así que los botones de estado y el póster
             # escriben en algo distinto de lo que se tiene delante.
             saved_name = (self.anime_provider_mgr.get_provider_name(self.__saved_provider_id)
                           if self.__saved_provider_id is not None
                           else "sin proveedor anotado")
-            split_label = ctk.CTkLabel(
-                who_frame,
-                text=f"⚠ En tu biblioteca: {saved_name}",
-                font=Theme.font(*Theme.T_META),
-                text_color=Theme.WARN,
-                anchor="w"
-            )
-            split_label.grid(row=1, column=0, columnspan=2, sticky="w", pady=(5, 0))
+            split_line = TextLine(who_frame, [TextPart(f"⚠ En tu biblioteca: {saved_name}", Theme.font(*Theme.T_META), Theme.WARN)])
+            split_line.grid(row=1, column=0, sticky="w", pady=(5, 0))
         else:
-            self.__library_label = ctk.CTkLabel(
-                who_frame,
-                text="",
-                font=Theme.font(*Theme.T_SUB),
-                text_color=Theme.TXT_3,
-                anchor="w"
-            )
-            self.__library_label.grid(row=0, column=2, sticky="w", padx=(4, 0))
-            self.__refresh_library_label()
+            self.__library_line = line
+            self.__refresh_library_line()
 
-        target_provider_id = self.__repair_target_provider_id()
         if target_provider_id is None:
             return
         # Pasar la fila a otro proveedor. Se ofrece aquí, pegado a la etiqueta que
@@ -999,10 +814,10 @@ class AnimeWindowViewer:
         )
         migrate_button.grid(row=0, column=1, sticky="e", padx=(16, 0))
 
-    def __refresh_library_label(self) -> None:
+    def __refresh_library_line(self) -> None:
         """Dice junto al proveedor si el anime está en alguna sección. Con la fila en otro sitio, ya lo dice el aviso."""
-        if self.__library_label is not None and self.__library_label.winfo_exists():
-            self.__library_label.configure(text="· En tu biblioteca" if self.__active_statuses() else "")
+        if self.__library_line is not None and self.__library_line.winfo_exists():
+            self.__library_line.set_text(2, "· En tu biblioteca" if self.__active_statuses() else "")
 
     def __has_split_identity(self) -> bool:
         """Si la fila guardada y la ficha que se está viendo no son la misma cosa.
@@ -1222,7 +1037,7 @@ class AnimeWindowViewer:
         """Repinta los botones, pone al día los pósters en disco y refresca los contadores de la sidebar."""
         sync_saved_posters_async(self.main_window.animes_persistence, self.__persistence_anime_info())
         self.__status_buttons.show(self.__active_statuses())
-        self.__refresh_library_label()
+        self.__refresh_library_line()
         self.__refresh_hub_lists()
 
     def __refresh_hub_lists(self) -> None:
@@ -1462,7 +1277,7 @@ class AnimeWindowViewer:
         sequel = closest_related(related, AnimeRelationType.SEQUEL)
         if prequel is None and sequel is None:
             return
-        frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
+        frame = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         frame.grid(row=5, column=0, sticky="ew", pady=(INFO_GAPS[0], 0))
         frame.grid_columnconfigure(1, weight=1)
         records = self.__library_records()
@@ -1520,7 +1335,7 @@ class AnimeWindowViewer:
             self.__show_known_line(prequel, sequel, walking=can_ask)
             row = 1
         if self.__others:
-            self.__others_frame = ctk.CTkFrame(body, height=1, fg_color=Theme.TRANSPARENT)
+            self.__others_frame = ctk.CTkFrame(body, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
             self.__others_frame.grid(row=row, column=0, sticky="ew", pady=(RELATIONS_BLOCK_GAP if row else 0, 0))
             self.__others_frame.grid_columnconfigure(0, weight=1)
             self.__format_hints = {str(item.id): self.__instant_format_hint(item) for item in self.__others}
@@ -1700,7 +1515,7 @@ class AnimeWindowViewer:
         any_missing = any(hint is None or hint.format is None for hint in hints)
         if not (short_names or any_deduced or (any_missing and self.__formats_pending)):
             return
-        legend = ctk.CTkFrame(frame, height=1, fg_color=Theme.TRANSPARENT)
+        legend = ctk.CTkFrame(frame, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         legend.grid(row=row, column=0, sticky="w", pady=(14, 0))
         meta_font = Theme.font(*Theme.T_META)
         parts: List[ctk.CTkBaseClass] = []
@@ -1999,7 +1814,7 @@ class AnimeWindowViewer:
 
     def __display_previous_and_next_episodes(self, episode_info: EpisodeInfo):
         """Los dos botones de navegación que salen al buscar un episodio suelto."""
-        navigation = ctk.CTkFrame(self.__episodes_body, height=1, fg_color=Theme.TRANSPARENT)
+        navigation = ctk.CTkFrame(self.__episodes_body, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         navigation.grid(row=2, column=0, sticky="ew", padx=EPISODE_PAD_X, pady=(14, 0))
         navigation.grid_columnconfigure(1, weight=1)
 
@@ -2782,7 +2597,7 @@ class AnimeWindowViewer:
 
     def __build_player_info(self, parent: ctk.CTkFrame) -> ctk.CTkFrame:
         """La columna de la izquierda del vídeo: volver, qué suena, servidores, progreso y siguiente."""
-        info = ctk.CTkFrame(parent, width=Metrics.PLAYER_INFO_W, fg_color=Theme.TRANSPARENT)
+        info = ctk.CTkFrame(parent, width=Metrics.PLAYER_INFO_W, corner_radius=0, fg_color=Theme.TRANSPARENT)
         info.grid_columnconfigure(0, weight=1, minsize=Metrics.PLAYER_INFO_W)
         info.grid_rowconfigure(8, weight=1)
 
@@ -2817,7 +2632,7 @@ class AnimeWindowViewer:
         )
         title.grid(row=2, column=0, sticky="w")
 
-        meta = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
+        meta = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         meta.grid(row=3, column=0, sticky="w", pady=(6, 0))
         self.__player_episode_label = ctk.CTkLabel(meta, text="", font=Theme.font(Theme.T_SUB[0], True),
                                                    text_color=Theme.TXT, height=18)
@@ -2833,10 +2648,10 @@ class AnimeWindowViewer:
         servers_caption = ctk.CTkLabel(info, text="SERVIDOR", font=Theme.font(*Theme.T_LABEL),
                                        text_color=Theme.TXT_3, anchor="w", height=16)
         servers_caption.grid(row=5, column=0, sticky="w", pady=(PLAYER_BLOCK_GAP, 8))
-        self.__player_servers_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
+        self.__player_servers_frame = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__player_servers_frame.grid(row=6, column=0, sticky="w")
 
-        progress_block = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
+        progress_block = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         progress_block.grid(row=7, column=0, sticky="ew", pady=(PLAYER_BLOCK_GAP, 0))
         ctk.CTkLabel(progress_block, text="TU PROGRESO", font=Theme.font(*Theme.T_LABEL),
                      text_color=Theme.TXT_3, anchor="w", height=16).grid(row=0, column=0, sticky="w", pady=(0, 8))
@@ -2931,7 +2746,7 @@ class AnimeWindowViewer:
             width = (bold if active else font).measure(text) + 26
             if line is None or used + PLAYER_CHIP_GAP + width > Metrics.PLAYER_INFO_W:
                 first_line = line is None
-                line = ctk.CTkFrame(frame, height=1, fg_color=Theme.TRANSPARENT)
+                line = ctk.CTkFrame(frame, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
                 line.pack(anchor="w", pady=(0 if first_line else PLAYER_CHIP_GAP, 0))
                 used = 0
             chip = ctk.CTkButton(

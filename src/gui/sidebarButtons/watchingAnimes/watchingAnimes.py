@@ -1,17 +1,18 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "sidebarButtons"
 __module__ = "watchingAnimes.py"
-__version__ = "0.11"
+__version__ = "0.12"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import customtkinter as ctk
 
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 from dataPersistence.library_status import LibraryStatus
 from gui.components.anime_row import AnimeRow, RowAction
 from gui.components.empty_state import EmptyState, ICON_SIZE as EMPTY_ICON_SIZE
 from gui.components.notice_card import NoticeCard
+from gui.components.row_cascade import RowCascade
 from gui.components.side_panel import SidePanel
 from gui.components.status_pill import StatusPill
 from gui.components.view_header import ViewHeader
@@ -40,11 +41,11 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
 
         self.main_window = main_window
         self.library: LibrarySource = library
-        self.__list_frame: Optional[ctk.CTkFrame] = None
+        self.__list_frame: Optional[RowCascade] = None
         self.__header: Optional[ViewHeader] = None
         self.__side_panel: Optional[SidePanel] = None
-        #: Filas de la cascada en pantalla, por ``key``.
-        self.__rows: Dict[str, AnimeRow] = {}
+        #: Las de la cascada, en su orden: de aquí sale cada fila al construirse.
+        self.__shown_items: List[LibraryItem] = []
         #: Todo «Viendo», no solo lo filtrado: de aquí sale el subtítulo.
         self.__items: List[LibraryItem] = []
         library.subscribe(self.__on_item_refreshed)
@@ -72,8 +73,10 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
         if page is not None:
             self.__show_browser(page, items, notices)
             return
-        for row in self.__rows.values():
-            row.refresh_hover()
+        if self.__list_frame is not None and self.__list_frame.winfo_exists():
+            self.__list_frame.show_visible()
+            for row in self.__list_frame.rows.values():
+                row.refresh_hover()
         if items:
             self.library.refresh(items, urgent=True)
 
@@ -83,7 +86,7 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
     def __show_browser(self, content: ctk.CTkFrame, items: List[LibraryItem], notices: List[LibraryNotice]):
         self.__items = items
         self.__side_panel = None
-        self.__rows = {}
+        self.__shown_items = []
 
         header = ViewHeader(content, self.library.texts.titles[DestinationKey.WATCHING],
                             self.library.subtitle(DestinationKey.WATCHING, items))
@@ -117,9 +120,8 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
         # El panel no lleva peso: son 290 px fijos y lo que sobra es para la lista.
         body.grid_columnconfigure(1, weight=0, minsize=Metrics.SIDE_PANEL_W)
 
-        self.__list_frame = ctk.CTkFrame(body, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
+        self.__list_frame = RowCascade(body, self.main_window.content_frame)
         self.__list_frame.grid(row=0, column=0, sticky="new")
-        self.__list_frame.grid_columnconfigure(0, weight=1)
 
         side_item = self.__side_panel_item(items)
         if side_item is not None:
@@ -202,11 +204,10 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
         """
         if self.__list_frame is None or not self.__list_frame.winfo_exists():
             return
-        for widget in self.__list_frame.winfo_children():
-            widget.destroy()
-        self.__rows = {}
+        self.__shown_items = items
 
         if not items:
+            self.__list_frame.show(0, self.__build_row)
             empty_label = ctk.CTkLabel(
                 self.__list_frame,
                 text=self.library.texts.no_match,
@@ -217,20 +218,21 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
             empty_label.grid(row=0, column=0, sticky="w", pady=(20, 0))
             return
 
-        last_index = len(items) - 1
-        for index, item in enumerate(items):
-            row = AnimeRow(
-                self.__list_frame,
-                item,
-                poster_size=Metrics.ROW_WATCHING_POSTER,
-                show_progress=True,
-                action=self.__row_action(item),
-                on_click=self.library.open,
-                show_separator=(index != last_index),
-                accent=self.library.accent
-            )
-            row.grid(row=index, column=0, sticky="ew")
-            self.__rows[item.key] = row
+        self.__list_frame.show(len(items), self.__build_row)
+
+    def __build_row(self, index: int) -> AnimeRow:
+        """:return: La fila de esa posición, con la obra como esté ahora."""
+        item = self.__shown_items[index]
+        return AnimeRow(
+            self.__list_frame,
+            item,
+            poster_size=Metrics.ROW_WATCHING_POSTER,
+            show_progress=True,
+            action=self.__row_action(item),
+            on_click=self.library.open,
+            show_separator=(index != len(self.__shown_items) - 1),
+            accent=self.library.accent
+        )
 
     def __on_item_refreshed(self, item: LibraryItem) -> None:
         """Repinta en el sitio la fila, el panel y el subtítulo si la obra está en «Viendo».
@@ -240,12 +242,15 @@ class WatchingAnimeButton(utilsButtons.SidebarButton):
         if not any(shown.key == item.key for shown in self.__items):
             return
         self.__items = [item if shown.key == item.key else shown for shown in self.__items]
+        self.__shown_items = [item if shown.key == item.key else shown for shown in self.__shown_items]
 
         if self.__header is not None and self.__header.winfo_exists():
             self.__header.set_subtitle(self.library.subtitle(DestinationKey.WATCHING, self.__items))
-        row = self.__rows.get(item.key)
-        if row is not None and row.winfo_exists():
-            row.update_item(item, action=self.__row_action(item))
+        if self.__list_frame is not None and self.__list_frame.winfo_exists():
+            # La que no está construida ya saldrá con la obra nueva.
+            for row in self.__list_frame.rows.values():
+                if row.item.key == item.key:
+                    row.update_item(item, action=self.__row_action(item))
         if (self.__side_panel is not None and self.__side_panel.winfo_exists()
                 and self.__side_panel.item.key == item.key):
             self.__side_panel.update_item(item)

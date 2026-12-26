@@ -215,7 +215,7 @@ class ReaderInfo(ctk.CTkFrame):
         _section(1, "LEYENDO")
         self.__title = _label(self, font=Theme.font(22, True), color=Theme.TXT, anchor="w", justify="left")
         self.__title.grid(row=2, column=0, sticky="w")
-        where = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
+        where = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         where.grid(row=3, column=0, sticky="w", pady=(6, 0))
         self.__chapter = _label(where, font=Theme.font(Theme.T_SUB[0], True), color=Theme.TXT, height=18)
         self.__chapter.grid(row=0, column=0)
@@ -230,7 +230,7 @@ class ReaderInfo(ctk.CTkFrame):
         self.__mode_note = _label(self, color=Theme.TXT_3, anchor="w", justify="left", wraplength=width)
         self.__mode_note.grid(row=7, column=0, sticky="w", pady=(8, 0))
         _section(8, "TAMAÑO")
-        sizes = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
+        sizes = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         sizes.grid(row=9, column=0, sticky="w")
         _outline_button(sizes, "−", lambda: actions.change_size(-1), width=36).grid(row=0, column=0)
         self.__size = _outline_button(sizes, "", lambda: actions.change_size(0), width=112)
@@ -241,7 +241,7 @@ class ReaderInfo(ctk.CTkFrame):
         self.__seen.grid(row=11, column=0, sticky="w")
 
         # Los dos en la misma línea: el de seguir manda, y volver atrás está a mano sin competir con él.
-        chapters = ctk.CTkFrame(self, width=1, height=1, fg_color=Theme.TRANSPARENT)
+        chapters = ctk.CTkFrame(self, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         chapters.grid(row=13, column=0, sticky="ew", pady=(_BLOCK_GAP, 0))
         chapters.grid_columnconfigure(1, weight=1)
         self.__previous = _outline_button(chapters, "", actions.previous_chapter, "chevron_left", 44)
@@ -370,7 +370,7 @@ class ReaderMargins:
 
     def __build_right(self, actions: ReaderActions, accent: Accent) -> None:
         right, pad = self.right, 20
-        tools = ctk.CTkFrame(right, height=1, fg_color=Theme.TRANSPARENT)
+        tools = ctk.CTkFrame(right, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         tools.grid(row=0, column=0, sticky="e", padx=pad, pady=(20, 18))
         _icon_button(tools, "keyboard", actions.help).grid(row=0, column=0)
         _icon_button(tools, "shrink", actions.toggle_fullscreen).grid(row=0, column=1, padx=(6, 0))

@@ -16,6 +16,7 @@ import re
 import unicodedata
 from abc import ABC
 from enum import Enum
+from functools import lru_cache
 from typing import Dict, List, Optional, Type
 
 import requests
@@ -30,6 +31,14 @@ class UnknownProviderError(Exception):
 def has_native_letters(title: str) -> bool:
     """:return: Si lleva algo en japonés, coreano o chino, aunque también lleve letras latinas."""
     return any(char.isalpha() and ord(char) > 0x2E7F for char in unicodedata.normalize("NFKC", title))
+
+
+@lru_cache(maxsize=8192)
+def _normalize(title: str) -> str:
+    """Lo que hace ProviderRegistry.normalize_title(). Se guarda porque la biblioteca entera se compara una y otra vez."""
+    decomposed = unicodedata.normalize("NFKD", title)
+    without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9]+", " ", without_accents.lower()).strip()
 
 
 class ProviderBase(ABC):
@@ -226,9 +235,7 @@ class ProviderRegistry:
         """
         if not title:
             return ""
-        decomposed = unicodedata.normalize("NFKD", title)
-        without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
-        return re.sub(r"[^a-z0-9]+", " ", without_accents.lower()).strip()
+        return _normalize(title)
 
     @classmethod
     def title_numbers(cls, title: str) -> List[int]:
@@ -250,7 +257,7 @@ class ProviderRegistry:
         return sorted(numbers)
 
     @classmethod
-    def title_similarity(cls, title_a: str, title_b: str) -> float:
+    def title_similarity(cls, title_a: str, title_b: str, at_least: float = 0.0) -> float:
         """Parecido entre dos títulos para decidir si son la misma obra.
 
         Si sus números no coinciden es 0: "X 2nd Season" y "X 3rd Season" se
@@ -258,14 +265,24 @@ class ProviderRegistry:
 
         :param title_a: Primer título.
         :param title_b: Segundo título.
-        :return: 1.0 si son iguales normalizados; 0.0 si alguno está vacío o sus
-            números difieren; si no, el ratio de difflib.
+        :param at_least: Lo mínimo que le sirve a quien pregunta. Con él, dos títulos que
+            no pueden llegar se descartan sin compararlos a fondo.
+        :return: 1.0 si son iguales normalizados; 0.0 si alguno está vacío, si sus
+            números difieren o si no llegan a at_least; si no, el ratio de difflib.
         """
         normalized_a, normalized_b = cls.normalize_title(title_a), cls.normalize_title(title_b)
         if not normalized_a or not normalized_b:
             return 0.0
         if normalized_a == normalized_b:
             return 1.0
+        # El tope del ratio por longitud, que es lo más barato de mirar.
+        lengths = len(normalized_a), len(normalized_b)
+        if 2 * min(lengths) / sum(lengths) < at_least:
+            return 0.0
         if cls.title_numbers(normalized_a) != cls.title_numbers(normalized_b):
             return 0.0
-        return difflib.SequenceMatcher(None, normalized_a, normalized_b).ratio()
+        matcher = difflib.SequenceMatcher(None, normalized_a, normalized_b)
+        if at_least and matcher.quick_ratio() < at_least:
+            return 0.0
+        ratio = matcher.ratio()
+        return ratio if ratio >= at_least else 0.0

@@ -407,10 +407,15 @@ class MediaBridge:
                 return replace(info, provider_id=provider_id)
         return None
 
-    def saved_anime(self, titles: Sequence[str]) -> Optional[AnimeRecord]:
-        """:return: El anime de la biblioteca que se llama así, o None. Dos temporadas nunca son el mismo."""
-        ranked = [(max((ProviderRegistry.title_similarity(title, record.title) for title in titles), default=0.0), -index, record)
-                  for index, record in enumerate(self.__hub.main_window.animes_persistence.get_all_animes())]
+    def saved_anime(self, titles: Sequence[str], records: Optional[Sequence[AnimeRecord]] = None) -> Optional[AnimeRecord]:
+        """Busca un anime en la biblioteca por su título. Dos temporadas nunca son el mismo.
+
+        :param records: La biblioteca, si quien llama ya la ha leído.
+        """
+        if records is None:
+            records = self.__hub.main_window.animes_persistence.get_all_animes()
+        ranked = [(max((ProviderRegistry.title_similarity(title, record.title, SAME_ANIME_THRESHOLD) for title in titles), default=0.0),
+                   -index, record) for index, record in enumerate(records)]
         best = max(ranked, key=lambda item: item[:2], default=None)
         return best[2] if best is not None and best[0] >= SAME_ANIME_THRESHOLD else None
 

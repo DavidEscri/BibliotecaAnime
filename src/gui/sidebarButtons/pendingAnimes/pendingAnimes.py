@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "sidebarButtons"
 __module__ = "pendingAnimes.py"
-__version__ = "0.13"
+__version__ = "0.14"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """«Pendientes»: la cola de lo que todavía no has empezado.
@@ -25,6 +25,7 @@ from dataPersistence.userPersistence import UserPersistence
 from gui.components.anime_row import AnimeRow, RowAction
 from gui.components.empty_state import EmptyState, ICON_SIZE as EMPTY_ICON_SIZE
 from gui.components.order_menu import OrderMenu
+from gui.components.row_cascade import RowCascade
 from gui.components.status_pill import StatusPill
 from gui.components.view_header import ViewHeader
 from gui.library_item import LibraryItem, sort_pending
@@ -56,15 +57,17 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
 
         self.main_window = main_window
         self.library: LibrarySource = library
-        self.__list_frame: Optional[ctk.CTkFrame] = None
+        self.__list_frame: Optional[RowCascade] = None
         #: Criterio elegido; se persiste entre sesiones.
         self.__order: str = UserPersistence.PENDING_ORDER_SHORTEST
         #: Última lista pintada, sin ordenar. Hace falta para que cambiar el
         #: orden reordene **lo que hay en pantalla** y no deshaga la búsqueda.
         self.__displayed_items: List[LibraryItem] = []
         self.__header: Optional[ViewHeader] = None
-        #: Filas de la cascada en pantalla, por ``key``.
-        self.__rows: Dict[str, AnimeRow] = {}
+        #: Las de la cascada, en su orden: de aquí sale cada fila al construirse.
+        self.__shown_items: List[LibraryItem] = []
+        #: Ancho de la columna de la duración, el mismo en todas las filas.
+        self.__meta_width: int = AnimeRow.META_W
         #: Todo «Pendientes», no solo lo filtrado: de aquí sale el subtítulo.
         self.__items: List[LibraryItem] = []
         library.subscribe(self.__on_item_refreshed)
@@ -92,8 +95,10 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
         if page is not None:
             self.__show_browser(page, items)
             return
-        for row in self.__rows.values():
-            row.refresh_hover()
+        if self.__list_frame is not None and self.__list_frame.winfo_exists():
+            self.__list_frame.show_visible()
+            for row in self.__list_frame.rows.values():
+                row.refresh_hover()
         if items:
             self.library.refresh(self.__sort_items(items), urgent=True)
 
@@ -103,7 +108,7 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
     def __show_browser(self, content: ctk.CTkFrame, items: List[LibraryItem]):
         self.__order = self.library.get_order(DestinationKey.PENDING)
         self.__items = items
-        self.__rows = {}
+        self.__shown_items = []
 
         header = ViewHeader(content, self.library.texts.titles[DestinationKey.PENDING],
                             self.library.subtitle(DestinationKey.PENDING, items))
@@ -125,9 +130,8 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
             empty_state.grid(row=1, column=0, pady=(60, 0))
             return
 
-        self.__list_frame = ctk.CTkFrame(content, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
+        self.__list_frame = RowCascade(content, self.main_window.content_frame)
         self.__list_frame.grid(row=1, column=0, sticky="new", padx=Metrics.CONTENT_PAD_X, pady=(0, 24))
-        self.__list_frame.grid_columnconfigure(0, weight=1)
 
         self.__display_items(items)
         self.library.refresh(self.__sort_items(items), urgent=True)
@@ -204,13 +208,11 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
         """Repinta la cascada. Lo llaman el arranque de la vista, el buscador y el orden."""
         if self.__list_frame is None or not self.__list_frame.winfo_exists():
             return
-        for widget in self.__list_frame.winfo_children():
-            widget.destroy()
-        self.__rows = {}
-
         self.__displayed_items = items
+        self.__shown_items = self.__sort_items(items)
 
         if not items:
+            self.__list_frame.show(0, self.__build_row)
             empty_label = ctk.CTkLabel(
                 self.__list_frame,
                 text=self.library.texts.no_match,
@@ -221,28 +223,28 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
             empty_label.grid(row=0, column=0, sticky="w", pady=(20, 0))
             return
 
-        sorted_items = self.__sort_items(items)
-        last_index = len(sorted_items) - 1
         # La columna mide lo que el texto más largo, para que todas queden a plomo, y lo
         # que pase del ancho de siempre se lo cede el título.
         meta_font = Theme.font(*Theme.T_META)
-        meta_width = max(AnimeRow.META_W, *(meta_font.measure(self.__meta_text(item)) for item in items))
-        for index, item in enumerate(sorted_items):
-            row = AnimeRow(
-                self.__list_frame,
-                item,
-                poster_size=Metrics.ROW_PENDING_POSTER,
-                show_progress=False,
-                action=self.__row_action(),
-                on_click=self.library.open,
-                meta_text=self.__meta_text(item),
-                text_width=self.TITLE_W - (meta_width - AnimeRow.META_W),
-                meta_width=meta_width,
-                show_separator=(index != last_index),
-                accent=self.library.accent
-            )
-            row.grid(row=index, column=0, sticky="ew")
-            self.__rows[item.key] = row
+        self.__meta_width = max(AnimeRow.META_W, *(meta_font.measure(self.__meta_text(item)) for item in items))
+        self.__list_frame.show(len(items), self.__build_row)
+
+    def __build_row(self, index: int) -> AnimeRow:
+        """:return: La fila de esa posición, con la obra como esté ahora."""
+        item = self.__shown_items[index]
+        return AnimeRow(
+            self.__list_frame,
+            item,
+            poster_size=Metrics.ROW_PENDING_POSTER,
+            show_progress=False,
+            action=self.__row_action(),
+            on_click=self.library.open,
+            meta_text=self.__meta_text(item),
+            text_width=self.TITLE_W - (self.__meta_width - AnimeRow.META_W),
+            meta_width=self.__meta_width,
+            show_separator=(index != len(self.__shown_items) - 1),
+            accent=self.library.accent
+        )
 
     def __row_action(self) -> RowAction:
         """:return: La píldora «Empezar», la misma para todas las filas."""
@@ -263,12 +265,15 @@ class PendingAnimeButton(utilsButtons.SidebarButton):
 
         self.__items = _replace(self.__items)
         self.__displayed_items = _replace(self.__displayed_items)
+        self.__shown_items = _replace(self.__shown_items)
 
         if self.__header is not None and self.__header.winfo_exists():
             self.__header.set_subtitle(self.library.subtitle(DestinationKey.PENDING, self.__items))
-        row = self.__rows.get(item.key)
-        if row is not None and row.winfo_exists():
-            row.update_item(item, action=self.__row_action(), meta_text=self.__meta_text(item))
+        if self.__list_frame is not None and self.__list_frame.winfo_exists():
+            # La que no está construida ya saldrá con la obra nueva.
+            for row in self.__list_frame.rows.values():
+                if row.item.key == item.key:
+                    row.update_item(item, action=self.__row_action(), meta_text=self.__meta_text(item))
 
     # ------------------------------------------------------------------
     # Búsqueda

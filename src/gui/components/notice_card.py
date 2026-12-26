@@ -31,7 +31,7 @@ class NoticeCard(ctk.CTkFrame):
         self.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(self, text="", font=Theme.font(*Theme.T_UI), image=item_poster(item, _POSTER, 5)
                      ).grid(row=0, column=0, rowspan=2, padx=(16, 15), pady=12)
-        self.__texts = ctk.CTkFrame(self, width=1, height=1, fg_color=Theme.TRANSPARENT)
+        self.__texts = ctk.CTkFrame(self, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__texts.grid(row=0, column=1, rowspan=2, sticky="ew")
         ctk.CTkLabel(self.__texts, text=title, font=Theme.font(15, True), text_color=Theme.TXT, anchor="w", height=20
                      ).grid(row=0, column=0, sticky="w")

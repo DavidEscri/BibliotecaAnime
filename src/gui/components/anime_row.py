@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "anime_row.py"
-__version__ = "0.7"
+__version__ = "0.8"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Fila en cascada de una vista de biblioteca: la unidad de «Viendo» y «Pendientes».
@@ -14,6 +14,9 @@ Pendientes— para saltar sin dar el rodeo por la ficha.
 Estas dos vistas son las que sirven para elegir qué ver ahora, y por eso
 enseñan progreso en vez de una miniatura más grande.
 
+Todo se dibuja en el lienzo del cuerpo, menos la píldora de acción, que es un botón
+de verdad y no existe hasta que se pasa el ratón por la fila.
+
 Dos cosas que conviene no deshacer:
 
 - ⚠️ **El progreso sale de la biblioteca, nunca de la red.** Pedirlo al proveedor
@@ -23,15 +26,47 @@ Dos cosas que conviene no deshacer:
   parpadearía y la acción aparecería y desaparecería sola. Se comprueba la
   posición real del puntero antes de apagar nada (``__pointer_inside()``).
 """
-import customtkinter as ctk
+import math
 
 from dataclasses import dataclass
-from typing import Any, Callable, List, Optional, Tuple
+from typing import Callable, Optional, Tuple
+
+import customtkinter as ctk
 
 from gui.components.media_icons import item_poster
-from gui.library_item import LibraryItem
+from gui.components.painted_frame import PaintedFrame
+from gui.library_item import LibraryItem, Progress
 from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
 from utils.utils import refactor_genre_text
+
+#: Aire de la fila: por los lados, entre la carátula y los textos y la columna derecha, y por arriba y por abajo.
+_PAD_X = 12
+_GAP_X = 18
+_PAD_Y = 16
+#: Alto de cada texto, y del aviso de novedades, que va más pegado.
+_LABEL_H = 28
+_NEWS_H = 18
+#: Separación entre el título, los géneros y el progreso.
+_GENRES_GAP = 7
+_PROGRESS_GAP = 11
+#: Entre la barra de progreso y su leyenda, y entre el proveedor y la acción.
+_CAPTION_GAP = 11
+_ACTION_GAP = 14
+#: Grosor de la línea que separa dos filas.
+_SEPARATOR_H = 1
+
+
+def _pixels(logical: float, scaling: float) -> int:
+    """:return: Una medida a escala 1, en píxeles, como ``PaintedFrame._px()`` pero sin tener aún el widget."""
+    return math.floor(logical * scaling + 0.5)
+
+
+def _body_height(scaling: float, poster_size: Tuple[int, int], show_progress: bool) -> int:
+    """:return: Alto en píxeles de lo que se resalta de una fila. No depende de la obra."""
+    texts = 2 * _pixels(_LABEL_H, scaling) + _pixels(_GENRES_GAP, scaling)
+    if show_progress:
+        texts += _pixels(_PROGRESS_GAP, scaling) + _pixels(_LABEL_H, scaling)
+    return max(round(poster_size[1] * scaling) + 2 * _pixels(_PAD_Y, scaling), texts)
 
 
 @dataclass
@@ -45,7 +80,154 @@ class RowAction:
     command: Callable[[str], None]
 
 
-class AnimeRow(ctk.CTkFrame):
+class _RowBody(PaintedFrame):
+    """Lo que se resalta de la fila, con todo lo que lleva dibujado. No sabe de clics."""
+
+    def __init__(self, parent, item: LibraryItem, poster_size: Tuple[int, int], text_width: int, meta_width: int,
+                 progress_width: int, action_height: int, accent: Accent, on_paint: Callable[[], None], height: float):
+        """
+        :param text_width: Ancho al que se recortan el título y los géneros.
+        :param meta_width: Ancho de la columna del proveedor.
+        :param on_paint: Se llama cada vez que se dibuja, con ``action_place`` ya puesto al día.
+        """
+        self.__poster: Optional[ctk.CTkImage] = item_poster(item, poster_size, Metrics.RADIUS_CONTROL)
+        self.__poster_size = poster_size
+        # Una sola línea: en una cascada el título compite con el progreso y dos
+        # líneas descuadran la fila entera.
+        self.__title = Theme.ellipsize(item.title, Theme.font(*Theme.T_ROW), text_width, 1)
+        genres = " · ".join(refactor_genre_text(genre).upper() for genre in item.genres)
+        self.__genres = Theme.ellipsize(genres, Theme.font(*Theme.T_META), text_width, 1)
+        self.__meta_width = meta_width
+        self.__progress_width = progress_width
+        self.__action_height = action_height
+        self.__accent = accent
+        self.__on_paint = on_paint
+        self.__progress: Optional[Progress] = None
+        #: Hasta dónde llega la barra; None mientras no se haya sabido nunca el total.
+        self.__fraction: Optional[float] = None
+        self.__meta = ""
+        self.__action_width: Optional[int] = None
+        #: Si la columna derecha tiene la línea del aviso. Una vez puesta, su hueco no se quita.
+        self.__has_news = False
+        #: Dónde va la píldora de acción, en píxeles; None si no lleva o si aún no se ha dibujado.
+        self.action_place: Optional[Tuple[int, int]] = None
+        super().__init__(parent, width=1, height=height, corner_radius=Metrics.RADIUS_POSTER, fg_color=Theme.TRANSPARENT)
+
+    def destroy(self) -> None:
+        # Aquí, y no cuando pase el recolector: soltar una imagen de Tk hay que hacerlo en su hilo.
+        self.__poster = None
+        super().destroy()
+
+    def set_contents(self, progress: Optional[Progress], meta: str, action_width: Optional[int]) -> None:
+        """Cambia lo que depende de por dónde se va, y lo repinta.
+
+        :param progress: None si la fila no enseña progreso.
+        :param meta: Texto de la columna derecha.
+        :param action_width: Ancho que se reserva a la acción, o None si no lleva.
+        """
+        self.__progress, self.__meta, self.__action_width = progress, meta, action_width
+        if progress is not None and progress.total:
+            self.__fraction = min(max(progress.fraction, 0), 1)
+        self.__has_news = self.__has_news or bool(progress is not None and progress.news)
+        self._repaint()
+
+    # ------------------------------------------------------------------
+    # Medidas, en píxeles
+    # ------------------------------------------------------------------
+    def __label_height(self, font: tuple, height: int = _LABEL_H) -> int:
+        return max(self._px(height), self._line_height(font))
+
+    def __poster_pixels(self) -> Tuple[int, int]:
+        scaling = self._get_widget_scaling()
+        return round(self.__poster_size[0] * scaling), round(self.__poster_size[1] * scaling)
+
+    def __texts_height(self) -> int:
+        meta_height = self.__label_height(self._font_of(Theme.font(*Theme.T_META)))
+        height = self.__label_height(self._font_of(Theme.font(*Theme.T_ROW))) + self._px(_GENRES_GAP) + meta_height
+        return height if self.__progress is None else height + self._px(_PROGRESS_GAP) + meta_height
+
+    # ------------------------------------------------------------------
+    # Dibujo
+    # ------------------------------------------------------------------
+    def _paint(self, width: int, height: int) -> None:
+        poster_width, poster_height = self.__poster_pixels()
+        self._draw_image(self._px(_PAD_X), (height - poster_height) // 2, self.__poster)
+
+        meta_font = self._font_of(Theme.font(*Theme.T_META))
+        news_font = self._font_of(Theme.font(Theme.T_META[0], True))
+        news = self.__progress.news if self.__progress is not None else ""
+        meta_width = max(self._px(self.__meta_width), self._text_width(meta_font, self.__meta),
+                         self._text_width(news_font, news) if news else 0)
+        action_width = self._px(self.__action_width) if self.__action_width is not None else 0
+        texts_x = self._px(_PAD_X) + poster_width + self._px(_GAP_X)
+        right_width = meta_width + (self._px(_ACTION_GAP) + action_width if action_width else 0)
+        # Si la ventana es muy estrecha, los textos ceden hasta quedarse en nada y la columna se sale.
+        right_x = max(width - self._px(_PAD_X) - right_width, texts_x + self._px(_GAP_X))
+
+        self.__paint_texts(texts_x, right_x - self._px(_GAP_X), width, height)
+        self.__paint_right(right_x, meta_width, height, meta_font, news, news_font)
+        self.__on_paint()
+
+    def __paint_texts(self, x: int, limit: int, width: int, height: int) -> None:
+        """Título, géneros y progreso.
+
+        :param limit: Hasta dónde llegan. Lo que se pase, se corta ahí.
+        """
+        title_font, meta_font = self._font_of(Theme.font(*Theme.T_ROW)), self._font_of(Theme.font(*Theme.T_META))
+        texts_height = self.__texts_height()
+        top = y = (height - texts_height) // 2
+        self.__text_in_label(x, y, self.__title, title_font, Theme.TXT)
+        y += self.__label_height(title_font) + self._px(_GENRES_GAP)
+        self.__text_in_label(x, y, self.__genres, meta_font, Theme.TXT_3)
+        right = x + max(self._text_width(title_font, self.__title), self._text_width(meta_font, self.__genres))
+        if self.__progress is not None:
+            y += self.__label_height(meta_font) + self._px(_PROGRESS_GAP)
+            right = max(right, self.__paint_progress(x, y, meta_font))
+        if right > limit:
+            # Un lienzo no recorta: se tapa con el fondo. Las piezas se redondean a pares hacia abajo.
+            fill = self._bg_color if self._fg_color == Theme.TRANSPARENT else self._fg_color
+            self._draw_box(limit, top, width - limit + 1, texts_height + 1, 0, fill)
+
+    def __paint_progress(self, x: int, y: int, font: tuple) -> int:
+        """La barra, si se ha sabido el total, y su leyenda.
+
+        :return: Hasta dónde llegan, en píxeles.
+        """
+        scaling, label_height = self._get_widget_scaling(), self.__label_height(font)
+        if self.__fraction is not None:
+            bar_height = self._px(Metrics.PROGRESS_H)
+            self._draw_bar(x, y + (label_height - bar_height) // 2, self.__progress_width * scaling,
+                           Metrics.PROGRESS_H * scaling, Metrics.PROGRESS_RADIUS * scaling,
+                           self.__fraction, Theme.LINE, self.__accent.base)
+            x += self._px(self.__progress_width)
+        x += self._px(_CAPTION_GAP)
+        self.__text_in_label(x, y, self.__progress.caption, font, Theme.TXT_3)
+        return x + self._text_width(font, self.__progress.caption)
+
+    def __paint_right(self, x: int, column_width: int, height: int, font: tuple, news: str, news_font: tuple) -> None:
+        """El proveedor o lo que lo sustituya, el aviso de novedades debajo y el hueco de la acción."""
+        label_height = self.__label_height(font)
+        action_height = self._px(self.__action_height) if self.__action_width is not None else 0
+        if self.__has_news:
+            first_row, block = label_height, label_height + self.__label_height(news_font, _NEWS_H)
+        else:
+            first_row = block = max(label_height, action_height)
+        top = (height - block) // 2
+        self.__text_in_label(x + column_width, top + (first_row - label_height) // 2, self.__meta, font, Theme.TXT_3, "ne")
+        if news:
+            self.__text_in_label(x + column_width, top + label_height, news, news_font, self.__accent.base, "ne", _NEWS_H)
+        # El hueco se reserva siempre, para que la fila no se mueva cuando aparece la píldora.
+        self.action_place = ((x + column_width + self._px(_ACTION_GAP), top + (block - action_height) // 2)
+                             if self.__action_width is not None else None)
+
+    def __text_in_label(self, x: int, y: int, text: str, font: tuple, color, anchor: str = "nw",
+                        height: int = _LABEL_H) -> None:
+        """Un renglón centrado en el alto de su etiqueta."""
+        offset = (self.__label_height(font, height) - self._line_height(font)) // 2
+        self._draw_text(x, y + offset, text, font, color, anchor)
+
+
+class AnimeRow(PaintedFrame):
     """Una fila de la cascada.
 
     «Pendientes» la reutiliza con ``poster_size=Metrics.ROW_PENDING_POSTER``,
@@ -54,7 +236,7 @@ class AnimeRow(ctk.CTkFrame):
     """
 
     #: Ancho de la barra de progreso. El diseño deja el conjunto en 340 px
-    #: contando la etiqueta de al lado; aquí son dos widgets y se separan.
+    #: contando la leyenda de al lado.
     PROGRESS_W: int = 210
     #: Ancho reservado al nombre del proveedor y al hueco de la acción. Son anchos
     #: fijos para que las dos columnas queden alineadas de una fila a otra: si no,
@@ -107,183 +289,110 @@ class AnimeRow(ctk.CTkFrame):
             lista puede quitarla.
         :param accent: acento del medio al que pertenece la obra.
         """
-        super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
-
         self.item = item
-        self.__accent = accent
         self.__on_click = on_click
         self.__action = action
-        self.__text_width = text_width or self.TEXT_W
-        self.__wide_meta = meta_width or self.META_W
         self.__show_progress = show_progress
-        self.__progress_frame: Optional[ctk.CTkFrame] = None
-        self.__progress_bar: Optional[ctk.CTkProgressBar] = None
-        self.__caption_label: Optional[ctk.CTkLabel] = None
-        #: Lo que ha salido nuevo. Solo existe si alguna vez ha habido algo que decir.
-        self.__news_label: Optional[ctk.CTkLabel] = None
-        self.__right: Optional[ctk.CTkFrame] = None
-        self.__provider_label: Optional[ctk.CTkLabel] = None
-        self.__meta_width: int = self.PROVIDER_W
-        self.__action_holder: Optional[ctk.CTkFrame] = None
-        self.__action_button: Optional[ctk.CTkButton] = None
-        #: ``True`` desde que se atan los eventos: lo que se cree después hay que atarlo a mano.
-        self.__interactive: bool = False
-        #: Tk no guarda referencia a la imagen de un widget: sin esto el recolector
-        #: se la lleva y la fila sale sin póster.
-        self.__image: Optional[ctk.CTkImage] = None
-
-        self.grid_columnconfigure(0, weight=1)
-
-        # El cuerpo es lo que se resalta; el separador queda fuera para que la
-        # línea no cambie de color con el hover.
-        self.__body = ctk.CTkFrame(self, corner_radius=Metrics.RADIUS_POSTER, fg_color=Theme.TRANSPARENT)
-        self.__body.grid(row=0, column=0, sticky="ew")
-        self.__body.grid_columnconfigure(1, weight=1)
-
-        self.__build_poster(poster_size)
-        self.__build_middle(show_progress)
-        self.__build_right(meta_text)
-
-        if show_separator:
-            separator = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.LINE_SOFT)
-            separator.grid(row=1, column=0, sticky="ew")
-
-        self.__bind_interactions()
-
-    # ------------------------------------------------------------------
-    # Construcción
-    # ------------------------------------------------------------------
-    def __build_poster(self, poster_size: Tuple[int, int]) -> None:
-        self.__image = item_poster(self.item, poster_size, Metrics.RADIUS_CONTROL)
-        poster_label = ctk.CTkLabel(self.__body, text="", font=Theme.font(*Theme.T_UI), image=self.__image)
-        poster_label.grid(row=0, column=0, padx=(12, 18), pady=16)
-
-    def __build_middle(self, show_progress: bool) -> None:
-        middle = ctk.CTkFrame(self.__body, fg_color=Theme.TRANSPARENT)
-        middle.grid(row=0, column=1, sticky="ew")
-        middle.grid_columnconfigure(0, weight=1)
-
-        title_font = Theme.font(*Theme.T_ROW)
-        title_label = ctk.CTkLabel(
-            middle,
-            # Una sola línea: en una cascada el título compite con el progreso y
-            # dos líneas descuadran la fila entera.
-            text=Theme.ellipsize(self.item.title, title_font, self.__text_width, 1),
-            font=title_font,
-            text_color=Theme.TXT,
-            anchor="w"
-        )
-        title_label.grid(row=0, column=0, sticky="w")
-
-        genres_font = Theme.font(*Theme.T_META)
-        genres_label = ctk.CTkLabel(
-            middle,
-            text=Theme.ellipsize(self.__genres_text(), genres_font, self.__text_width, 1),
-            font=genres_font,
-            text_color=Theme.TXT_3,
-            anchor="w"
-        )
-        genres_label.grid(row=1, column=0, sticky="w", pady=(7, 0))
-
-        if not show_progress:
-            return
-
-        self.__progress_frame = ctk.CTkFrame(middle, height=1, fg_color=Theme.TRANSPARENT)
-        self.__progress_frame.grid(row=2, column=0, sticky="w", pady=(11, 0))
-
-        self.__caption_label = ctk.CTkLabel(
-            self.__progress_frame,
-            text="",
-            font=Theme.font(*Theme.T_META),
-            text_color=Theme.TXT_3,
-            anchor="w"
-        )
-        self.__caption_label.grid(row=0, column=1, padx=(11, 0))
-        self.__apply_progress()
-
-    def __apply_progress(self) -> None:
-        """Vuelca en la barra y en su texto el progreso de la obra.
-
-        La barra se crea la primera vez que hay un total que enseñar: una fila de
-        la que no se sabe el total no la lleva, y puede ganarla al refrescarse.
-        """
-        progress = self.item.progress
-        self.__caption_label.configure(text=progress.caption)
-        if not progress.total:
-            return
-
-        if self.__progress_bar is None:
-            self.__progress_bar = ctk.CTkProgressBar(
-                self.__progress_frame,
-                width=self.PROGRESS_W,
-                height=Metrics.PROGRESS_H,
-                corner_radius=Metrics.PROGRESS_RADIUS,
-                fg_color=Theme.LINE,
-                progress_color=self.__accent.base
-            )
-            self.__progress_bar.grid(row=0, column=0)
-            if self.__interactive:
-                for widget in self.__descendants(self.__progress_bar):
-                    self.__bind_widget(widget, clickable=True)
-        self.__progress_bar.set(progress.fraction)
-
-    def __apply_news(self, news: str) -> None:
-        """Pone, cambia o vacía el aviso de lo que ha salido nuevo, bajo el proveedor.
-
-        No va detrás del progreso porque ahí se cortaría con los pies más largos.
-        """
-        if self.__news_label is None:
-            if not news:
-                return
-            self.__news_label = ctk.CTkLabel(self.__right, text="", font=Theme.font(Theme.T_META[0], True), height=18,
-                                             text_color=self.__accent.base, anchor="e")
-            self.__news_label.grid(row=1, column=0, sticky="e")
-            if self.__action_holder is not None:
-                self.__action_holder.grid_configure(rowspan=2)
-            if self.__interactive:
-                for widget in self.__descendants(self.__news_label):
-                    self.__bind_widget(widget, clickable=True)
-        self.__news_label.configure(text=news)
-
-    def __build_right(self, meta_text: Optional[str]) -> None:
-        self.__right = ctk.CTkFrame(self.__body, height=1, fg_color=Theme.TRANSPARENT)
-        self.__right.grid(row=0, column=2, padx=(18, 12), sticky="e")
-
+        self.__show_separator = show_separator
+        self.__poster_size = poster_size
+        self.__accent = accent
         # `meta_text` manda si viene: ya incluye el proveedor, así que no se
         # pintan los dos. El ancho es fijo en los dos casos para que la columna
         # quede a plomo de una fila a otra, y se recorta antes que desbordarlo.
-        self.__meta_width = self.__wide_meta if meta_text else self.PROVIDER_W
-        self.__provider_label = ctk.CTkLabel(
-            self.__right,
-            text=Theme.ellipsize(meta_text or self.item.provider_name, Theme.font(*Theme.T_META), self.__meta_width, 1),
-            width=self.__meta_width,
-            font=Theme.font(*Theme.T_META),
-            text_color=Theme.TXT_3,
-            anchor="e"
-        )
-        self.__provider_label.grid(row=0, column=0, sticky="e")
-        if self.__show_progress:
-            self.__apply_news(self.item.progress.news)
+        self.__meta_width = (meta_width or self.META_W) if meta_text else self.PROVIDER_W
+        self.__meta = self.__fitted_meta(meta_text or item.provider_name)
+        self.__is_lit = False
+        #: La píldora y el marco que le da su tamaño. No existen hasta que se enciende la fila.
+        self.__action_holder: Optional[ctk.CTkFrame] = None
+        self.__action_button: Optional[ctk.CTkButton] = None
+        # Los altos se dan ya al crear cada pieza: cambiarlos después la dibuja otra vez.
+        height, body_height = self.__heights(ctk.ScalingTracker.get_widget_scaling(parent))
+        super().__init__(parent, width=1, height=height, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
 
-        if self.__action is not None:
-            self.__build_action()
+        # El cuerpo es lo que se resalta; el separador queda fuera para que la
+        # línea no cambie de color con el hover.
+        self.__body = _RowBody(self, item, poster_size, text_width or self.TEXT_W, self.__meta_width, self.PROGRESS_W,
+                               self.ACTION_H, accent, on_paint=self.__place_action, height=body_height)
+        self.__show_contents()
+        self.__body.place(x=0, y=0, relwidth=1)
 
+        self.__body.bind("<Enter>", self.__handle_enter)
+        self.__body.bind("<Leave>", self.__handle_leave)
+        if on_click is not None:
+            self.__body.bind("<Button-1>", self.__handle_click)
+            self.__body.configure(cursor="hand2")
+
+    # ------------------------------------------------------------------
+    # Medidas y dibujo
+    # ------------------------------------------------------------------
+    @property
+    def separator_height(self) -> int:
+        """:return: Alto en píxeles de la línea que separa dos filas."""
+        return self._px(_SEPARATOR_H)
+
+    @property
+    def slot_height(self) -> int:
+        """:return: Alto en píxeles de una fila con su separador, igual para todas las de la lista."""
+        return _body_height(self._get_widget_scaling(), self.__poster_size, self.__show_progress) + self.separator_height
+
+    def __heights(self, scaling: float) -> Tuple[float, float]:
+        """:return: Alto de la fila y de su cuerpo, entre la escala: lo que se suma son píxeles."""
+        body_height = _body_height(scaling, self.__poster_size, self.__show_progress)
+        separator_height = _pixels(_SEPARATOR_H, scaling) if self.__show_separator else 0
+        return (body_height + separator_height) / scaling, body_height / scaling
+
+    def refit(self) -> None:
+        """Vuelve a pedir su alto. Hace falta después de cambiar de escala."""
+        height, body_height = self.__heights(self._get_widget_scaling())
+        self.configure(height=height)
+        self.__body.configure(height=body_height)
+
+    def _paint(self, width: int, height: int) -> None:
+        # Con un solo píxel la línea se queda en nada: las piezas se redondean a pares hacia abajo.
+        if self.__show_separator and self.separator_height >= 2:
+            self._draw_box(0, height - self.separator_height, width, self.separator_height, 0, Theme.LINE_SOFT)
+
+    def __fitted_meta(self, text: str) -> str:
+        return Theme.ellipsize(text, Theme.font(*Theme.T_META), self.__meta_width, 1)
+
+    def __show_contents(self) -> None:
+        """Lleva al cuerpo el progreso, el texto de la derecha y el hueco de la acción."""
+        self.__body.set_contents(self.item.progress if self.__show_progress else None, self.__meta,
+                                 self.__action_width() if self.__action is not None else None)
+
+    # ------------------------------------------------------------------
+    # La píldora de acción
+    # ------------------------------------------------------------------
     def __action_width(self) -> int:
         """:return: Ancho del hueco de la acción: el mínimo del diseño o lo que pida su texto."""
         return max(self.ACTION_W, Theme.font(12, True, False).measure(self.__action.text) + 30)
 
+    def __show_action(self) -> None:
+        """Enseña la píldora en su hueco, y la crea si es la primera vez."""
+        if self.__action is None:
+            return
+        if self.__action_holder is None:
+            self.__build_action()
+        self.__place_action()
+
+    def __place_action(self) -> None:
+        """Coloca la píldora donde haya quedado su hueco, si la fila está encendida."""
+        if not self.__is_lit or self.__action_holder is None or self.__body.action_place is None:
+            return
+        scaling = self._get_widget_scaling()
+        left, top = self.__body.action_place
+        self.__action_holder.place(x=left / scaling, y=top / scaling)
+
     def __build_action(self) -> None:
-        """Crea la píldora de acción, oculta, en su hueco de la columna derecha."""
-        # El hueco de la acción se reserva siempre para que la fila no se mueva
-        # cuando aparece la píldora: el marco lleva tamaño propio y no encoge.
+        """Crea la píldora de acción, sin colocarla."""
+        # El marco lleva el tamaño y no encoge: un botón pide el suyo según su texto.
         self.__action_holder = ctk.CTkFrame(
-            self.__right,
+            self.__body,
             width=self.__action_width(),
             height=self.ACTION_H,
+            corner_radius=0,
             fg_color=Theme.TRANSPARENT
         )
-        # Sin aviso debajo del proveedor no hay segunda fila, y abarcarla movería un píxel la primera.
-        self.__action_holder.grid(row=0, column=1, rowspan=1 if self.__news_label is None else 2, padx=(14, 0))
         self.__action_holder.grid_propagate(False)
         self.__action_holder.grid_columnconfigure(0, weight=1)
         self.__action_holder.grid_rowconfigure(0, weight=1)
@@ -302,11 +411,10 @@ class AnimeRow(ctk.CTkFrame):
             command=self.__handle_action
         )
         self.__action_button.grid(row=0, column=0, sticky="nsew")
-        self.__action_button.grid_remove()
-
-    def __genres_text(self) -> str:
-        """Géneros en MAYÚSCULAS separados por ` · `, como en el diseño."""
-        return " · ".join(refactor_genre_text(genre).upper() for genre in self.item.genres)
+        # Tapa al cuerpo, así que pasar por ella tampoco puede apagar la fila.
+        for widget in (self.__action_holder, self.__action_button):
+            widget.bind("<Enter>", self.__handle_enter, add="+")
+            widget.bind("<Leave>", self.__handle_leave, add="+")
 
     # ------------------------------------------------------------------
     # Actualización
@@ -323,34 +431,20 @@ class AnimeRow(ctk.CTkFrame):
         :param meta_text: Texto nuevo de la columna derecha; ``None`` lo deja como está.
         """
         self.item = item
-        if self.__show_progress:
-            self.__apply_progress()
-            self.__apply_news(item.progress.news)
         if meta_text is not None:
-            self.__provider_label.configure(
-                text=Theme.ellipsize(meta_text, Theme.font(*Theme.T_META), self.__meta_width, 1))
-        self.__set_action(action)
-
-    def __set_action(self, action: Optional[RowAction]) -> None:
-        """Cambia, crea o quita la píldora de acción según ``action``."""
-        self.__action = action
-        if action is None:
-            if self.__action_holder is not None:
+            self.__meta = self.__fitted_meta(meta_text)
+        had_action, self.__action = self.__action is not None, action
+        if self.__action_holder is not None:
+            if action is None:
                 self.__action_holder.destroy()
                 self.__action_holder = self.__action_button = None
-            return
-
-        if self.__action_holder is not None:
-            self.__action_button.configure(text=action.text)
-            self.__action_holder.configure(width=self.__action_width())
-            return
-
-        self.__build_action()
-        action_widgets = self.__descendants(self.__action_button)
-        for widget in self.__descendants(self.__action_holder):
-            self.__bind_widget(widget, clickable=widget not in action_widgets)
-        if self.__pointer_inside():
-            self.__action_button.grid()
+            else:
+                self.__action_button.configure(text=action.text)
+                self.__action_holder.configure(width=self.__action_width())
+        self.__show_contents()
+        if action is not None and not had_action and self.__pointer_inside():
+            self.__is_lit = True
+            self.__show_action()
 
     def refresh_hover(self) -> None:
         """Enciende o apaga el resaltado según dónde está de verdad el puntero.
@@ -360,45 +454,12 @@ class AnimeRow(ctk.CTkFrame):
         """
         if self.__pointer_inside():
             self.__handle_enter()
-        else:
+        elif self.__is_lit:
             self.__clear_hover()
 
     # ------------------------------------------------------------------
     # Interacción
     # ------------------------------------------------------------------
-    def __bind_interactions(self) -> None:
-        """Ata hover y clic a la fila y a todos sus hijos, ya que los eventos de Tk no burbujean.
-
-        La píldora de acción queda fuera del clic, incluidos su canvas y su
-        label internos (que no son el botón).
-        """
-        action_widgets = (self.__descendants(self.__action_button)
-                          if self.__action_button is not None else [])
-        for widget in self.__descendants(self.__body):
-            self.__bind_widget(widget, clickable=widget not in action_widgets)
-        self.__interactive = True
-
-    def __bind_widget(self, widget, clickable: bool) -> None:
-        """Ata a un widget el hover de la fila y, si ``clickable``, su clic.
-
-        :param widget: Widget de la fila.
-        :param clickable: ``False`` para las piezas de la píldora de acción.
-        """
-        # add="+": dentro de la píldora hay manejadores de CustomTkinter que
-        # no son nuestros y que no se pueden perder.
-        widget.bind("<Enter>", self.__handle_enter, add="+")
-        widget.bind("<Leave>", self.__handle_leave, add="+")
-        if self.__on_click is not None and clickable:
-            widget.bind("<Button-1>", self.__handle_click)
-            widget.configure(cursor="hand2")
-
-    def __descendants(self, widget) -> List[Any]:
-        """:return: El widget y todos sus descendientes, recursivamente."""
-        found = [widget]
-        for child in widget.winfo_children():
-            found.extend(self.__descendants(child))
-        return found
-
     def __handle_click(self, _event=None) -> None:
         """Delega en on_click con el key de la obra."""
         self.__on_click(self.item.key)
@@ -409,23 +470,26 @@ class AnimeRow(ctk.CTkFrame):
 
     def __handle_enter(self, _event=None) -> None:
         """Resalta la fila y muestra la píldora de acción."""
+        if self.__is_lit:
+            return
+        self.__is_lit = True
         self.__body.configure(fg_color=Theme.CARD_HOVER)
-        if self.__action_button is not None:
-            self.__action_button.grid()
+        self.__show_action()
 
     def __handle_leave(self, _event=None) -> None:
-        # Tk manda Leave también al pasar del marco a uno de sus hijos. Se
-        # comprueba dónde está el puntero de verdad antes de apagar el resaltado;
-        # si no, la píldora parpadearía justo al intentar pulsarla.
+        # Tk manda Leave también al pasar del cuerpo a la píldora. Se comprueba
+        # dónde está el puntero de verdad antes de apagar el resaltado; si no, la
+        # píldora parpadearía justo al intentar pulsarla.
         if self.__pointer_inside():
             return
         self.__clear_hover()
 
     def __clear_hover(self) -> None:
         """Apaga el resaltado y esconde la píldora."""
+        self.__is_lit = False
         self.__body.configure(fg_color=Theme.TRANSPARENT)
-        if self.__action_button is not None:
-            self.__action_button.grid_remove()
+        if self.__action_holder is not None:
+            self.__action_holder.place_forget()
 
     def __pointer_inside(self) -> bool:
         """``True`` si el puntero sigue dentro del cuerpo de la fila."""

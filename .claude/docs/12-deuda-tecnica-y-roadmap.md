@@ -2,15 +2,20 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
+| **Fecha** | 2026-12-26 · rama `release/0.8.2` |
 | **Cubre** | `src/**`, `.claude/CLAUDE.md`, `README.md`, `requirements.txt`, `MiBibliotecaAnime.spec`, `LICENSE`, `LEEME.txt`, `THIRD-PARTY-NOTICES.txt` |
-| **Última revisión** | 2026-12-25 (**0.8.1**): **B21**, **B22** y **B24** cerradas, y **B25** encontrada y cerrada; §1 al día. 2026-12-25 (**0.8.0**): §1 y §6 al día. 2026-12-25 (**0.7.0**): §1, §6 con «Inicio» hecho, y B11 sin los GIF. 2026-12-24 (**versión 0.6.0, el manga**): §1 con cómo entró; §2 con los **2** TODOs que quedan; **B21-B24** y **C14** nuevas en §4; §6 cierra la convivencia anime y manga y apunta lo que viene |
+| **Última revisión** | 2026-12-26 (**0.8.2**): §1 al día y **B26** nueva. 2026-12-25 (**0.8.1**): **B21**, **B22** y **B24** cerradas, y **B25** encontrada y cerrada; §1 al día. 2026-12-25 (**0.8.0**): §1 y §6 al día. 2026-12-25 (**0.7.0**): §1, §6 con «Inicio» hecho, y B11 sin los GIF. 2026-12-24 (**versión 0.6.0, el manga**): §1 con cómo entró; §2 con los **2** TODOs que quedan; **B21-B24** y **C14** nuevas en §4; §6 cierra la convivencia anime y manga y apunta lo que viene |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
 ---
 
 ## 1. Estado del árbol de trabajo
+
+🆕 **2026-12-26 — rama `release/0.8.2`**, desde `develop` en `fa9aff9`. Una rama desde la 0.8.1, `feature/optimizacion`: lo que se
+repite se dibuja en un lienzo y las listas largas solo construyen las filas que se ven ([reglas R33 y R34](10-invariantes-y-trampas.md)).
+Medidas, lo descartado y lo pendiente, en [`OPTIMIZACION.md`](../../OPTIMIZACION.md). Corrige dos fallos: la aplicación se rompía con unas
+200 obras por sección, y filtrar una lista estando muy abajo la dejaba en blanco. Deja **B26**.
 
 🆕 **2026-12-25 — rama `hotfix/0.8.1`**, desde `main` en `11a1e2a`. Solo correcciones, un commit por fallo:
 
@@ -344,6 +349,7 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 | ~~**B17**~~ | ~~**El `<Configure>` atado a la raíz se dispara con el de cualquier widget.**~~ ✅ **Cerrada el 2026-10-27**: ver [§4 → Resuelto](#-resuelto) | `main_window.py` (`__bind_window_configure`) |
 
 | **B23** 🆕 | **AnimeFLV ha cerrado**, según el usuario (2026-12-24). Sigue registrado: quien lo tenga en su fila espera sus fallos (unos 10 s) antes de que conteste otro. En la biblioteca del usuario hay 12 filas suyas. **Decidido no tocarlo de momento** | `main_window.py`, `animeflv.py` |
+| **B26** 🆕 | **Con más de unas 250 obras en «Viendo» o 290 en «Pendientes» (200 y 235 al 125 %), las últimas no se alcanzan desplazando**: solo con el buscador. Tk no coloca nada más allá de 32 768 píxeles. Ya pasaba, pero antes la aplicación se rompía primero ([regla R34](10-invariantes-y-trampas.md)). Arreglo: correr las filas dentro de la lista, como hace `ChapterList`, y encadenarse al desplazamiento de la página | `row_cascade.py` |
 
 > **B14 — por qué no es urgente.** Con zilla **o** MP4Upload en AnimeAV1, y Desu **o** Magi en
 > JKAnime, todo episodio muestreado se veía dentro. Lo que más valdría es un **segundo hoster por
@@ -563,7 +569,7 @@ que la lista avanza.**
 5. ~~**La convivencia anime/manga**~~ — ✅ **hecha entre el 2026-12-21 y el 2026-12-24** (0.6.0), y «Inicio», el
    2026-12-25 (0.7.0).
 6. ~~**«Te puede interesar» por lo que caracteriza a la obra, y el orden de «Buscar»**~~ — ✅ **hechos el 2026-12-25** (0.8.0).
-   La **0.8.1**, del mismo día, son solo correcciones (§1).
+   La **0.8.1**, del mismo día, son solo correcciones (§1), y la **0.8.2**, del 2026-12-26, rendimiento.
    No hay nada más ordenado por el usuario.
 
 > ~~**Selector de proveedor con preferencia persistida** (TODO #4)~~ — ✅ **hecho el 2026-07-30**
