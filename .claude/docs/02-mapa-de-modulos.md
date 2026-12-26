@@ -682,6 +682,9 @@ nunca una copia del fichero.
 | `blurred_popup.py` · `pick_popup.py` · `reader_help.py` | una tarjeta sobre la ventana difuminada, y dos usos suyos | manga |
 | `continue_panel.py` · `release_section.py` | la portada de manga | manga |
 | `chapter_list.py` | `ChapterList`: la lista de capítulos, en un lienzo | manga |
+| `painted_frame.py` 🆕 | `PaintedFrame`: la base de lo que se dibuja en vez de llenarse de widgets ([regla R33](10-invariantes-y-trampas.md)) | casi todas |
+| `episode_row.py` 🆕 · `poster_cell.py` 🆕 · `text_line.py` 🆕 | `EpisodeRow`, la celda de `PosterGrid` y una línea con trozos de distinta letra | la ficha de anime, las rejillas y las dos fichas |
+| `row_cascade.py` 🆕 | `RowCascade`: la lista de `AnimeRow`, con solo las que se ven ([regla R34](10-invariantes-y-trampas.md)) | «Viendo» y «Pendientes» |
 | `page_pipeline.py` · `manga_reader.py` · `reader_controls.py` · `chapter_end.py` | el lector | manga |
 
 Las de manga, explicadas en [14](14-manga.md).
@@ -920,22 +923,10 @@ Constantes: `PLAYER_STATUS_LABELS` (`:143`) y las medidas `PLAYER_BLOCK_GAP` / `
 
 ### `EpisodeRow` — la fila de la lista de episodios
 
-📖 `anime_window.py`. Un `CTkFrame` con cinco hijos: las etiquetas del número y del estado, el
-interruptor «Visto», el separador de 1 px (con `place`, para no gastar una fila de rejilla) y —por
-CustomTkinter— su propio `_canvas` interno.
+📖 `gui/components/episode_row.py`. Un `PaintedFrame` sin hijos: `set_watched()` y `set_state_text()` solo repintan si cambian;
+`toggle()` mueve el interruptor y avisa, como al pulsarlo; `set_expanded()` y `set_current()` la resaltan.
 
-| Miembro | Línea | Nota |
-|---|---|---|
-| 🆕 `__hovered` *(atributo de **clase**)* | `:455` | la fila resaltada ahora mismo. La que se enciende apaga a la anterior: **nunca hay dos** |
-| `set_watched(watched)` | `:517-531` | mueve el interruptor **sin** disparar su `command` (`select()`/`deselect()` no lo llaman) |
-| `set_expanded(expanded)` | `:536-543` | resalta la fila mientras sus servidores están desplegados. 🆕 Al **plegar**, vuelve al color de hover si el puntero sigue encima, no a transparente |
-| 🆕 `__bind_interactions()` | `:559-567` | **dos bucles**: el hover a los **cinco** hijos, el clic solo a la fila y a las dos etiquetas |
-| `__handle_enter` / `__handle_leave` / 🆕 `__release_hover` | `:576-596` | encender, apagar comprobando el puntero, y apagar sin preguntar |
-| `__pointer_inside()` | `:598-604` | `winfo_pointerxy()` contra el rectángulo real de la fila |
-
-🔴 **El interruptor y el separador reciben `<Enter>` / `<Leave>` pero no `<Button-1>`.** Sin el hover
-quedaban como salidas mudas de las que no llega ningún `<Leave>` ([regla R8](10-invariantes-y-trampas.md));
-con el clic, marcar un episodio abriría sus servidores. Si añades un hijo, va al **primer** bucle.
+### `AnimeWindowViewer`, por dentro
 
 **v0.1 → v0.2 el 2026-07-30**: la clase maneja **dos identidades del mismo anime**
 (**[trampa 13](10-invariantes-y-trampas.md)**, [13 D5](13-selector-de-proveedor.md)).

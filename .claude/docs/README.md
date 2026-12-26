@@ -40,7 +40,7 @@ Toda afirmación de comportamiento va marcada:
 | [07-concurrencia-e-hilos.md](07-concurrencia-e-hilos.md) | Qué corre en qué hilo, reglas y carreras conocidas |
 | [08-convenciones-y-estilo.md](08-convenciones-y-estilo.md) | Cabecera obligatoria, idioma, singletons + **plantillas copiables** |
 | [09-verificacion-y-pruebas.md](09-verificacion-y-pruebas.md) | Cómo arrancar y probar; scripts listos para pegar; **lo que engaña a un script o a una medición (§6m)**; checklist manual |
-| [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) | **Lee esto siempre.** **46** trampas con síntoma observable y **32** reglas que sostienen arreglos. Las de los sitios están en [05](05-proveedores-y-scraping.md); las que engañan a un script, en [09 §6m](09-verificacion-y-pruebas.md) |
+| [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) | **Lee esto siempre.** **46** trampas con síntoma observable y **34** reglas que sostienen arreglos. Las de los sitios están en [05](05-proveedores-y-scraping.md); las que engañan a un script, en [09 §6m](09-verificacion-y-pruebas.md) |
 | [11-playbooks.md](11-playbooks.md) | Recetas paso a paso con ficheros exactos y checklist |
 | [12-deuda-tecnica-y-roadmap.md](12-deuda-tecnica-y-roadmap.md) | TODOs con `fichero:línea`, discrepancias, riesgos, roadmap técnico **y §7: licencia GPL-3.0 y cumplimiento de la distribución** |
 | [13-selector-de-proveedor.md](13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14): decisiones de diseño, qué quedó fuera y **qué está verificado y qué no** |

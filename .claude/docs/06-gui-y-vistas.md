@@ -620,15 +620,10 @@ interruptor «Visto».
 **Las filas van en las posiciones PARES de la rejilla y los servidores en la impar de debajo**:
 desplegarlos no empuja nada, y la fila impar mide cero mientras está vacía.
 
-🔴 **El hover se ata a TODOS los hijos de la fila; el clic, solo a la fila y a sus dos etiquetas**
-(`EpisodeRow.__bind_interactions()`, dos bucles a propósito). El interruptor recibe `<Enter>` /
-`<Leave>` pero no `<Button-1>` —tiene su propio comando y marcar un episodio no debe abrir sus
-servidores—. Un hijo sin atar es una salida de la que no llega ningún `<Leave>`, y el resaltado se
-quedaba encendido en todos los episodios recorridos ([regla R8](10-invariantes-y-trampas.md),
-resuelta el 2026-09-01). 🆕 El **separador de 1 px** que la provocaba se **quitó** en la 0.5.0: no
-se había pintado nunca ([trampa 31](10-invariantes-y-trampas.md)) y costaba ~2 ms por fila.
-Encima de eso, `EpisodeRow.__hovered` —atributo **de clase**— guarda la fila resaltada y la que se
-enciende apaga a la anterior: **no puede haber dos a la vez** aunque se pierda un evento.
+🆕 La fila está en `gui/components/episode_row.py` y es un `PaintedFrame`: **no tiene hijos**, dibuja sus textos y su
+interruptor en un lienzo ([regla R33](10-invariantes-y-trampas.md)). El clic se reparte por coordenadas: la pista y «Visto»
+marcan, el hueco entre los dos no hace nada y el resto despliega los servidores. `EpisodeRow.__hovered` —atributo **de clase**—
+guarda la fila resaltada, y la que se enciende apaga a la anterior.
 
 🆕 **La ficha se puede abrir por un episodio** (2026-09-01). `focus_episode=N` la deja con esa fila
 desplegada, sus servidores a la vista y la ventana desplazada hasta ella; `force_ascending=True`
