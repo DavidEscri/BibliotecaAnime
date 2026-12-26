@@ -39,6 +39,7 @@ from APIs.resolvers import registry
 from APIs.resolvers.base import MediaSource
 from dataPersistence.animesPersistence import AnimeStatus, AnimeRecord
 from gui.components.counterpart_panel import CounterpartPanel
+from gui.components.episode_row import EPISODE_PAD_X, EpisodeRow
 from gui.components.franchise_cards import CAROUSEL_POSTER, CarouselItem, RelatedCard, RelatedGrid, \
     SeasonCarousel, SeasonLink, format_chip
 from gui.components.order_menu import OrderMenu
@@ -124,9 +125,6 @@ SEEN_W = 420
 FIX_BUTTON_H = 30
 #: Cabecera y filas de la lista de episodios.
 EPISODES_PAD_TOP = 24
-EPISODE_PAD_X = 14
-EPISODE_GAP = 16
-EPISODE_NUMBER_W = 96
 #: Controles de la cabecera de episodios.
 EPISODE_CONTROL_H = 32
 EPISODE_SEARCH_W = 160
@@ -467,167 +465,6 @@ def _look_up_in_anilist(client: AniListClient, info: AnimeInfo) -> Optional[Medi
     except SiteError as exc:
         print(f"[anilist] {exc}")
         return None
-
-
-class EpisodeRow(ctk.CTkFrame):
-    """Una fila de la lista de episodios: número, línea de estado e interruptor «Visto».
-
-    La fila entera es pulsable y despliega los servidores debajo. El
-    interruptor no hereda ese clic: los eventos de Tk no burbujean, así que
-    marcar un episodio no abre sus servidores sin querer.
-    """
-
-    __hovered: Optional["EpisodeRow"] = None
-
-    def __init__(self, parent, episode_info: EpisodeInfo, watched: bool, state_text: str,
-                 on_click: Callable[[EpisodeInfo], None],
-                 on_toggle: Callable[[int], None], **kwargs):
-        """
-        :param episode_info: episodio que representa la fila.
-        :param watched: si ya está marcado como visto.
-        :param state_text: la línea de apoyo («Siguiente para ti», «Sin ver»…).
-        :param on_click: se llama con el episodio al pulsar la fila.
-        :param on_toggle: se llama con el ``id`` del episodio al mover el
-            interruptor. Quien marca es la ficha, no la fila: el marcado es
-            **acumulativo** y toca a las demás.
-        """
-        super().__init__(parent, corner_radius=8, fg_color=Theme.TRANSPARENT, **kwargs)
-        self.episode_info = episode_info
-        self.__on_click = on_click
-        self.__expanded = False
-        self.__current = False
-
-        self.grid_rowconfigure(0, minsize=Metrics.EPISODE_ROW_H)
-        self.grid_columnconfigure(1, weight=1)
-
-        self.number_label = ctk.CTkLabel(
-            self,
-            text=f"Episodio {episode_info.id}",
-            width=EPISODE_NUMBER_W,
-            anchor="w",
-            font=Theme.font(Theme.T_UI[0], True),
-            text_color=Theme.TXT
-        )
-        self.number_label.grid(row=0, column=0, sticky="w", padx=(EPISODE_PAD_X, 0))
-
-        self.state_label = ctk.CTkLabel(
-            self,
-            text=state_text,
-            anchor="w",
-            font=Theme.font(*Theme.T_META),
-            text_color=Theme.TXT_3
-        )
-        self.state_label.grid(row=0, column=1, sticky="w", padx=(EPISODE_GAP, 0))
-
-        self.switch = ctk.CTkSwitch(
-            self,
-            text="Visto",
-            switch_width=36,
-            switch_height=20,
-            corner_radius=10,
-            font=Theme.font(*Theme.T_UI),
-            text_color=Theme.TXT_3,
-            fg_color=Theme.LINE,
-            progress_color=Theme.ACCENT,
-            command=lambda: on_toggle(episode_info.id)
-        )
-        self.switch.grid(row=0, column=2, sticky="e", padx=(EPISODE_GAP, EPISODE_PAD_X))
-
-        self.set_watched(watched)
-        self.__bind_interactions()
-
-    # ------------------------------------------------------------------
-    # Estado visible
-    # ------------------------------------------------------------------
-    def set_watched(self, watched: bool) -> None:
-        """Pone el interruptor **sin** disparar su ``command``.
-
-        ``select()`` y ``deselect()`` de CustomTkinter no lo llaman, que es justo
-        lo que hace falta para el marcado acumulativo: la ficha ya sabe lo que
-        tiene que persistir y no quiere veinticinco callbacks encadenados.
-        """
-        if watched:
-            self.switch.select()
-        else:
-            self.switch.deselect()
-        # El botón del interruptor cambia de color con el estado, como en el
-        # diseño: gris sobre la pista apagada, y el color de "sobre acento"
-        # cuando está encendida.
-        self.switch.configure(button_color=Theme.ACCENT_INK if watched else Theme.TXT_3)
-
-    def set_state_text(self, text: str) -> None:
-        self.state_label.configure(text=text)
-
-    def set_expanded(self, expanded: bool) -> None:
-        """Resalta la fila mientras sus servidores están desplegados."""
-        self.__expanded = expanded
-        self.__paint_highlight()
-
-    def set_current(self, current: bool) -> None:
-        """Resalta la fila del episodio que está en el reproductor, esté desplegada o no."""
-        self.__current = current
-        self.__paint_highlight()
-
-    def __is_lit(self) -> bool:
-        return self.__expanded or self.__current
-
-    def __paint_highlight(self) -> None:
-        if self.__is_lit():
-            self.configure(fg_color=Theme.CARD)
-        else:
-            self.configure(fg_color=Theme.CARD_HOVER if self.__pointer_inside() else Theme.TRANSPARENT)
-        self.number_label.configure(text_color=Theme.ACCENT if self.__is_lit() else Theme.TXT)
-
-    # ------------------------------------------------------------------
-    # Interacción
-    # ------------------------------------------------------------------
-    def __bind_interactions(self) -> None:
-        """Ata hover y clic a la fila y a sus hijos, ya que los eventos de Tk no burbujean.
-
-        El clic se queda en la fila y sus dos etiquetas (el interruptor tiene su
-        propio comando); el hover se ata a todos los hijos, interruptor incluido,
-        para no perder el resaltado al pasar sobre ellos. Si se añade un hijo, hay que atarlo.
-        """
-        for widget in (self, self.number_label, self.state_label, self.switch):
-            widget.bind("<Enter>", self.__handle_enter)
-            widget.bind("<Leave>", self.__handle_leave)
-        for widget in (self, self.number_label, self.state_label):
-            widget.bind("<Button-1>", self.__handle_click)
-            widget.configure(cursor="hand2")
-
-    def __handle_click(self, _event=None) -> None:
-        self.__on_click(self.episode_info)
-
-    def __handle_enter(self, _event=None) -> None:
-        previous = EpisodeRow.__hovered
-        if previous is not None and previous is not self:
-            previous.__release_hover()
-        EpisodeRow.__hovered = self
-        if not self.__is_lit():
-            self.configure(fg_color=Theme.CARD_HOVER)
-
-    def __handle_leave(self, _event=None) -> None:
-        # Tk manda Leave también al pasar del marco a uno de sus hijos, así que
-        # apagar el resaltado sin mirar dónde está el puntero hace parpadear la fila.
-        if self.__pointer_inside():
-            return
-        self.__release_hover()
-
-    def __release_hover(self) -> None:
-        """Apaga el resaltado, lo pida esta fila o la que se enciende después."""
-        if EpisodeRow.__hovered is self:
-            EpisodeRow.__hovered = None
-        if not self.__is_lit() and self.winfo_exists():
-            self.configure(fg_color=Theme.TRANSPARENT)
-
-    def __pointer_inside(self) -> bool:
-        """``True`` si el puntero sigue dentro de la fila."""
-        if not self.winfo_exists():
-            return False
-        pointer_x, pointer_y = self.winfo_pointerxy()
-        left, top = self.winfo_rootx(), self.winfo_rooty()
-        return (left <= pointer_x < left + self.winfo_width()
-                and top <= pointer_y < top + self.winfo_height())
 
 
 class AnimeWindowViewer:
