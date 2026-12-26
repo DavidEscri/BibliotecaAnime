@@ -839,6 +839,7 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
 | 2026-12-25 | **0.7.0: «Inicio»**, el arranque sin esperar a la red, y apartar lo explícito que LeerCapitulo no marca | `plan-manga/`, cerrado |
 | 2026-12-25 | **0.8.0: «Te puede interesar» por lo que caracteriza a la obra** y por tipo de manga, y el orden de «Buscar» en AnimeAV1 | `plan-generos/` |
 | 2026-12-25 | **0.8.1**: solo correcciones (B21, B22, B24 y B25) | — |
+| 2026-12-26 | **0.8.2: la interfaz va de 2 a 4 veces más rápida**, y de 9 a 45 en «Viendo» y «Pendientes» con bibliotecas grandes | [`OPTIMIZACION.md`](../OPTIMIZACION.md) |
 
 **No hay nada más ordenado por el usuario.** Ideas abiertas, sin orden:
 
