@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "pager.py"
-__version__ = "0.5"
+__version__ = "0.6"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Paginador: «Mostrando A-B de N» a la izquierda y los botones de página a la derecha.
@@ -20,15 +20,37 @@ Hay dos formas de decirle cuántas páginas hay, y no son intercambiables:
   sabe cuántas páginas hay, solo «Página P».
 """
 
+from dataclasses import dataclass
 from typing import Callable, List, Optional, Tuple
 
-import customtkinter as ctk
+from customtkinter import ThemeManager
 
+from gui.components.painted_frame import PaintedFrame
 from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
 
+#: Ancho y alto de un botón, ancho de los puntos suspensivos y lo que se separan las piezas por cada lado.
+_BUTTON, _ELLIPSIS_W, _GAP = (30, 28), 14, 2
+#: Lo que un botón deja alrededor de su texto, en píxeles de pantalla.
+_TEXT_BORDER = 1
 
-class Pager(ctk.CTkFrame):
-    """Paginador de una vista."""
+
+@dataclass
+class _Piece:
+    """Un botón o unos puntos suspensivos.
+
+    :param page: Página a la que lleva; None si no es un botón.
+    :param left: Dónde empieza, desde la primera pieza, y su ancho, en píxeles.
+    """
+    text: str
+    page: Optional[int] = None
+    is_enabled: bool = True
+    is_arrow: bool = False
+    left: int = 0
+    width: int = 0
+
+
+class Pager(PaintedFrame):
+    """Paginador de una vista. El rango y los botones se dibujan en un solo lienzo."""
 
     #: Cuántos botones numerados caben antes de empezar a resumir con puntos
     #: suspensivos. Impar a propósito: así la página actual queda centrada.
@@ -43,8 +65,6 @@ class Pager(ctk.CTkFrame):
             vista es quien repinta, el paginador no sabe qué hay debajo.
         :param accent: Acento del medio al que pertenece.
         """
-        super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
-
         self.page_size = page_size
         self.__on_page = on_page
         self.__accent = accent
@@ -56,23 +76,22 @@ class Pager(ctk.CTkFrame):
         #: Si ``__provider_pages`` es solo hasta donde se sabe que se puede ir.
         self.__open_ended = False
 
-        self.grid_columnconfigure(0, weight=1)
+        #: Texto de la izquierda y lo que hay a la derecha, tal y como se ven.
+        self.__range_text = ""
+        self.__pieces: List[_Piece] = []
+        #: Dónde está el ratón, para resaltar el botón que tenga debajo aunque cambien; None si está fuera.
+        self.__pointer: Optional[Tuple[int, int]] = None
+        self.__hovered: Optional[int] = None
 
-        self.__range_label = ctk.CTkLabel(
-            self,
-            text="",
-            font=Theme.font(*Theme.T_NUM),
-            text_color=Theme.TXT_3,
-            anchor="w"
-        )
-        self.__range_label.grid(row=0, column=0, sticky="w")
+        super().__init__(parent, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
+        self.__fit()
+        self.bind("<Button-1>", self.__handle_click)
+        self.bind("<Motion>", self.__handle_motion)
+        self.bind("<Leave>", self.__handle_leave)
 
-        # El height=1 es el de siempre: un CTkFrame sin hijos conserva su alto por
-        # defecto (200) y estiraría la fila del paginador antes de que se pinte
-        # ningún botón.
-        self.__buttons_frame = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
-        self.__buttons_frame.grid(row=0, column=1, sticky="e")
-        self.__buttons: List[ctk.CTkBaseClass] = []
+    def _set_scaling(self, *args, **kwargs):
+        super()._set_scaling(*args, **kwargs)
+        self.__fit()
 
     # ------------------------------------------------------------------
     # Estado
@@ -162,22 +181,16 @@ class Pager(ctk.CTkFrame):
 
         if self.__provider_pages is not None:
             total = "" if self.__open_ended else f" de {self.__provider_pages}"
-            self.__range_label.configure(text=f"Página {self.__page}{total}")
+            self.__range_text = f"Página {self.__page}{total}"
         else:
             start, end = self.slice_bounds()
-            self.__range_label.configure(text=f"Mostrando {start + 1}-{end} de {self.__total}")
+            self.__range_text = f"Mostrando {start + 1}-{end} de {self.__total}"
 
-        for widget in self.__buttons:
-            widget.destroy()
-        self.__buttons.clear()
-
-        column = self.__add_arrow("‹", self.__page - 1, self.__page > 1, 0)
+        self.__pieces = [_Piece("‹", self.__page - 1, self.__page > 1, True)]
         for page_number in self.__page_numbers():
-            if page_number is None:
-                column = self.__add_ellipsis(column)
-            else:
-                column = self.__add_page_button(page_number, column)
-        self.__add_arrow("›", self.__page + 1, self.__page < self.total_pages(), column)
+            self.__pieces.append(_Piece("…") if page_number is None else _Piece(str(page_number), page_number))
+        self.__pieces.append(_Piece("›", self.__page + 1, self.__page < self.total_pages(), True))
+        self.__fit()
 
     def __page_numbers(self) -> List[Optional[int]]:
         """Números a pintar. ``None`` es un hueco de puntos suspensivos."""
@@ -200,60 +213,96 @@ class Pager(ctk.CTkFrame):
         numbers.append(total_pages)
         return numbers
 
-    def __add_page_button(self, page_number: int, column: int) -> int:
-        """Pinta el botón de una página numerada y devuelve la siguiente columna libre."""
-        is_current = page_number == self.__page
-        button = ctk.CTkButton(
-            self.__buttons_frame,
-            text=str(page_number),
-            width=30,
-            height=28,
-            corner_radius=Metrics.RADIUS_CONTROL,
-            font=Theme.font(*Theme.T_NUM),
-            fg_color=self.__accent.base if is_current else Theme.CARD,
-            hover_color=self.__accent.base if is_current else Theme.CARD_HOVER,
-            text_color=self.__accent.ink if is_current else Theme.TXT_2,
-            border_width=0 if is_current else 1,
-            border_color=Theme.LINE,
-            command=(lambda: None) if is_current else (lambda p=page_number: self.__go(p))
-        )
-        button.grid(row=0, column=column, padx=2)
-        self.__buttons.append(button)
-        return column + 1
+    # ------------------------------------------------------------------
+    # Dibujo
+    # ------------------------------------------------------------------
+    def __font_of_piece(self, piece: _Piece) -> tuple:
+        return self._font_of(Theme.font(*(Theme.T_UI if piece.is_arrow or piece.page is None else Theme.T_NUM)))
 
-    def __add_arrow(self, text: str, target_page: int, enabled: bool, column: int) -> int:
-        """Pinta la flecha de anterior/siguiente y devuelve la siguiente columna libre."""
-        button = ctk.CTkButton(
-            self.__buttons_frame,
-            text=text,
-            width=30,
-            height=28,
-            corner_radius=Metrics.RADIUS_CONTROL,
-            font=Theme.font(*Theme.T_UI),
-            fg_color=Theme.CARD,
-            hover_color=Theme.CARD_HOVER,
-            text_color=Theme.TXT_2 if enabled else Theme.TXT_3,
-            border_width=1,
-            border_color=Theme.LINE,
-            state="normal" if enabled else "disabled",
-            command=lambda p=target_page: self.__go(p)
-        )
-        button.grid(row=0, column=column, padx=2)
-        self.__buttons.append(button)
-        return column + 1
+    def __fit(self) -> None:
+        """Coloca las piezas en fila, pide su sitio y las vuelve a dibujar si ya lo estaban."""
+        gap, side, left = self._px(_GAP), self._px(Metrics.RADIUS_CONTROL), 0
+        for piece in self.__pieces:
+            text_width = self._text_width(self.__font_of_piece(piece), piece.text)
+            piece.left = left + gap
+            piece.width = (max(self._px(_ELLIPSIS_W), text_width) if piece.page is None
+                           else max(self._px(_BUTTON[0]), text_width + 2 * (side + _TEXT_BORDER)))
+            left = piece.left + piece.width + gap
+        width = left + self._text_width(self._font_of(Theme.font(*Theme.T_NUM)), self.__range_text)
+        scaling = self._get_widget_scaling()
+        self._set_dimensions(max(1, width) / scaling, self._px(_BUTTON[1]) / scaling)
 
-    def __add_ellipsis(self, column: int) -> int:
-        """Pinta los puntos suspensivos y devuelve la siguiente columna libre."""
-        label = ctk.CTkLabel(
-            self.__buttons_frame,
-            text="…",
-            width=14,
-            font=Theme.font(*Theme.T_UI),
-            text_color=Theme.TXT_3
-        )
-        label.grid(row=0, column=column, padx=2)
-        self.__buttons.append(label)
-        return column + 1
+    def __pieces_width(self) -> int:
+        return self.__pieces[-1].left + self.__pieces[-1].width + self._px(_GAP) if self.__pieces else 0
+
+    def __pieces_left(self, width: int) -> int:
+        """:return: Dónde empiezan las piezas, que van pegadas a la derecha."""
+        return max(0, width - self.__pieces_width())
+
+    def _paint(self, width: int, height: int) -> None:
+        font, origin = self._font_of(Theme.font(*Theme.T_NUM)), self.__pieces_left(width)
+        self._draw_text(0, (height - self._line_height(font)) // 2, self.__range_text, font, Theme.TXT_3)
+        if self._text_width(font, self.__range_text) > origin:
+            # Con la ventana muy estrecha, los botones tapan el rango.
+            self._draw_rectangle(origin, 0, width - origin, height, self._bg_color)
+        self.__hovered = self.__piece_at(self.__pointer)
+        for index, piece in enumerate(self.__pieces):
+            if piece.page is None:
+                self.__paint_text(origin, height, piece, Theme.TXT_3)
+            else:
+                self.__paint_button(origin, height, piece, index == self.__hovered)
+
+    def __paint_button(self, origin: int, height: int, piece: _Piece, is_hovered: bool) -> None:
+        """Dibuja una flecha o una página numerada."""
+        scaling = self._get_widget_scaling()
+        is_current = piece.page == self.__page
+        fill, border = Theme.CARD_HOVER if is_hovered and piece.is_enabled else Theme.CARD, round(scaling)
+        if is_current:
+            fill, border = self.__accent.base, 0
+        # CustomTkinter solo hace caso del ancho que da Tk si es otro una vez redondeado a escala 1.
+        width = _BUTTON[0] * scaling if round(piece.width / scaling) == _BUTTON[0] else piece.width
+        self._draw_box(origin + piece.left, 0, width, height, Metrics.RADIUS_CONTROL * scaling, fill, border, Theme.LINE)
+        color = self.__accent.ink if is_current else Theme.TXT_2
+        # Una flecha apagada lleva el gris de los botones apagados de CustomTkinter.
+        self.__paint_text(origin, height, piece, color if piece.is_enabled else ThemeManager.theme["CTkButton"]["text_color_disabled"])
+
+    def __paint_text(self, origin: int, height: int, piece: _Piece, color) -> None:
+        font = self.__font_of_piece(piece)
+        # La rejilla interna de un botón deja su texto en el píxel de arriba si no puede centrarlo del todo.
+        spare = height - self._line_height(font) - (0 if piece.page is None else 1)
+        self._draw_text(origin + piece.left + (piece.width - self._text_width(font, piece.text)) // 2,
+                        spare // 2, piece.text, font, color)
+
+    # ------------------------------------------------------------------
+    # Interacción
+    # ------------------------------------------------------------------
+    def __piece_at(self, point: Optional[Tuple[int, int]]) -> Optional[int]:
+        """:return: Posición del botón que hay en ese punto, o None."""
+        if point is None or not 0 <= point[1] < self.winfo_height():
+            return None
+        x = point[0] - self.__pieces_left(self.winfo_width())
+        for index, piece in enumerate(self.__pieces):
+            if piece.page is not None and piece.left <= x < piece.left + piece.width:
+                return index
+        return None
+
+    def __handle_motion(self, event) -> None:
+        """Resalta el botón de debajo y pone la mano si se puede pulsar."""
+        self.__pointer = (event.x, event.y)
+        index = self.__piece_at(self.__pointer)
+        self._canvas.configure(cursor="" if index is None else "hand2" if self.__pieces[index].is_enabled else "arrow")
+        if index != self.__hovered:
+            self._repaint()
+
+    def __handle_leave(self, _event=None) -> None:
+        self.__pointer = None
+        if self.__hovered is not None:
+            self._repaint()
+
+    def __handle_click(self, event) -> None:
+        index = self.__piece_at((event.x, event.y))
+        if index is not None and self.__pieces[index].is_enabled:
+            self.__go(self.__pieces[index].page)
 
     def __go(self, page_number: int) -> None:
         """Cambia de página, repinta y avisa a on_page."""
