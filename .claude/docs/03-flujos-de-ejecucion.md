@@ -188,7 +188,7 @@ sequenceDiagram
             AW->>P: update_anime_provider_id(id, persistence_provider_id)
             P->>DB: UPDATE ANIMES SET provider_id = ?
         end
-        AW->>P: si len(episodes) difiere → update_anime_episodes()
+        AW->>P: si la sirve el proveedor de la fila y len(episodes) difiere → update_anime_episodes()
         AW->>P: get_watched_episodes(id)
         AW->>AW: watched_status[ep.id] = ep.id in watched
     end
