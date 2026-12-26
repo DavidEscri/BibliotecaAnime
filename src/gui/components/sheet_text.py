@@ -118,7 +118,7 @@ class SheetText:
                                                      anchor="w", height=20)
                 self.__subtitle_label.grid(row=row + 1, column=0, sticky="w", pady=(SUBTITLE_GAP, 0))
                 flow.shape(self.__subtitle_label, lambda _width: self.__subtitle_label.winfo_reqheight(), self.__fit_subtitle)
-            line = ctk.CTkFrame(column, height=1, fg_color=Theme.TRANSPARENT)
+            line = ctk.CTkFrame(column, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
             line.grid(row=row + 2, column=0, sticky="w", pady=(SUBTITLE_GAP, 0))
             for position in range(3):
                 strong = position == 1
@@ -140,7 +140,7 @@ class SheetText:
 
         # height=1 por lo de siempre: un CTkFrame sin hijos conserva sus 200 px
         # por defecto como tamaño pedido y estiraría la fila que lo contiene.
-        self.__tags_frame = ctk.CTkFrame(column, height=1, fg_color=Theme.TRANSPARENT)
+        self.__tags_frame = ctk.CTkFrame(column, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__tags_frame.grid(row=row + 3, column=0, sticky="ew", pady=(GENRES_GAP, 0))
         flow.shape(self.__tags_frame, self.__genres_height, lambda width: self.__place_genre_tags(self.__logical(width)))
         flow.sink(self.__tags_frame)

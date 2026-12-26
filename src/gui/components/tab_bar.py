@@ -72,7 +72,7 @@ class TabBar(ctk.CTkFrame):
         :param on_change: Se llama con la clave de la pestaña cada vez que cambia la activa.
         :param accent: Acento del medio al que pertenece.
         """
-        super().__init__(parent, height=1, fg_color=Theme.TRANSPARENT, **kwargs)
+        super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
         self.__on_change = on_change
         self.__accent = accent
         self.__tabs: Dict[str, _Tab] = {}
@@ -81,7 +81,7 @@ class TabBar(ctk.CTkFrame):
         self.__hovered: Optional[str] = None
 
         self.grid_columnconfigure(0, weight=1)
-        self.__bar = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
+        self.__bar = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__bar.grid(row=0, column=0, sticky="ew")
         # La raya de la barra entera va primero: lo que se crea después queda por
         # encima, así que las pestañas la tapan con su propio pie.
@@ -154,10 +154,10 @@ class TabBar(ctk.CTkFrame):
 
         if tab.body is None:
             # Los cuerpos comparten la celda de debajo de la barra; solo se ve el de la activa.
-            tab.body = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
+            tab.body = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
             tab.body.grid(row=1, column=0, sticky="ew", pady=(BODY_PAD_TOP, 0))
             tab.body.grid_columnconfigure(0, weight=1)
-            tab.tools = ctk.CTkFrame(self.__bar, height=1, fg_color=Theme.TRANSPARENT)
+            tab.tools = ctk.CTkFrame(self.__bar, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
             tab.tools.grid(row=0, column=TOOLS_COLUMN, sticky="e", pady=(0, 6))
             tab.builder(tab.body, tab.tools)
         else:

@@ -6,18 +6,21 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 
 """Una fila de la lista de episodios de la ficha de un anime."""
 
+import math
+
 from typing import Any, Callable, Optional, Tuple
 
-from customtkinter import ThemeManager
+from customtkinter import ScalingTracker, ThemeManager
 
 from APIs.common.models import EpisodeInfo
 from gui.components.painted_frame import PaintedFrame
-from gui.theme import Metrics, Theme
+from gui.theme import ColorToken, Metrics, Theme
 
 EPISODE_PAD_X = 14
 EPISODE_GAP = 16
 EPISODE_NUMBER_W = 96
 
+_CORNER_RADIUS = 8
 #: Alto de los textos de la fila, y tamaño del interruptor «Visto» con su leyenda.
 _LABEL_H = 28
 _SWITCH_BLOCK = (100, 24)
@@ -64,9 +67,10 @@ class EpisodeRow(PaintedFrame):
         #: Dónde han quedado el interruptor entero, y sus dos partes que se pulsan.
         self.__switch_block: _Box = (0, 0, 0, 0)
         self.__switch_boxes: Tuple[_Box, ...] = ()
-        super().__init__(parent, corner_radius=8, fg_color=Theme.TRANSPARENT, **kwargs)
+        scaling = ScalingTracker.get_widget_scaling(parent)
         # Entre su escala: el alto de la fila son píxeles, como los de cualquier fila de grid().
-        self.configure(width=1, height=max(Metrics.EPISODE_ROW_H, self._px(_LABEL_H)) / self._get_widget_scaling())
+        super().__init__(parent, width=1, height=max(Metrics.EPISODE_ROW_H, math.floor(_LABEL_H * scaling + 0.5)) / scaling,
+                         corner_radius=0, fg_color=Theme.TRANSPARENT, **kwargs)
 
         self.bind("<Enter>", self.__handle_enter)
         self.bind("<Leave>", self.__handle_leave)
@@ -115,9 +119,13 @@ class EpisodeRow(PaintedFrame):
 
     def __paint_highlight(self) -> None:
         if self.__is_lit():
-            self.configure(fg_color=Theme.CARD)
+            self.__set_background(Theme.CARD)
         else:
-            self.configure(fg_color=Theme.CARD_HOVER if self.__pointer_inside() else Theme.TRANSPARENT)
+            self.__set_background(Theme.CARD_HOVER if self.__pointer_inside() else Theme.TRANSPARENT)
+
+    def __set_background(self, color: ColorToken | str) -> None:
+        """Pone el fondo. Solo se redondea cuando se ve: dibujar las esquinas es lo que más tarda de la fila."""
+        self.configure(fg_color=color, corner_radius=0 if color == Theme.TRANSPARENT else _CORNER_RADIUS)
 
     # ------------------------------------------------------------------
     # Dibujo
@@ -198,7 +206,7 @@ class EpisodeRow(PaintedFrame):
             previous.__release_hover()
         EpisodeRow.__hovered = self
         if not self.__is_lit():
-            self.configure(fg_color=Theme.CARD_HOVER)
+            self.__set_background(Theme.CARD_HOVER)
 
     def __handle_leave(self, _event=None) -> None:
         self.__set_switch_hover(False)
@@ -211,7 +219,7 @@ class EpisodeRow(PaintedFrame):
         if EpisodeRow.__hovered is self:
             EpisodeRow.__hovered = None
         if not self.__is_lit() and self.winfo_exists():
-            self.configure(fg_color=Theme.TRANSPARENT)
+            self.__set_background(Theme.TRANSPARENT)
 
     def __pointer_inside(self) -> bool:
         """``True`` si el puntero sigue dentro de la fila."""

@@ -311,7 +311,7 @@ class Sidebar(ctk.CTkFrame):
     # ------------------------------------------------------------------
     def __build_header(self) -> None:
         """Construye el título, o el selector de medio en su lugar, y el botón de plegado."""
-        self.__header_frame = ctk.CTkFrame(self, fg_color=Theme.TRANSPARENT, height=64)
+        self.__header_frame = ctk.CTkFrame(self, corner_radius=0, fg_color=Theme.TRANSPARENT, height=64)
         self.__header_frame.grid(row=0, column=0, sticky="ew", padx=10, pady=(16, 12))
         self.__header_frame.grid_columnconfigure(0, weight=1)
 
@@ -420,7 +420,7 @@ class Sidebar(ctk.CTkFrame):
             anchor="w"
         )
 
-        self.__provider_frame = ctk.CTkFrame(self, fg_color=Theme.TRANSPARENT)
+        self.__provider_frame = ctk.CTkFrame(self, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__provider_frame.grid_columnconfigure(0, weight=1)
 
         self.provider_optionmenu = ctk.CTkOptionMenu(

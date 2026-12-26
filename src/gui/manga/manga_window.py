@@ -243,7 +243,7 @@ class MangaSheet:
         poster = self.__build_cover(header.frame)
         column = header.info
 
-        who = ctk.CTkFrame(column, height=1, fg_color=Theme.TRANSPARENT)
+        who = ctk.CTkFrame(column, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         who.grid(row=0, column=0, sticky="w")
         font = Theme.font(*Theme.T_SUB)
         ctk.CTkLabel(who, text="Proveedor:", font=font, text_color=Theme.TXT_3).grid(row=0, column=0)
@@ -406,7 +406,7 @@ class MangaSheet:
             self.__note = None
         if state is None:
             return
-        self.__note = ctk.CTkFrame(self.__read_button.master, height=1, fg_color=Theme.TRANSPARENT)
+        self.__note = ctk.CTkFrame(self.__read_button.master, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__note.grid(row=9, column=0, sticky="w", pady=(12, 0))
         if state[0] == "doubt":
             self.__note_text(f"¿Es la misma que «{Theme.ellipsize(work.doubt.title, Theme.font(*Theme.T_UI), 300, 1)}»"

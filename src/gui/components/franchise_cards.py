@@ -325,7 +325,7 @@ class SeasonCarousel(ctk.CTkFrame):
         :param on_open: Se llama con la clave de la temporada pulsada.
         :param visible: Temporadas a la vista.
         """
-        super().__init__(parent, height=1, fg_color=Theme.TRANSPARENT)
+        super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__on_open = on_open
         self.__visible = visible
         self.__items: List[Optional[CarouselItem]] = []
@@ -335,7 +335,7 @@ class SeasonCarousel(ctk.CTkFrame):
         self.__slots: Dict[str, ctk.CTkLabel] = {}
 
         self.grid_columnconfigure(0, weight=1)
-        header = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
+        header = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         header.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(header, text="LÍNEA PRINCIPAL", font=Theme.font(*Theme.T_LABEL), text_color=Theme.TXT_3,
@@ -347,14 +347,14 @@ class SeasonCarousel(ctk.CTkFrame):
                                             height=16)
         self.__counter_label.grid(row=0, column=2, sticky="e")
 
-        row = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
+        row = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         row.grid(row=1, column=0, sticky="ew")
         row.grid_columnconfigure(1, weight=1)
         self.__previous_button = self.__arrow(row, "◀", -1)
         self.__next_button = self.__arrow(row, "▶", 1)
         self.__previous_button.grid(row=0, column=0, padx=(0, 6))
         self.__next_button.grid(row=0, column=2, padx=(6, 0))
-        self.__window = ctk.CTkFrame(row, height=1, fg_color=Theme.TRANSPARENT)
+        self.__window = ctk.CTkFrame(row, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__window.grid(row=0, column=1, sticky="ew")
         self.__window.grid_columnconfigure(tuple(range(visible)), weight=1, uniform="carousel")
 
@@ -465,7 +465,7 @@ class SeasonCarousel(ctk.CTkFrame):
                      text_color=Theme.TXT, justify="left", anchor="w").grid(
             row=1, column=0, sticky="w", padx=CAROUSEL_CARD_PAD, pady=(7, 0))
 
-        meta = ctk.CTkFrame(card, height=1, fg_color=Theme.TRANSPARENT)
+        meta = ctk.CTkFrame(card, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         meta.grid(row=2, column=0, sticky="w", padx=CAROUSEL_CARD_PAD, pady=(5, CAROUSEL_CARD_PAD))
         parts = []
         if item.year is not None:
@@ -483,7 +483,7 @@ class SeasonCarousel(ctk.CTkFrame):
 
     def __skeleton(self) -> ctk.CTkFrame:
         """Hueco de una temporada que todavía no se conoce."""
-        card = ctk.CTkFrame(self.__window, height=1, fg_color=Theme.TRANSPARENT)
+        card = ctk.CTkFrame(self.__window, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         _poster_slot(card, CAROUSEL_POSTER, Metrics.RADIUS_POSTER).grid(
             row=0, column=0, sticky="w", padx=CAROUSEL_CARD_PAD, pady=(CAROUSEL_CARD_PAD, 0))
         ctk.CTkFrame(card, width=int(CAROUSEL_POSTER[0] * 0.7), height=10, corner_radius=5,
@@ -521,14 +521,14 @@ class RelatedCard(ClickableCard):
             self.__slot = _poster_slot(self, RELATED_POSTER, 6)
             self.__slot.grid(row=0, column=0, padx=(RELATED_PAD, 0), pady=RELATED_PAD)
 
-        texts = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
+        texts = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         texts.grid(row=0, column=1, sticky="w", padx=12, pady=RELATED_PAD + (0 if with_poster else 2))
         self.__title_font = Theme.font(Theme.T_UI[0], True)
         self.__title_label = ctk.CTkLabel(texts, text=title, font=self.__title_font, text_color=Theme.TXT,
                                           justify="left", anchor="w")
         self.__title_label.grid(row=0, column=0, sticky="w")
 
-        meta = ctk.CTkFrame(texts, height=1, fg_color=Theme.TRANSPARENT)
+        meta = ctk.CTkFrame(texts, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         meta.grid(row=1, column=0, sticky="w", pady=(5, 0))
         caption = kind if year is None else f"{kind} · {year}"
         parts = [ctk.CTkLabel(meta, text=caption, font=Theme.font(*Theme.T_META), text_color=Theme.TXT_3,
@@ -568,7 +568,7 @@ class RelatedGrid(ctk.CTkFrame):
     """
 
     def __init__(self, parent, min_card_width: int = RELATED_MIN_W, gap: int = RELATED_GAP):
-        super().__init__(parent, height=1, fg_color=Theme.TRANSPARENT)
+        super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__min_card_width = min_card_width
         self.__gap = gap
         self.__cards: List[RelatedCard] = []

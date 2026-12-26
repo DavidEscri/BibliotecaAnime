@@ -765,11 +765,11 @@ class AnimeWindowViewer:
         Hace visible el fallback silencioso: puedes tener un proveedor
         seleccionado y estar viendo datos de otro porque el primero falló.
         """
-        provider_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
+        provider_frame = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         provider_frame.grid(row=0, column=0, sticky="ew")
         provider_frame.grid_columnconfigure(0, weight=1)
 
-        who_frame = ctk.CTkFrame(provider_frame, height=1, fg_color=Theme.TRANSPARENT)
+        who_frame = ctk.CTkFrame(provider_frame, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         who_frame.grid(row=0, column=0, sticky="w")
 
         provider_title = ctk.CTkLabel(
@@ -1299,7 +1299,7 @@ class AnimeWindowViewer:
         sequel = closest_related(related, AnimeRelationType.SEQUEL)
         if prequel is None and sequel is None:
             return
-        frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
+        frame = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         frame.grid(row=5, column=0, sticky="ew", pady=(INFO_GAPS[0], 0))
         frame.grid_columnconfigure(1, weight=1)
         records = self.__library_records()
@@ -1357,7 +1357,7 @@ class AnimeWindowViewer:
             self.__show_known_line(prequel, sequel, walking=can_ask)
             row = 1
         if self.__others:
-            self.__others_frame = ctk.CTkFrame(body, height=1, fg_color=Theme.TRANSPARENT)
+            self.__others_frame = ctk.CTkFrame(body, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
             self.__others_frame.grid(row=row, column=0, sticky="ew", pady=(RELATIONS_BLOCK_GAP if row else 0, 0))
             self.__others_frame.grid_columnconfigure(0, weight=1)
             self.__format_hints = {str(item.id): self.__instant_format_hint(item) for item in self.__others}
@@ -1537,7 +1537,7 @@ class AnimeWindowViewer:
         any_missing = any(hint is None or hint.format is None for hint in hints)
         if not (short_names or any_deduced or (any_missing and self.__formats_pending)):
             return
-        legend = ctk.CTkFrame(frame, height=1, fg_color=Theme.TRANSPARENT)
+        legend = ctk.CTkFrame(frame, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         legend.grid(row=row, column=0, sticky="w", pady=(14, 0))
         meta_font = Theme.font(*Theme.T_META)
         parts: List[ctk.CTkBaseClass] = []
@@ -1836,7 +1836,7 @@ class AnimeWindowViewer:
 
     def __display_previous_and_next_episodes(self, episode_info: EpisodeInfo):
         """Los dos botones de navegación que salen al buscar un episodio suelto."""
-        navigation = ctk.CTkFrame(self.__episodes_body, height=1, fg_color=Theme.TRANSPARENT)
+        navigation = ctk.CTkFrame(self.__episodes_body, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         navigation.grid(row=2, column=0, sticky="ew", padx=EPISODE_PAD_X, pady=(14, 0))
         navigation.grid_columnconfigure(1, weight=1)
 
@@ -2619,7 +2619,7 @@ class AnimeWindowViewer:
 
     def __build_player_info(self, parent: ctk.CTkFrame) -> ctk.CTkFrame:
         """La columna de la izquierda del vídeo: volver, qué suena, servidores, progreso y siguiente."""
-        info = ctk.CTkFrame(parent, width=Metrics.PLAYER_INFO_W, fg_color=Theme.TRANSPARENT)
+        info = ctk.CTkFrame(parent, width=Metrics.PLAYER_INFO_W, corner_radius=0, fg_color=Theme.TRANSPARENT)
         info.grid_columnconfigure(0, weight=1, minsize=Metrics.PLAYER_INFO_W)
         info.grid_rowconfigure(8, weight=1)
 
@@ -2654,7 +2654,7 @@ class AnimeWindowViewer:
         )
         title.grid(row=2, column=0, sticky="w")
 
-        meta = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
+        meta = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         meta.grid(row=3, column=0, sticky="w", pady=(6, 0))
         self.__player_episode_label = ctk.CTkLabel(meta, text="", font=Theme.font(Theme.T_SUB[0], True),
                                                    text_color=Theme.TXT, height=18)
@@ -2670,10 +2670,10 @@ class AnimeWindowViewer:
         servers_caption = ctk.CTkLabel(info, text="SERVIDOR", font=Theme.font(*Theme.T_LABEL),
                                        text_color=Theme.TXT_3, anchor="w", height=16)
         servers_caption.grid(row=5, column=0, sticky="w", pady=(PLAYER_BLOCK_GAP, 8))
-        self.__player_servers_frame = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
+        self.__player_servers_frame = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__player_servers_frame.grid(row=6, column=0, sticky="w")
 
-        progress_block = ctk.CTkFrame(info, height=1, fg_color=Theme.TRANSPARENT)
+        progress_block = ctk.CTkFrame(info, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         progress_block.grid(row=7, column=0, sticky="ew", pady=(PLAYER_BLOCK_GAP, 0))
         ctk.CTkLabel(progress_block, text="TU PROGRESO", font=Theme.font(*Theme.T_LABEL),
                      text_color=Theme.TXT_3, anchor="w", height=16).grid(row=0, column=0, sticky="w", pady=(0, 8))
@@ -2768,7 +2768,7 @@ class AnimeWindowViewer:
             width = (bold if active else font).measure(text) + 26
             if line is None or used + PLAYER_CHIP_GAP + width > Metrics.PLAYER_INFO_W:
                 first_line = line is None
-                line = ctk.CTkFrame(frame, height=1, fg_color=Theme.TRANSPARENT)
+                line = ctk.CTkFrame(frame, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
                 line.pack(anchor="w", pady=(0 if first_line else PLAYER_CHIP_GAP, 0))
                 used = 0
             chip = ctk.CTkButton(

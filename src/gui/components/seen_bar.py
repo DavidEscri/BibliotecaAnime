@@ -30,7 +30,7 @@ class SeenBar(ctk.CTkFrame):
         :param accent: Acento del medio al que pertenece.
         :param caption_height: Alto de la leyenda; menos, para que no lleve aire por arriba y por abajo.
         """
-        super().__init__(parent, height=1, fg_color=Theme.TRANSPARENT)
+        super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__block_width = block_width
         self.__accent = accent
         self.__caption_height = caption_height

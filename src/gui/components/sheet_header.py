@@ -61,20 +61,20 @@ class SheetHeader:
 
         if history:
             # Un marco más solo cuando hace falta: cada widget cuenta al abrir la ficha.
-            head = ctk.CTkFrame(content, height=1, fg_color=Theme.TRANSPARENT)
+            head = ctk.CTkFrame(content, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
             head.grid(row=0, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X)
             head.grid_columnconfigure(0, weight=1)
             BackLink(head, history, accent).grid(row=0, column=0, sticky="w", pady=(BACK_PAD_TOP, 0))
-            self.frame = ctk.CTkFrame(head, fg_color=Theme.TRANSPARENT)
+            self.frame = ctk.CTkFrame(head, corner_radius=0, fg_color=Theme.TRANSPARENT)
             self.frame.grid(row=1, column=0, sticky="ew", pady=(BACK_GAP, 0))
         else:
-            self.frame = ctk.CTkFrame(content, fg_color=Theme.TRANSPARENT)
+            self.frame = ctk.CTkFrame(content, corner_radius=0, fg_color=Theme.TRANSPARENT)
             self.frame.grid(row=0, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(SHEET_PAD_TOP, 0))
         self.frame.grid_columnconfigure(1, weight=1)
         # El alto del bloque, también mientras la carátula y su pie no están.
         self.frame.grid_rowconfigure(0, minsize=Metrics.SHEET_ART_H)
 
-        self.info = ctk.CTkFrame(self.frame, fg_color=Theme.TRANSPARENT)
+        self.info = ctk.CTkFrame(self.frame, corner_radius=0, fg_color=Theme.TRANSPARENT)
         # Debajo de la carátula, que se crea después y queda por encima.
         self.info.grid(row=0, column=0, columnspan=2, sticky="nsew")
         self.info.grid_columnconfigure(0, weight=1)
@@ -85,11 +85,11 @@ class SheetHeader:
         self.is_side_below: bool = False
         self.on_side_moved: Callable[[], None] = lambda: None
         if with_side:
-            self.side = ctk.CTkFrame(self.frame, height=1, fg_color=Theme.TRANSPARENT)
+            self.side = ctk.CTkFrame(self.frame, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
             # Un marco vacío le da el ancho: así el panel puede crecer a lo alto con lo
             # que lleve, y el escalado de Windows lo resuelve CustomTkinter.
             ctk.CTkFrame(self.side, width=Metrics.SHEET_SIDE_W, height=1,
-                         fg_color=Theme.TRANSPARENT).grid(row=0, column=0)
+                         corner_radius=0, fg_color=Theme.TRANSPARENT).grid(row=0, column=0)
             self.is_side_below = self.__is_narrow(self.__available_width())
             self.__place_side()
             self.frame.bind("<Configure>", self.__on_configure, add="+")
