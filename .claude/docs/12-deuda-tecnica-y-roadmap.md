@@ -14,7 +14,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 🆕 **2026-12-26 — rama `release/0.8.2`**, desde `develop` en `fa9aff9`. Una rama desde la 0.8.1, `feature/optimizacion`: lo que se
 repite se dibuja en un lienzo y las listas largas solo construyen las filas que se ven ([reglas R33 y R34](10-invariantes-y-trampas.md)).
-Medidas, lo descartado y lo pendiente, en [`OPTIMIZACION.md`](../../OPTIMIZACION.md). Corrige dos fallos: la aplicación se rompía con unas
+Corrige dos fallos: la aplicación se rompía con unas
 200 obras por sección, y filtrar una lista estando muy abajo la dejaba en blanco. Deja **B26**.
 
 🆕 **2026-12-25 — rama `hotfix/0.8.1`**, desde `main` en `11a1e2a`. Solo correcciones, un commit por fallo:
