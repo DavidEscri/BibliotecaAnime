@@ -762,7 +762,7 @@ class ReaderHost:
         self.__card = ctk.CTkFrame(self.__stage, width=width, height=1, corner_radius=14, fg_color=Theme.CARD,
                                    border_width=1, border_color=Theme.LINE)
         self.__card.place(relx=0.5, rely=0.5, anchor="center")
-        content = ctk.CTkFrame(self.__card, width=width - 2 * _CARD_PAD, height=1, fg_color=Theme.TRANSPARENT)
+        content = ctk.CTkFrame(self.__card, width=width - 2 * _CARD_PAD, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         content.grid(row=0, column=0, padx=_CARD_PAD, pady=(24, 26))
         Metrics.strut(content, width - 2 * _CARD_PAD).grid(row=9, column=0)
         return content
@@ -799,7 +799,7 @@ class ReaderHost:
         self.__log = None
         content = self.__new_card(_FAILURE_W)
         self.__card_text(content, title, reason, _FAILURE_W)
-        buttons = ctk.CTkFrame(content, height=1, fg_color=Theme.TRANSPARENT)
+        buttons = ctk.CTkFrame(content, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         buttons.grid(row=2, column=0, sticky="w", pady=(20, 0))
         self.__button(buttons, "Abrir en el navegador ↗", self.__open_browser, True).grid(row=0, column=0)
         second = ("Reintentar", self.__later(self.__retry)) if can_retry else ("Volver a la ficha", self.__go_back)

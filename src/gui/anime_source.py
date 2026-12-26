@@ -214,8 +214,9 @@ def match_animes_from_search(anime_records: Sequence[AnimeRecord],
     for result in search_results:
         record: Optional[AnimeRecord] = records_by_slug.get(str(result.id))
         if record is None:
+            threshold = AnimeProviderManager.TITLE_MATCH_THRESHOLD
             for candidate in anime_records:
-                if AnimeProviderManager.title_similarity(result.title, candidate.title) >= AnimeProviderManager.TITLE_MATCH_THRESHOLD:
+                if AnimeProviderManager.title_similarity(result.title, candidate.title, threshold) >= threshold:
                     record = candidate
                     break
         if record is not None and record.anime_id not in already_matched:

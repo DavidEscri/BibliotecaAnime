@@ -217,7 +217,7 @@ class CounterpartPanel(ctk.CTkFrame):
     def __found(self, is_flat: bool) -> List[ctk.CTkBaseClass]:
         item = self.__state.items[0]
         cover = self.__cover(self, item, *((SMALL_COVER, SMALL_RADIUS) if is_flat else (COVER, COVER_RADIUS)))
-        texts = ctk.CTkFrame(self, width=1, height=1, fg_color=Theme.TRANSPARENT)
+        texts = ctk.CTkFrame(self, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         title = self.__title(texts, item.title, Theme.T_BODY[0], lines=1 if is_flat else 2)
         title.grid(row=0, column=0, sticky="w")
         if item.detail:
@@ -281,7 +281,7 @@ class CounterpartPanel(ctk.CTkFrame):
                              command=lambda: self.__actions.search())
 
     def __links(self, *links: Tuple[str, Callable[[], None]]) -> ctk.CTkFrame:
-        row = ctk.CTkFrame(self, width=1, height=1, fg_color=Theme.TRANSPARENT)
+        row = ctk.CTkFrame(self, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         font = Theme.font(12, underline=True)
         for column, (text, command) in enumerate(links):
             # Sin esquinas: CTkButton reserva su radio a cada lado del texto, y no quedaría alineado con lo de encima.

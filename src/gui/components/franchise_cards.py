@@ -29,6 +29,7 @@ import customtkinter as ctk
 from PIL import Image, ImageDraw
 
 from dataPersistence.library_status import LibraryStatus
+from gui.components.painted_frame import PaintedFrame
 from gui.components.status_pill import StatusPill
 from gui.theme import ANIME_ACCENT, Accent, ColorToken, Metrics, Theme
 from utils.utils import round_image
@@ -252,8 +253,13 @@ def _status_pill(parent, status: Optional[LibraryStatus], text: Optional[str] = 
 # ----------------------------------------------------------------------
 # Cabecera: temporada anterior y siguiente
 # ----------------------------------------------------------------------
-class SeasonLink(ClickableCard):
+class SeasonLink(ClickableCard, PaintedFrame):
     """«◀ Temporada anterior» o «Temporada siguiente ▶», con el título y el estado de la fila."""
+
+    #: Alto de los dos renglones, y separación con el borde por arriba y por abajo.
+    __CAPTION_H, __TITLE_H, __PAD_Y = 14, 18, 7
+    #: Ancho mínimo de la flecha, separación con los lados y entre una pieza y la siguiente.
+    __ARROW_W, __PAD_X, __GAP = 14, 12, 10
 
     def __init__(self, parent, title: str, forward: bool, status: Optional[LibraryStatus],
                  on_click: Callable[[], None]):
@@ -262,33 +268,77 @@ class SeasonLink(ClickableCard):
         :param forward: True para la siguiente (flecha a la derecha), False para la anterior.
         :param status: Estado de esa temporada en la biblioteca, o None si no está.
         """
+        self.__forward = forward
+        self.__status = status
+        self.__title = title
+        self.__caption = "TEMPORADA SIGUIENTE" if forward else "TEMPORADA ANTERIOR"
         super().__init__(parent, on_click, fg_color=Theme.CARD, hover_color=Theme.CARD_HOVER,
                          border_color=Theme.LINE, hover_border_color=Theme.ACCENT,
-                         corner_radius=9, height=1)
-        # Todo en la rejilla de la tarjeta, sin marcos intermedios: cada widget de
-        # CustomTkinter cuesta al abrir la ficha, que es donde va esta tarjeta.
-        arrow = ctk.CTkLabel(self, text="▶" if forward else "◀", font=Theme.font(13), text_color=Theme.ACCENT,
-                             width=14)
-        sticky = "e" if forward else "w"
-        caption = ctk.CTkLabel(self, text="TEMPORADA SIGUIENTE" if forward else "TEMPORADA ANTERIOR",
-                               font=Theme.font(*Theme.T_LABEL), text_color=Theme.TXT_3, height=14, anchor=sticky)
-        title_font = Theme.font(Theme.T_UI[0], True)
-        title_label = ctk.CTkLabel(self, text=Theme.ellipsize(title, title_font, LINK_TITLE_W, 1),
-                                   font=title_font, text_color=Theme.TXT, height=18, anchor=sticky)
-        pill = _status_pill(self, status)
-
-        columns = [arrow, None] + ([pill] if pill is not None else [])
-        if forward:
-            columns.reverse()
-        for column, widget in enumerate(columns):
-            first, last = column == 0, column == len(columns) - 1
-            padx = (12 if first else 10, 12 if last else 0)
-            if widget is None:
-                caption.grid(row=0, column=column, sticky=sticky, padx=padx, pady=(7, 0))
-                title_label.grid(row=1, column=column, sticky=sticky, padx=padx, pady=(0, 7))
-            else:
-                widget.grid(row=0, column=column, rowspan=2, padx=padx)
+                         corner_radius=9, width=1, height=1)
+        self.__fit()
         self.bind_card()
+
+    def _set_scaling(self, *args, **kwargs):
+        super()._set_scaling(*args, **kwargs)
+        self.__fit()
+
+    def __fonts(self) -> Tuple[tuple, tuple, tuple, tuple]:
+        """:return: Las de la flecha, el rótulo, el título y la píldora."""
+        return tuple(self._font_of(font) for font in (Theme.font(13), Theme.font(*Theme.T_LABEL), Theme.font(Theme.T_UI[0], True),
+                                                      Theme.font(*Theme.T_META)))
+
+    def __shown_title(self) -> str:
+        return Theme.ellipsize(self.__title, Theme.font(Theme.T_UI[0], True), LINK_TITLE_W, 1)
+
+    def __widths(self) -> Tuple[int, int, int]:
+        """:return: Ancho de la flecha, de los textos y de la píldora, en píxeles. Sin estado, la píldora mide 0."""
+        arrow_font, caption_font, title_font, pill_font = self.__fonts()
+        pill = 0
+        if self.__status is not None:
+            pill = self._text_width(pill_font, StatusPill.text(self.__status)) + 2 * self._px(Metrics.pill_radius(StatusPill.HEIGHT))
+        return (max(self._px(self.__ARROW_W), self._text_width(arrow_font, self.__arrow())),
+                max(self._text_width(caption_font, self.__caption), self._text_width(title_font, self.__shown_title())), pill)
+
+    def __arrow(self) -> str:
+        return "▶" if self.__forward else "◀"
+
+    def __row_heights(self) -> Tuple[int, int]:
+        """:return: Alto del rótulo y del título, en píxeles."""
+        _, caption_font, title_font, _ = self.__fonts()
+        return (max(self._px(self.__CAPTION_H), self._line_height(caption_font)),
+                max(self._px(self.__TITLE_H), self._line_height(title_font)))
+
+    def __fit(self) -> None:
+        arrow, texts, pill = self.__widths()
+        width = 2 * self._px(self.__PAD_X) + arrow + self._px(self.__GAP) + texts + (self._px(self.__GAP) + pill if pill else 0)
+        self._set_pixel_size(width, sum(self.__row_heights()) + 2 * self._px(self.__PAD_Y))
+
+    def _paint(self, width: int, height: int) -> None:
+        arrow_font, caption_font, title_font, pill_font = self.__fonts()
+        arrow, texts, pill = self.__widths()
+        caption_height, title_height = self.__row_heights()
+
+        def _place(offset: int, piece: int) -> int:
+            """:return: Dónde empieza una pieza que está a esa distancia del lado de la flecha."""
+            return width - offset - piece if self.__forward else offset
+
+        x = self._px(self.__PAD_X)
+        room = max(self._px(28), self._line_height(arrow_font))
+        self._draw_text(_place(x, arrow) + (arrow - self._text_width(arrow_font, self.__arrow())) // 2,
+                        (height - room) // 2 + (room - self._line_height(arrow_font)) // 2, self.__arrow(), arrow_font, Theme.ACCENT)
+        x += arrow + self._px(self.__GAP)
+        top = self._px(self.__PAD_Y)
+        for text, font, color, row_height in ((self.__caption, caption_font, Theme.TXT_3, caption_height),
+                                              (self.__shown_title(), title_font, Theme.TXT, title_height)):
+            self._draw_text(_place(x, self._text_width(font, text)), top + (row_height - self._line_height(font)) // 2, text, font, color)
+            top += row_height
+        if self.__status is not None:
+            ink, background = StatusPill.colors(self.__status)
+            pill_x, pill_height = _place(x + texts + self._px(self.__GAP), pill), max(self._px(StatusPill.HEIGHT), self._line_height(pill_font))
+            pill_top = (height - pill_height) // 2
+            self._draw_box(pill_x, pill_top, pill, pill_height, Metrics.pill_radius(StatusPill.HEIGHT) * self._get_widget_scaling(), background)
+            self._draw_text(pill_x + self._px(Metrics.pill_radius(StatusPill.HEIGHT)), pill_top + (pill_height - self._line_height(pill_font)) // 2,
+                            StatusPill.text(self.__status), pill_font, ink)
 
 
 # ----------------------------------------------------------------------
@@ -325,7 +375,7 @@ class SeasonCarousel(ctk.CTkFrame):
         :param on_open: Se llama con la clave de la temporada pulsada.
         :param visible: Temporadas a la vista.
         """
-        super().__init__(parent, height=1, fg_color=Theme.TRANSPARENT)
+        super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__on_open = on_open
         self.__visible = visible
         self.__items: List[Optional[CarouselItem]] = []
@@ -335,7 +385,7 @@ class SeasonCarousel(ctk.CTkFrame):
         self.__slots: Dict[str, ctk.CTkLabel] = {}
 
         self.grid_columnconfigure(0, weight=1)
-        header = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
+        header = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         header.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(header, text="LÍNEA PRINCIPAL", font=Theme.font(*Theme.T_LABEL), text_color=Theme.TXT_3,
@@ -347,14 +397,14 @@ class SeasonCarousel(ctk.CTkFrame):
                                             height=16)
         self.__counter_label.grid(row=0, column=2, sticky="e")
 
-        row = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
+        row = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         row.grid(row=1, column=0, sticky="ew")
         row.grid_columnconfigure(1, weight=1)
         self.__previous_button = self.__arrow(row, "◀", -1)
         self.__next_button = self.__arrow(row, "▶", 1)
         self.__previous_button.grid(row=0, column=0, padx=(0, 6))
         self.__next_button.grid(row=0, column=2, padx=(6, 0))
-        self.__window = ctk.CTkFrame(row, height=1, fg_color=Theme.TRANSPARENT)
+        self.__window = ctk.CTkFrame(row, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__window.grid(row=0, column=1, sticky="ew")
         self.__window.grid_columnconfigure(tuple(range(visible)), weight=1, uniform="carousel")
 
@@ -465,7 +515,7 @@ class SeasonCarousel(ctk.CTkFrame):
                      text_color=Theme.TXT, justify="left", anchor="w").grid(
             row=1, column=0, sticky="w", padx=CAROUSEL_CARD_PAD, pady=(7, 0))
 
-        meta = ctk.CTkFrame(card, height=1, fg_color=Theme.TRANSPARENT)
+        meta = ctk.CTkFrame(card, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         meta.grid(row=2, column=0, sticky="w", padx=CAROUSEL_CARD_PAD, pady=(5, CAROUSEL_CARD_PAD))
         parts = []
         if item.year is not None:
@@ -483,7 +533,7 @@ class SeasonCarousel(ctk.CTkFrame):
 
     def __skeleton(self) -> ctk.CTkFrame:
         """Hueco de una temporada que todavía no se conoce."""
-        card = ctk.CTkFrame(self.__window, height=1, fg_color=Theme.TRANSPARENT)
+        card = ctk.CTkFrame(self.__window, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         _poster_slot(card, CAROUSEL_POSTER, Metrics.RADIUS_POSTER).grid(
             row=0, column=0, sticky="w", padx=CAROUSEL_CARD_PAD, pady=(CAROUSEL_CARD_PAD, 0))
         ctk.CTkFrame(card, width=int(CAROUSEL_POSTER[0] * 0.7), height=10, corner_radius=5,
@@ -521,14 +571,14 @@ class RelatedCard(ClickableCard):
             self.__slot = _poster_slot(self, RELATED_POSTER, 6)
             self.__slot.grid(row=0, column=0, padx=(RELATED_PAD, 0), pady=RELATED_PAD)
 
-        texts = ctk.CTkFrame(self, height=1, fg_color=Theme.TRANSPARENT)
+        texts = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         texts.grid(row=0, column=1, sticky="w", padx=12, pady=RELATED_PAD + (0 if with_poster else 2))
         self.__title_font = Theme.font(Theme.T_UI[0], True)
         self.__title_label = ctk.CTkLabel(texts, text=title, font=self.__title_font, text_color=Theme.TXT,
                                           justify="left", anchor="w")
         self.__title_label.grid(row=0, column=0, sticky="w")
 
-        meta = ctk.CTkFrame(texts, height=1, fg_color=Theme.TRANSPARENT)
+        meta = ctk.CTkFrame(texts, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         meta.grid(row=1, column=0, sticky="w", pady=(5, 0))
         caption = kind if year is None else f"{kind} · {year}"
         parts = [ctk.CTkLabel(meta, text=caption, font=Theme.font(*Theme.T_META), text_color=Theme.TXT_3,
@@ -568,7 +618,7 @@ class RelatedGrid(ctk.CTkFrame):
     """
 
     def __init__(self, parent, min_card_width: int = RELATED_MIN_W, gap: int = RELATED_GAP):
-        super().__init__(parent, height=1, fg_color=Theme.TRANSPARENT)
+        super().__init__(parent, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__min_card_width = min_card_width
         self.__gap = gap
         self.__cards: List[RelatedCard] = []

@@ -128,7 +128,7 @@ class RecommendationsTab:
 
         # minsize va en píxeles físicos, y el alto del botón, no.
         body.grid_rowconfigure(2, minsize=round(FOOTER_H * ctk.ScalingTracker.get_widget_scaling(body)))
-        self.__genres_row = ctk.CTkFrame(body, height=1, fg_color=Theme.TRANSPARENT)
+        self.__genres_row = ctk.CTkFrame(body, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__genres_row.grid(row=0, column=0, sticky="ew")
         self.__genres_row.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(self.__genres_row, text="Porque te gusta", font=Theme.font(*Theme.T_UI), text_color=Theme.TXT_3,
@@ -141,7 +141,7 @@ class RecommendationsTab:
         self.__grid = PosterGrid(body, columns=RECOMMENDATIONS_SHOWN, poster_size=RECOMMENDATION_POSTER,
                                  on_click=self.__open, max_columns=RECOMMENDATIONS_SHOWN, media=media)
         self.__grid.grid(row=GRID_ROW, column=0, sticky="ew", pady=(RECOMMENDATIONS_GAP, 0))
-        self.__message = ctk.CTkFrame(body, height=1, fg_color=Theme.TRANSPARENT)
+        self.__message = ctk.CTkFrame(body, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__message.grid_columnconfigure(0, weight=1)
         self.__message_label = ctk.CTkLabel(self.__message, text="", font=Theme.font(*Theme.T_BODY), text_color=Theme.TXT_2)
         self.__message_label.grid(row=0, column=0, pady=(48, 12))
@@ -179,7 +179,7 @@ class RecommendationsTab:
     # Géneros
     # ------------------------------------------------------------------
     def __build_blank_chips(self) -> ctk.CTkFrame:
-        row = ctk.CTkFrame(self.__genres_row, height=1, fg_color=Theme.TRANSPARENT)
+        row = ctk.CTkFrame(self.__genres_row, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         row.grid(row=0, column=1, sticky="nw")
         for column, width in enumerate(BLANK_CHIPS_W):
             ctk.CTkFrame(row, width=width, height=GenreChips.CHIP_H, corner_radius=Metrics.pill_radius(GenreChips.CHIP_H),

@@ -438,7 +438,17 @@ class AnimeSide(_Side):
         self.__manga = manga
         self.__found: Dict[str, AnimeInfo] = {}
         self.__window = hub.main_window
+        self.__is_painting = False
+        #: La biblioteca, mientras se pinta el panel: se consulta varias veces por anime.
+        self.__library: Optional[List[AnimeRecord]] = None
         super().__init__(hub, panel, history)
+
+    def refresh(self) -> None:
+        self.__is_painting = True
+        try:
+            super().refresh()
+        finally:
+            self.__is_painting, self.__library = False, None
 
     @property
     def _key(self):
@@ -518,10 +528,13 @@ class AnimeSide(_Side):
 
     def __record_of(self, link: MediaLink) -> Optional[AnimeRecord]:
         """:return: La fila del anime en la biblioteca, venga del proveedor que venga."""
-        if link.anime_provider_id is None:
-            return self._bridge.saved_anime([link.anime_title or ""])
-        record = self.__window.animes_persistence.get_anime_by_anime_id(link.anime_id)
-        return record if record is not None else self._bridge.saved_anime([link.anime_title or ""])
+        if link.anime_provider_id is not None:
+            record = self.__window.animes_persistence.get_anime_by_anime_id(link.anime_id)
+            if record is not None:
+                return record
+        if self.__is_painting and self.__library is None:
+            self.__library = self.__window.animes_persistence.get_all_animes()
+        return self._bridge.saved_anime([link.anime_title or ""], self.__library)
 
     def _item(self, link: MediaLink) -> Counterpart:
         record = self.__record_of(link)

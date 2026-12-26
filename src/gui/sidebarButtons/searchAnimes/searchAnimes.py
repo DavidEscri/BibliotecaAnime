@@ -43,6 +43,9 @@ class SearchButton(utilsButtons.SidebarButton):
     QUERY_W: int = 620
     #: Alto del campo de búsqueda.
     QUERY_H: int = 46
+    #: Ancho del desplegable de orden, y lo que se separan de él las fichas de género.
+    ORDER_W: int = 186
+    CHIPS_GAP: int = 200
     #: Margen interior de la pregunta de un resultado dudoso.
     DOUBT_PAD: int = 9
     #: Radio del campo. No es una píldora: el diseño le pone 10.
@@ -139,7 +142,7 @@ class SearchButton(utilsButtons.SidebarButton):
         Es un marco y no un ``CTkEntry`` suelto porque el diseño mete la lupa
         **dentro** de la caja, y una entrada de Tk no admite adornos interiores.
         """
-        query_row = ctk.CTkFrame(content, height=1, fg_color=Theme.TRANSPARENT)
+        query_row = ctk.CTkFrame(content, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         query_row.grid(row=0, column=0, sticky="w",
                        padx=Metrics.CONTENT_PAD_X, pady=(22, 0))
 
@@ -196,23 +199,17 @@ class SearchButton(utilsButtons.SidebarButton):
 
     def __build_filters(self, content: ctk.CTkFrame) -> None:
         """Fila de fichas de género a la izquierda y control de orden a la derecha."""
-        filters_frame = ctk.CTkFrame(content, height=1, fg_color=Theme.TRANSPARENT)
+        filters_frame = ctk.CTkFrame(content, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         filters_frame.grid(row=1, column=0, sticky="ew",
                            padx=Metrics.CONTENT_PAD_X, pady=(16, 0))
         filters_frame.grid_columnconfigure(0, weight=1)
 
-        # El ancho de envuelto se descuenta del que ocupa el control de orden: si
-        # las fichas ocuparan la fila entera, la última de cada línea se metería
-        # debajo del desplegable.
-        self.__chips = GenreChips(filters_frame, self.catalog.genres(), on_change=self.__on_genres_changed,
-                                  accent=self.catalog.accent)
-        self.__chips.grid(row=0, column=0, sticky="ew", padx=(0, 200))
-
+        # Primero el desplegable: al crearse coloca lo que hay, y las fichas ya nacen con el ancho de la fila.
         self.__order_menu = OrderMenu(
             filters_frame,
             values=list(self.__order_labels.values()),
             command=self.__on_order_changed,
-            width=186,
+            width=self.ORDER_W,
             height=GenreChips.CHIP_H,
             corner_radius=Metrics.pill_radius(GenreChips.CHIP_H),
             font=Theme.font(*Theme.T_META),
@@ -220,6 +217,13 @@ class SearchButton(utilsButtons.SidebarButton):
         )
         self.__order_menu.set(self.__order_labels[self.__order])
         self.__order_menu.grid(row=0, column=1, sticky="ne")
+
+        # El ancho de envuelto se descuenta del que ocupa el control de orden: si
+        # las fichas ocuparan la fila entera, la última de cada línea se metería
+        # debajo del desplegable.
+        self.__chips = GenreChips(filters_frame, self.catalog.genres(), on_change=self.__on_genres_changed,
+                                  accent=self.catalog.accent, reserved_width=self.CHIPS_GAP + self.ORDER_W)
+        self.__chips.grid(row=0, column=0, sticky="ew", padx=(0, self.CHIPS_GAP))
 
     def __restore_last_search(self) -> None:
         """Repinta la última búsqueda al volver a entrar en la pestaña.

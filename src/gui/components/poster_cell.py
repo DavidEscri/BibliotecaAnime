@@ -1,0 +1,159 @@
+__author__ = "Jose David Escribano Orts"
+__subsystem__ = "gui.components"
+__module__ = "poster_cell.py"
+__version__ = "0.1"
+__info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
+
+"""Una celda de ``PosterGrid``: póster, sello, título y pie, dibujados en un solo lienzo.
+
+Lo único que es un widget aparte es la fila libre que construye la vista (las estrellas de
+«Favoritos»), porque se pulsa por su cuenta. La celda le deja el hueco entre el título y el pie.
+"""
+
+from typing import Callable, Optional, Tuple
+
+import customtkinter as ctk
+
+from gui.components.painted_frame import PaintedFrame
+from gui.theme import Metrics, Theme
+
+#: Alto mínimo de un renglón de apoyo, que se escribe arriba.
+_LABEL_H = 28
+#: Lo que se separa el título del póster, la fila libre del título y el pie de lo que tenga encima.
+_TITLE_GAP, _EXTRA_GAP, _FOOTER_GAP = 8, 7, 4
+
+
+class PosterCell(PaintedFrame):
+    """Una obra de la rejilla. Mide lo que su contenido, y se pulsa entera menos el sello."""
+
+    #: Alto del sello superpuesto. El radio es la mitad (píldora = alto / 2).
+    BADGE_H: int = 20
+
+    #: Separación del sello a las dos esquinas del póster. Arriba a la
+    #: **izquierda**, que es donde lo pone el diseño: es la esquina por la que se
+    #: empieza a leer y la que menos tapa de una carátula.
+    BADGE_INSET: int = 8
+
+    #: Alto reservado para el título. Dos líneas de `T_UI` más el interlineado:
+    #: fijarlo es lo que mantiene alineadas las celdas de una misma fila cuando
+    #: unos títulos ocupan una línea y otros dos.
+    TITLE_H: int = 38
+
+    def __init__(self, parent, poster: ctk.CTkImage, title: str, footer: Optional[str] = None,
+                 badge: Optional[str] = None, badge_icon: Optional[ctk.CTkImage] = None,
+                 on_click: Optional[Callable[[], None]] = None):
+        """
+        :param poster: Póster ya reducido; su tamaño es el ancho de la celda.
+        :param title: Título, con los saltos ya puestos para que quepa.
+        :param footer: Línea de apoyo bajo todo lo demás.
+        :param badge: Texto del sello superpuesto al póster, y el glifo que va delante.
+        :param on_click: Se llama al pulsar la celda. Sin él no responde al ratón.
+        """
+        self.__poster: Optional[ctk.CTkImage] = poster
+        self.__poster_size: Tuple[int, int] = poster.cget("size")
+        self.__title = title
+        self.__footer = footer
+        self.__badge = badge
+        self.__badge_icon = badge_icon
+        self.__on_click = on_click
+        #: Dónde ha quedado el sello, en píxeles: es lo único que no se pulsa.
+        self.__badge_box: Tuple[int, int, int, int] = (0, 0, 0, 0)
+        #: Ancho que pide el contenido, en píxeles: el del póster, o el del pie si es más largo.
+        self.__content_width: int = 0
+        super().__init__(parent, corner_radius=0, fg_color=Theme.TRANSPARENT)
+        self.__fit()
+        if on_click is not None:
+            self.bind("<Button-1>", self.__handle_click)
+            self.configure(cursor="hand2")
+
+    def add_extra(self, widget: ctk.CTkBaseClass) -> None:
+        """Coloca la fila libre entre el título y el pie, y la celda crece lo que mida."""
+        widget.grid(row=1, column=0, pady=(_EXTRA_GAP, 0))
+
+    def set_poster(self, poster: ctk.CTkImage) -> None:
+        """Cambia el póster por otro del mismo tamaño."""
+        self.__poster = poster
+        self._repaint()
+
+    def destroy(self) -> None:
+        """Destruye la celda y suelta sus imágenes en el hilo de Tk."""
+        super().destroy()
+        self.__poster = self.__badge_icon = None
+
+    def _set_scaling(self, *args, **kwargs):
+        super()._set_scaling(*args, **kwargs)
+        self.__fit()
+
+    # ------------------------------------------------------------------
+    # Medidas
+    # ------------------------------------------------------------------
+    def __scaled(self, size: Tuple[int, int]) -> Tuple[int, int]:
+        """:return: Lo que mide en pantalla una imagen, redondeado como lo hace CustomTkinter."""
+        scaling = self._get_widget_scaling()
+        return round(size[0] * scaling), round(size[1] * scaling)
+
+    def __fit(self) -> None:
+        """Pide el sitio que ocupa el contenido, dejando libre la fila de en medio, y lo redibuja si ya lo estaba."""
+        width, poster_height = self.__scaled(self.__poster_size)
+        title_height = max(self._px(self.TITLE_H), self.__measure_title()[1])
+        head, foot = poster_height + self._px(_TITLE_GAP) + title_height, 0
+        if self.__footer:
+            font = self._font_of(Theme.font(*Theme.T_META))
+            width = max(width, self._text_width(font, self.__footer))
+            foot = self._px(_FOOTER_GAP) + self.__footer_height(font)
+        self.__content_width = width
+        scaling = self._get_widget_scaling()
+        # Con una fila libre manda la rejilla, y sin ella, el tamaño pedido.
+        self._set_dimensions(width / scaling, (head + foot) / scaling)
+        self.grid_columnconfigure(0, minsize=width)
+        self.grid_rowconfigure(0, minsize=head)
+        self.grid_rowconfigure(2, minsize=foot)
+
+    def __footer_height(self, font: tuple) -> int:
+        return max(self._px(_LABEL_H), self._line_height(font))
+
+    def __measure_title(self) -> Tuple[int, int]:
+        """:return: Ancho y alto del título, en píxeles."""
+        return self._text_size(self._font_of(Theme.font(*Theme.T_UI)), self.__title, self._px(self.__poster_size[0]))
+
+    # ------------------------------------------------------------------
+    # Dibujo
+    # ------------------------------------------------------------------
+    def _paint(self, width: int, height: int) -> None:
+        # Si la columna es más estrecha que un pie muy largo, se corta por la derecha.
+        width = self.__content_width
+        poster_width, poster_height = self.__scaled(self.__poster_size)
+        left = (width - poster_width) // 2
+        self._draw_image(left, 0, self.__poster)
+        if self.__badge:
+            self.__paint_badge(left + self._px(self.BADGE_INSET), self._px(self.BADGE_INSET))
+        self._draw_text((width - self.__measure_title()[0]) // 2, poster_height + self._px(_TITLE_GAP), self.__title,
+                        self._font_of(Theme.font(*Theme.T_UI)), Theme.TXT_2, wrap=self._px(self.__poster_size[0]), justify="center")
+        if self.__footer:
+            font = self._font_of(Theme.font(*Theme.T_META))
+            self._draw_text((width - self._text_width(font, self.__footer)) // 2, height - self.__footer_height(font),
+                            self.__footer, font, Theme.TXT_3)
+
+    def __paint_badge(self, x: int, y: int) -> None:
+        """El sello: el glifo del estado y su texto, sobre una píldora siempre oscura."""
+        font, scaling = self._font_of(Theme.font(*Theme.T_META)), self._get_widget_scaling()
+        icon_width, icon_height = self.__scaled(self.__badge_icon.cget("size")) if self.__badge_icon is not None else (0, 0)
+        line_height, pad = self._line_height(font), self._px(Metrics.pill_radius(self.BADGE_H))
+        content_height = max(icon_height, line_height)
+        width = icon_width + self._text_width(font, self.__badge) + 2 * pad
+        height = max(self._px(self.BADGE_H), content_height)
+        top = y + (height - content_height) // 2
+        self.__badge_box = (x, y, x + width, y + height)
+        self._draw_rectangle(x, y, width, height, self._bg_color)
+        self._draw_box(x, y, width, height, Metrics.pill_radius(self.BADGE_H) * scaling, Theme.BADGE_BG)
+        if self.__badge_icon is not None:
+            self._draw_image(x + pad, top + (content_height - icon_height) // 2, self.__badge_icon)
+        self._draw_text(x + pad + icon_width, top + (content_height - line_height) // 2, self.__badge, font, Theme.BADGE_INK)
+
+    # ------------------------------------------------------------------
+    # Interacción
+    # ------------------------------------------------------------------
+    def __handle_click(self, event) -> None:
+        left, top, right, bottom = self.__badge_box
+        if not (left <= event.x < right and top <= event.y < bottom):
+            self.__on_click()

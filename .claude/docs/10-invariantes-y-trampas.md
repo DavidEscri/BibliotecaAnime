@@ -990,13 +990,12 @@ del gris de la paleta de CustomTkinter. Lleva su token de `Theme`, y también la
 `CTkProgressBar`. El `git grep` de colores literales no lo detecta, porque el defecto es la ausencia
 de uno. Y el `minsize` de una columna sobrevive a quitar su widget con `grid_forget()`.
 
-### R8. El hover se ata a todos los hijos
+### R8. El hover se ata a todos los hijos, o se dibuja sin ellos
 
-`CTkFrame.bind()` ata a su lienzo, que es hermano de los demás hijos y no su ancestro: salir de la
-fila por un hijo sin atar no manda ningún `<Leave>`, y el resaltado se queda encendido. En
-`EpisodeRow` el hover va a sus cuatro hijos y el clic a tres (el interruptor tiene su comando), y
-`EpisodeRow.__hovered` es de clase para que no pueda haber dos filas encendidas. Un hijo nuevo,
-atado. Se lee junto a la trampa 20.
+`CTkFrame.bind()` ata a su lienzo, que es hermano de los demás hijos y no su ancestro: salir por un hijo sin atar no
+manda ningún `<Leave>`, y el resaltado se queda encendido. Un hijo nuevo, atado. Las filas dibujadas (R33) no tienen
+hijos: un solo lienzo, y qué se pulsa se decide por coordenadas. `EpisodeRow.__hovered` es de clase para que no pueda
+haber dos encendidas. Se lee junto a la trampa 20.
 
 ### R9. `ANIMES.episodes` es una foto: la refresca `EpisodeRefresher`
 
@@ -1186,6 +1185,26 @@ a …». No va en `show_view()` ni en `clear_frame()`: por ahí pasan también l
 descartarían la ficha buena. Por lo mismo, lo que repinta sin que nadie pulse llama a `show_frame()`, no a `navigate_to()`.
 🔴 **Si falla el hilo, hay que reclamar igual**: si no, esa ficha se quedaría «esperándose» y no se podría volver a pedir. Las de
 manga no la necesitan: se pintan en el acto y esperan dentro. Se comprueba con `gui_tarde.sh`.
+
+### R33. Lo que se repite se dibuja, no se llena de widgets
+
+Lo que tarda una pantalla en salir es proporcional a sus **ventanas de Tk**, y cada widget de CustomTkinter son de dos a cuatro.
+Una fila de episodio eran 15; una de «Viendo», 34. Hereda de `PaintedFrame` (`gui/components/painted_frame.py`) todo lo que
+sale muchas veces: dibuja en el lienzo que un `CTkFrame` ya lleva dentro, con las mismas piezas que CustomTkinter.
+
+- 🔴 Hay que darle el tamaño con `_set_pixel_size()` o `configure()`: sin hijos, pide 200 × 200 (trampa 16).
+- Se dibuja solo al llegar su tamaño y al cambiar el tema, la escala o el fondo. Lo demás, con `_repaint()`, y solo si algo cambia.
+- `minsize` de `grid_rowconfigure()` son píxeles **sin escalar**; `width`, `height` y `padx` sí se escalan.
+- 🔴 **Un marco transparente dibuja igual sus esquinas redondeadas**: 1,5 ms en vez de 0,2. Siempre con `corner_radius=0`.
+
+### R34. Una lista larga solo tiene construidas las filas que se ven
+
+Windows da 10 000 ventanas a cada proceso: con 200 obras en «Viendo» y otras tantas en «Pendientes», la 0.8.1 las agotaba y
+se rompía («No more menus can be allocated»). `RowCascade` mide desde el principio lo que medirían todas, construye las filas
+al acercarse a ellas y destruye las lejanas. Quien quiera una fila la busca en `rows` y **cuenta con que puede no estar**:
+los datos nuevos se guardan en la lista de la vista, de donde sale la fila al construirse.
+
+⚠️ Tk no coloca nada más allá de 32 768 píxeles: es la deuda **B26**.
 
 ---
 
