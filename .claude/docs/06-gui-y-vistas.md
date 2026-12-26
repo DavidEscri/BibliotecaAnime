@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
-| **Última revisión** | 2026-12-25 (**0.8.0**): §8, las fichas de género y el desplegable de «Te puede interesar». 2026-12-25 (**0.7.0**): §2, el arranque nuevo y «Inicio»; §3, siete destinos. 2026-12-24 (**versión 0.6.0, el manga**): §0 con el mapa nuevo, §2 con los dos medios y los paneles, §3 con el selector, §4-§7 con las fuentes y `LibraryItem`, y §8 con la ficha hecha de piezas, los estados sobre la carátula, el reparto alrededor de ella y el panel «El manga». Lo que solo es del manga, en [14 §4 y §5](14-manga.md) |
+| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
+| **Última revisión** | 2026-12-25 (**0.8.1**): §2, `await_sheet()` y compañía. 2026-12-25 (**0.8.0**): §8, las fichas de género y el desplegable de «Te puede interesar». 2026-12-25 (**0.7.0**): §2, el arranque nuevo y «Inicio»; §3, siete destinos. 2026-12-24 (**versión 0.6.0, el manga**): §0 con el mapa nuevo, §2 con los dos medios y los paneles, §3 con el selector, §4-§7 con las fuentes y `LibraryItem`, y §8 con la ficha hecha de piezas, los estados sobre la carátula, el reparto alrededor de ella y el panel «El manga». Lo que solo es del manga, en [14 §4 y §5](14-manga.md) |
 | **Cubre** | `src/gui/theme.py`, `src/gui/components/**` (incluido `video_player.py`), `src/gui/main_window.py`, `src/gui/anime_window.py`, `src/gui/sidebarButtons/**`, `src/utils/buttons/utilsButtons.py` |
 
 Procedencia: ✅ verificado en ejecución (arranque real de la GUI) · 📖 leído en código · ⚠️ sin verificar.
@@ -124,6 +124,7 @@ vista muta directamente.
 | `player_frame` 🆕 | El panel del reproductor: **hermano** de `content_frame`, no hijo. Nace oculto; con él a la vista ocupa la fila 0 y `content_frame` baja a la fila 1 (§12) |
 | `reader_frame` 🆕 *(0.6.0)* | El panel del lector de manga: **tapa** la vista entera, que se esconde sin destruirse |
 | `current_media` 🆕 *(0.6.0)* | El medio que se enseña. 🔴 Quien pinte algo que llega de un hilo lo mira antes |
+| `await_sheet()` · `claim_sheet()` · `note_navigation()` 🆕 *(0.8.1)* | La ficha que está por llegar: se pide, se reclama y se deja de querer con el siguiente gesto ([regla R32](10-invariantes-y-trampas.md)) |
 | `sidebar_frame` | La instancia de `Sidebar`. `None` hasta `load_sidebar_buttons()` |
 | `recent_animes`, `favourite_animes`, `watching_animes`, `pending_animes`, `finished_animes` | Listas cacheadas. **Solo se llenan al arrancar**; quien cambie un estado tiene que releerlas antes de `refresh_sidebar_counts()` ([trampa 18](10-invariantes-y-trampas.md)) |
 | `animes_persistence`, `user_persistence`, `anime_provider_mgr` | Los tres singletons |

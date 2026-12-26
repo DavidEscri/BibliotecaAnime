@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "anime_source.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """El anime, tal y como lo reciben las vistas: su biblioteca y su catálogo.
@@ -591,6 +591,7 @@ class AnimeCatalogSource(_AnimeFace, CatalogSource):
         index = next(idx for idx, anime in enumerate(recent_animes) if str(anime.id) == anime_id)
         anime = recent_animes[index]
         if anime.synopsis is not None and anime.genres is not None and anime.episodes is not None:
+            self.__main_window.note_navigation()
             AnimeWindowViewer(self.__main_window, anime).display_anime_info()
             return
 
@@ -614,21 +615,18 @@ class AnimeCatalogSource(_AnimeFace, CatalogSource):
         self.__load_and_show(found.info, _show)
 
     def __load_and_show(self, anime: AnimeInfo, show: Callable[[AnimeInfo, Optional[Enum]], None]) -> None:
-        """Pide en un hilo la ficha de un anime y la enseña al llegar.
+        """Pide en un hilo la ficha de un anime y la enseña al llegar, si el usuario no ha ido entretanto a otro sitio.
 
         :param anime: Anime del catálogo, del que se usan el identificador y el proveedor.
         :param show: Recibe en el hilo de Tk la ficha y quién la ha servido.
         """
-        self.__main_window.configure(cursor="watch")
+        request = self.__main_window.await_sheet(("catalog", anime.provider_id, str(anime.id)))
+        if request is None:
+            return
         self.__main_window.update_idletasks()
 
         def _show(anime_info, provider_id):
-            if not self.__main_window.winfo_exists():
-                return
-            # Restaurar el cursor antes de cualquier salida, incluida la de error.
-            self.__main_window.configure(cursor="")
-            if self.__main_window.current_media is not MediaType.ANIME:
-                # Se ha pasado al manga mientras llegaba: la ficha taparía otro modo.
+            if not self.__main_window.claim_sheet(request):
                 return
             if anime_info is None:
                 show_anime_info_error(anime.id)

@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_hub.py"
-__version__ = "0.6"
+__version__ = "0.7"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """La puerta del modo manga: todo lo suyo se importa, se crea y se conecta desde aquí.
@@ -92,7 +92,7 @@ class MangaHub:
         remove_stale_caches()
 
         self.__index: WorkIndex = WorkIndex([], {})
-        self.covers.rename_numbered((record.id, record.cover_name, record.created_at) for record in self.library().records)
+        self.library()
         #: Tipo de obra elegido en «Te puede interesar», o None para todos. Vale para las demás fichas de la sesión.
         self.recommended_format: Optional[MangaFormat] = None
         self.catalog: MangaCatalog = MangaCatalog(self.post, self.provider_mgr, self.persistence, self.covers)

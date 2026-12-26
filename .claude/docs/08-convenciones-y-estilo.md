@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.8.0` |
+| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
 | **Cubre** | los 111 módulos con contenido de `src/` |
 | **Última revisión** | 2026-12-24 (**versión 0.6.0**): inventario de `__subsystem__` rehecho leyendo las cabeceras y §8 con las carpetas de hoy |
 
