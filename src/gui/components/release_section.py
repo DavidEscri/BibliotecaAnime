@@ -45,6 +45,8 @@ class ReleaseCard:
     #: Formato y estado en la biblioteca: «Manga · leyendo».
     kind: str
     chapters: Tuple[ReleaseChapter, ...]
+    #: Si su carátula lleva la señal «+18».
+    is_adult: bool = False
 
 
 class ReleaseSection(CanvasBoard):
@@ -184,6 +186,8 @@ class ReleaseSection(CanvasBoard):
         canvas, pad = self._board, self._px(self._CARD_PAD)
         cover = self.__cover_items[card.key] = canvas.create_image(
             x + pad, y + pad, image=self._keep(self.__cover_image(card.key)), anchor="nw")
+        if card.is_adult:
+            self._draw_adult_sign(x + pad, y + pad, Metrics.RELEASE_POSTER[0])
 
         def _on_hover(is_inside: bool) -> None:
             self._zoom(cover, is_inside, Metrics.RELEASE_POSTER, self._COVER_RADIUS, Theme.CARD,

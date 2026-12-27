@@ -48,18 +48,22 @@ class _MediaBoard(CanvasBoard):
         self.__covers.clear()
         super().destroy()
 
-    def _draw_cover(self, item: LibraryItem, x: int, y: int, size: Tuple[int, int], radius: int) -> int:
-        """Dibuja la carátula de una obra o, si no la hay, una de relleno.
+    def _draw_cover(self, item: LibraryItem, x: int, y: int, size: Tuple[int, int], radius: int, has_badge: bool = False) -> int:
+        """Dibuja la carátula de una obra o, si no la hay, una de relleno, y encima la señal «+18» si le toca.
 
         :param size: Tamaño a escala 1.
         :param radius: Radio de las esquinas, a escala 1.
+        :param has_badge: Si encima va a ir el sello del medio: entonces la señal pasa a la otra esquina.
         :return: El elemento del lienzo.
         """
         pixels = (self._px(size[0]), self._px(size[1]))
         key = (item.media, item.key, item.poster_path, pixels, None if item.poster_path else self._theme_index)
         if key not in self.__covers:
             self.__covers[key] = round_corners(self._open_cover(item, pixels), pixels, self._px(radius))
-        return self._board.create_image(x, y, image=self._keep(self.__covers[key]), anchor="nw")
+        cover = self._board.create_image(x, y, image=self._keep(self.__covers[key]), anchor="nw")
+        if item.is_adult:
+            self._draw_adult_sign(x, y, size[0], on_right=has_badge)
+        return cover
 
     def _open_cover(self, item: LibraryItem, pixels: Tuple[int, int]) -> Image.Image:
         """:return: La carátula sin cortar, o la de relleno."""
@@ -329,7 +333,7 @@ class PendingBoard(_MediaBoard):
         bottom = poster_h
         for index, item in enumerate(self.__items[:max(1, (width + gap) // (poster_w + gap))]):
             x = index * (poster_w + gap)
-            cover = self._draw_cover(item, x, 0, Metrics.START_PENDING_POSTER, self._RADIUS)
+            cover = self._draw_cover(item, x, 0, Metrics.START_PENDING_POSTER, self._RADIUS, has_badge=True)
             self._draw_badge(item.media, x + self._px(7), self._px(7))
             title = self._draw_text(x, poster_h + self._px(7), self._fitted(item.title, (12,), poster_w, 2), (12,), Theme.TXT_2)
             bottom = max(bottom, self._board.bbox(title)[3])

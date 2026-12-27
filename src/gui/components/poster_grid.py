@@ -59,6 +59,8 @@ class PosterItem:
     :param data: lo que la vista necesite recuperar en ``extra_builder`` sin
         volver a buscarlo por ``key`` (en «Favoritos», el ``LibraryItem``). La
         rejilla no lo mira: solo lo transporta.
+    :param is_adult: si lleva la señal «+18», que va delante del sello o, si no lo
+        hay, en su sitio.
 
     El sello siempre usa la superficie oscura opaca de ``BADGE_BG`` y texto
     blanco, con el color del estado únicamente en el glifo: los pares pastel de
@@ -71,6 +73,7 @@ class PosterItem:
     badge_status: Optional[LibraryStatus] = None
     footer: Optional[str] = None
     data: Any = None
+    is_adult: bool = False
 
 
 class PosterGrid(ctk.CTkFrame):
@@ -271,8 +274,8 @@ class PosterGrid(ctk.CTkFrame):
         for index, item in enumerate(items):
             if index < len(shown):
                 previous = shown[index]
-                if ((item.title, item.badge, item.footer, item.data)
-                        == (previous.title, previous.badge, previous.footer, previous.data)):
+                if ((item.title, item.badge, item.footer, item.data, item.is_adult)
+                        == (previous.title, previous.badge, previous.footer, previous.data, previous.is_adult)):
                     continue
                 self.__cells[item.key].destroy()
             self.__build_cell(item, index // self.columns, index % self.columns)
@@ -326,7 +329,7 @@ class PosterGrid(ctk.CTkFrame):
         cell = PosterCell(self, self.__poster_of(item),
                           Theme.ellipsize(item.title, Theme.font(*Theme.T_UI), self.poster_size[0], 2),
                           footer=item.footer, badge=item.badge, badge_icon=badge_icon, on_click=on_click,
-                          load_art=lambda: self.__art_of(item))
+                          load_art=lambda: self.__art_of(item), is_adult=item.is_adult)
         # sticky="n" y no "nw": con las columnas repartiéndose el ancho sobrante,
         # dejar la celda centrada en la suya es lo que convierte ese sobrante en
         # huecos iguales en vez de acumularlo entero al final de la fila.

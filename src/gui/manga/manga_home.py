@@ -146,13 +146,13 @@ class MangaHomeView(SidebarButton):
         self.__infos[info.id], self.__records[info.id] = info, record
         seal = seal_of(record)
         kind = " · ".join(part for part in (
-            "+18" if self.__hub.adult_filter.is_adult([info]) else "",
             FORMAT_NAMES.get(info.format or (record.format if record is not None else None), ""),
             self.__catalog.texts.statuses[seal].lower() if seal is not None else "") if part)
         return ReleaseCard(
             key=info.id, title=info.title, kind=kind,
             chapters=tuple(ReleaseChapter(chapter.key, chapter_name(chapter.key), chapter.published_at, chapter.released_at,
-                                          self.__is_new(chapter, record)) for chapter in info.latest_chapters))
+                                          self.__is_new(chapter, record)) for chapter in info.latest_chapters),
+            is_adult=self.__hub.is_marked_adult([info], record))
 
     @staticmethod
     def __is_new(chapter: ChapterInfo, record: Optional[MangaRecord]) -> Optional[bool]:

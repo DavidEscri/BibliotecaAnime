@@ -23,6 +23,7 @@ import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageTk
 
 from gui.animation import HOVER_MS, ZOOM_MS, animator
+from gui.components.adult_sign import cover_sign, sign_place
 from gui.components.cover_motion import zoomed
 from gui.theme import ColorToken, Theme
 
@@ -224,6 +225,17 @@ class CanvasBoard(ctk.CTkFrame):
             tall.paste(image.crop((0, small[1] - corner, width, small[1])), (0, height - corner))
             image = tall
         return image
+
+    def _draw_adult_sign(self, x: int, y: int, cover_width: int, on_right: bool = False) -> None:
+        """Dibuja la señal «+18» en una esquina de arriba de una carátula. Hay que llamarla después de dibujarla.
+
+        :param x: Esquina de arriba a la izquierda de la carátula, en píxeles, y ``cover_width``, su ancho a escala 1.
+        :param on_right: Si va a la derecha, porque a la izquierda ya hay un sello.
+        """
+        side, inset = sign_place(cover_width)
+        left = self._px(cover_width) - self._px(side) - self._px(inset) if on_right else self._px(inset)
+        self._board.create_image(x + left, y + self._px(inset), anchor="nw", image=self._keep(
+            cover_sign(side, self._get_widget_scaling()).cget("light_image")))
 
     # ------------------------------------------------------------------
     # Interacción

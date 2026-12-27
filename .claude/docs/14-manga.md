@@ -238,6 +238,11 @@ Está **oculto por defecto**. Se enseña en «Ajustes» —la primera vez pregun
 | `MangaHub.library()` | No devuelve las ocultas: para las vistas, los contadores, «Inicio» y el refresco, no existen. No se borra nada |
 | `MangaHub.set_shows_adults()` · `MainWindow.set_shows_adults()` | Lo cambian en todas partes. La ficha de una de ellas, su lector o una ficha con enlace para volver a ella llevan a «Inicio» |
 
+- **La señal «+18» va sobre la carátula** (2026-12-27; hasta entonces era texto junto al formato o a los capítulos, y no se veía). El usuario eligió la misma señal de la barra, **dentro del sello de estado**; sin sello, sola, arriba a la izquierda.
+  - **Sale en toda carátula de una obra para adultos**: portada, «Buscar», las cuatro vistas de la biblioteca, «Inicio», la ficha, «Relacionados», «Te puede interesar», el aviso de «ha vuelto», el panel «El manga» de un anime y su búsqueda a mano. Donde no hay carátula no se dice.
+  - 🔴 **Solo con ello a la vista**: oculto no la lleva ninguna. Lo decide `MangaHub.is_marked_adult(infos, record)`; a los componentes les llega un `is_adult` que no sabe de medios.
+  - De una guardada cuentan su `is_adult` **y los sitios en los que está**: la que se guardó con ello oculto también la lleva, aunque no desaparezca al volver a ocultarlo. ✅ 2 ms para 200 obras.
+  - Cómo se dibuja, en [`docs/06 §6`](06-gui-y-vistas.md#la-señal-18-sobre-una-carátula-2026-12-27). Se comprueba con `arnes/gui_marca.py`: `datos`, `fotos` y `raton`.
 - **«Buscar» no dice que haya algo oculto**, pero tampoco que ningún sitio lo tenga: «No ha aparecido…».
 - 🔴 Quien guarde títulos de obras fuera de la biblioteca (un historial, un aviso) tiene que poder olvidarlos: `SheetVisit.is_adult` está por eso.
 - Se comprueba con `arnes/gui_adultos.py`: `manga`, `otra` (con `ARNES_SIGUE=1` y la misma salida), `primera`, `prisa`, `nunca` y `anime`.

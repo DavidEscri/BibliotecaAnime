@@ -10,11 +10,12 @@ Un clic en cualquiera sigue por donde iba. Quien lo coloca comprueba antes que h
 algo que retomar.
 """
 
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, List, Optional, Sequence, Tuple
 
 import customtkinter as ctk
 from PIL import Image, ImageDraw
 
+from gui.components.adult_sign import marked_cover
 from gui.components.cover_motion import zoom_label
 from gui.components.media_icons import item_poster, load_cover, media_icon
 from gui.library_item import LibraryItem, ReadingPlace
@@ -99,9 +100,10 @@ class ContinuePanel(ctk.CTkFrame):
         card.grid_rowconfigure(3, weight=1)
 
         poster = ctk.CTkLabel(card, text="", font=Theme.font(*Theme.T_UI), cursor="hand2",
-                              image=item_poster(self.__hero, Metrics.HERO_POSTER, Metrics.RADIUS_POSTER))
+                              image=self.__cover_of(self.__hero, Metrics.HERO_POSTER, Metrics.RADIUS_POSTER))
         poster.grid(row=0, column=0, rowspan=7, padx=(self.__HERO_PAD, self.__HERO_GAP), pady=self.__HERO_PAD, sticky="n")
-        zoom_label(poster, lambda: load_cover(self.__hero.poster_path), Metrics.RADIUS_POSTER, Theme.CARD)
+        zoom_label(poster, lambda: load_cover(self.__hero.poster_path), Metrics.RADIUS_POSTER, Theme.CARD,
+                   self.__hero.is_adult)
         poster.bind("<Button-1>", lambda _event: self.__on_open(self.__hero.key), add="+")
 
         when = ctk.CTkLabel(card, text=place.when, font=Theme.font(*Theme.T_UI), text_color=Theme.TXT_2, anchor="w", height=18)
@@ -138,6 +140,10 @@ class ContinuePanel(ctk.CTkFrame):
                       hover_color=Theme.CARD_HOVER, text_color=Theme.TXT, border_width=1, border_color=Theme.LINE,
                       command=lambda: self.__on_open(self.__hero.key)).grid(row=0, column=1, padx=(10, 0))
 
+    def __cover_of(self, item: LibraryItem, size: Tuple[int, int], radius: int) -> ctk.CTkImage:
+        """:return: La carátula de una obra, con la señal «+18» si le toca."""
+        return marked_cover(item_poster(item, size, radius), item.is_adult, ctk.ScalingTracker.get_widget_scaling(self))
+
     def __build_side(self, see_all_text: Optional[str], on_see_all: Optional[Callable[[], None]]) -> None:
         side = self.__side_frame = ctk.CTkFrame(self, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         side.grid_columnconfigure(0, weight=1)
@@ -153,7 +159,7 @@ class ContinuePanel(ctk.CTkFrame):
         card.grid_columnconfigure(1, weight=1)
         card.grid_rowconfigure((0, 1), weight=1)
         poster = ctk.CTkLabel(card, text="", font=Theme.font(*Theme.T_UI),
-                              image=item_poster(item, Metrics.HERO_SIDE_POSTER, 6))
+                              image=self.__cover_of(item, Metrics.HERO_SIDE_POSTER, 6))
         poster.grid(row=0, column=0, rowspan=2, padx=14, pady=9)
         title = ctk.CTkLabel(card, text="", font=Theme.font(15, True), text_color=Theme.TXT, anchor="w", height=20)
         title.grid(row=0, column=1, sticky="sw")

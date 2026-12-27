@@ -220,6 +220,19 @@ class MangaHub:
         """:return: True si una obra es alguna de las guardadas que no se enseñan ahora."""
         return bool(self.__hidden.records) and self.__hidden.find(info)[1] is Match.SAME
 
+    def is_marked_adult(self, infos: Sequence[MangaInfo], record: Optional[MangaRecord] = None) -> bool:
+        """Dice si la carátula de una obra lleva la señal «+18». Con ese contenido oculto no la lleva ninguna.
+
+        :param infos: La obra, dada en uno o varios sitios.
+        :param record: Su fila, si está guardada: entonces cuentan también los sitios en los que se sabe que está.
+        """
+        if not self.provider_mgr.includes_adults:
+            return False
+        if record is None:
+            return self.adult_filter.is_adult(infos)
+        links = self.__index.links_by_work.get(record.id, [])
+        return record.is_adult or self.adult_filter.is_adult([*infos, *(link.info for link in links)])
+
     def is_hidden(self, work_id: Optional[int]) -> bool:
         """:return: True si es una obra guardada que no se enseña ahora."""
         return work_id is not None and self.__hidden.get(work_id) is not None

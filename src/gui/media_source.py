@@ -205,6 +205,8 @@ class CatalogItem:
     payload: Any = None
     #: Título de otro resultado que puede ser la misma obra, si hay que preguntarlo.
     doubt: Optional[str] = None
+    #: Si su carátula lleva la señal «+18».
+    is_adult: bool = False
 
 
 @dataclass(frozen=True)

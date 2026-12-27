@@ -16,6 +16,7 @@ import customtkinter as ctk
 from PIL import Image
 
 from gui.animation import FADE_MS, ZOOM_MS, animator
+from gui.components.adult_sign import stamp_cover
 from gui.theme import ColorToken
 from utils.utils import corner_mask
 
@@ -77,13 +78,15 @@ def fade_label(label: ctk.CTkLabel, before: Image.Image, image: ctk.CTkImage,
     animator.run(label, "cover", FADE_MS, _step)
 
 
-def zoom_label(label: ctk.CTkLabel, load_art: Callable[[], Optional[Image.Image]], radius: int, background: ColorToken) -> None:
+def zoom_label(label: ctk.CTkLabel, load_art: Callable[[], Optional[Image.Image]], radius: int, background: ColorToken,
+               is_adult: bool = False) -> None:
     """Hace que la carátula de una etiqueta crezca bajo el ratón.
 
     :param label: Etiqueta cuya imagen ya es la carátula.
     :param load_art: Da la carátula sin reducir, o None si no la hay. Se llama al entrar el ratón.
     :param radius: Radio de sus esquinas.
     :param background: Color que tiene detrás.
+    :param is_adult: Si lleva la señal «+18», que no crece con ella.
     """
     still = label.cget("image")
     size = still.cget("size")
@@ -105,6 +108,8 @@ def zoom_label(label: ctk.CTkLabel, load_art: Callable[[], Optional[Image.Image]
                 scaling = ctk.ScalingTracker.get_widget_scaling(label)
                 pixels = round(size[0] * scaling), round(size[1] * scaling)
                 frame = zoomed(art, pixels, round(radius * scaling), amount, tone)
+                if is_adult:
+                    stamp_cover(frame, scaling)
                 label.configure(image=ctk.CTkImage(frame, frame, size=size))
             else:
                 art = None

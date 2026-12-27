@@ -682,7 +682,7 @@ nunca una copia del fichero.
 | `notice_card.py` | «Ha vuelto …», encima de «Leyendo» | «Viendo» / «Leyendo» |
 | `blurred_popup.py` · `pick_popup.py` · `reader_help.py` | una tarjeta sobre la ventana difuminada, y dos usos suyos | manga |
 | `settings_popup.py` | `SettingsPopup`: los ajustes, otra tarjeta como esas. El tema y el contenido para adultos | `MainWindow` |
-| `adult_sign.py` | `draw_adult_sign()`: la señal «+18», entera, tachada o a medias | `sidebar_foot.py`, `settings_popup.py` |
+| `adult_sign.py` | `draw_adult_sign()`: la señal «+18», entera, tachada o a medias. Sobre una carátula: `sign_place()` (tamaño y esquina según su ancho), `cover_sign()` para un lienzo, y `marked_cover()` y `stamp_cover()` para una etiqueta ([06 §6](06-gui-y-vistas.md)) | `sidebar_foot.py`, `settings_popup.py` y lo que pinta carátulas de manga |
 | `toast.py` | `Toast`: un aviso al pie de la ventana, que puede ofrecer algo. El lector tiene el suyo | `MainWindow` |
 | `sidebar_foot.py` | `SidebarFoot`: «Ajustes», el sol o la luna, que sigue al tema lo cambie quien lo cambie, y la señal «+18» mientras haga falta | `sidebar.py` |
 | `window_cover.py` | `WindowCover.over(ventana)` y `fade_out()`: tapa la ventana con su foto y la desvanece ([06 §9](06-gui-y-vistas.md)) | `MainWindow` |

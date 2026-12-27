@@ -404,7 +404,8 @@ class SearchButton(utilsButtons.SidebarButton):
             badge=self.catalog.texts.statuses[item.status] if item.status is not None else None,
             badge_status=item.status,
             footer=item.footer,
-            data=item.doubt
+            data=item.doubt,
+            is_adult=item.is_adult
         )
 
     def __build_doubt(self, cell: ctk.CTkFrame, item: PosterItem) -> Optional[ctk.CTkFrame]:

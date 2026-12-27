@@ -340,6 +340,21 @@ cambiaría de valor ([regla R12](10-invariantes-y-trampas.md)).
   puede interesar» usa 4 de 216 × 324. **`set_poster(key, imagen)`**: un póster que llega después
   (de un hilo), guardado en PIL para que sobreviva al repintado por cambio de columnas.
 
+### La señal «+18» sobre una carátula *(2026-12-27)*
+Quien pinta una carátula recibe `is_adult`, igual que recibe un título: cuándo es True lo decide el manga ([14 §1.12](14-manga.md)), y en el
+anime no lo es nunca. El dibujo es el de la barra (`adult_sign.py`), 🔴 **siempre en su versión clara**: detrás tiene la carátula y no la aplicación,
+como `BADGE_BG`.
+
+- **Tamaño y esquina** los da `sign_place(ancho)`: 32 px a 8 de la esquina en las normales, 24 a 4 en las de menos de 80, 22 a 2 en las de menos
+  de 40, y 44 a 10 en la de la ficha y en la del panel lateral. Va arriba a la izquierda, que en la ficha es la esquina que deja libre el corazón.
+- **En `PosterCell`, si hay sello, va dentro de él**: 28 px, asomando 4 por la izquierda y con el sello por debajo.
+- **En lo pendiente de «Inicio» va a la derecha**: a la izquierda está «MANGA» (`has_badge`).
+- **En un lienzo** es un elemento más, encima de la carátula: `cover_sign()` en un `PaintedFrame` y `_draw_adult_sign()` en un `CanvasBoard`. No
+  crece al ampliarse la carátula.
+- **En una etiqueta** hay que componerla con la imagen, porque Tk no pone una encima de otra con transparencia: `marked_cover()`, y `stamp_cover()`
+  en cada paso de `zoom_label()`.
+- 🔴 Se dibuja a píxeles de pantalla y no a escala 1: reescalada al 125 %, el número se emborrona.
+
 ### `Pager`
 Dos modos, sin subclase:
 

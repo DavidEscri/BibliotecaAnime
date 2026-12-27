@@ -227,7 +227,8 @@ class MangaLibrarySource(_MangaFace, LibrarySource):
                 statuses=statuses_of(record),
                 rating=record.rating,
                 progress=_progress(record),
-                place=_place(record)
+                place=_place(record),
+                is_adult=self.__hub.is_marked_adult((), record)
             ))
         if missing:
             # Se verán en la siguiente visita: la ruta forma parte de la firma de la vista.
@@ -542,10 +543,9 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
                 footer = chapters_text(record.total_count)
             else:
                 footer = f"Hasta el {chapter_number(work.last_chapter)}" if work.last_chapter else None
-            if self.__hub.adult_filter.is_adult(work.infos):
-                footer = " · ".join(filter(None, ("+18", footer)))
             completed.append(CatalogItem(item.key, record.title if record is not None else item.title,
-                                         self.cover_of(work.infos, record), seal_of(record), footer, work, item.doubt))
+                                         self.cover_of(work.infos, record), seal_of(record), footer, work, item.doubt,
+                                         self.__hub.is_marked_adult(work.infos, record)))
         return completed
 
     def cover_of(self, infos: Sequence[MangaInfo], record: Optional[MangaRecord]) -> Optional[str]:

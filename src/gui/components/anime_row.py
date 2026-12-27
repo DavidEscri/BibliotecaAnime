@@ -33,6 +33,7 @@ from typing import Callable, Optional, Tuple
 
 import customtkinter as ctk
 
+from gui.components.adult_sign import cover_sign, sign_place
 from gui.components.media_icons import item_poster
 from gui.components.painted_frame import PaintedFrame
 from gui.library_item import LibraryItem, Progress
@@ -92,6 +93,7 @@ class _RowBody(PaintedFrame):
         """
         self.__poster: Optional[ctk.CTkImage] = item_poster(item, poster_size, Metrics.RADIUS_CONTROL)
         self.__poster_size = poster_size
+        self.__is_adult = item.is_adult
         # Una sola línea: en una cascada el título compite con el progreso y dos
         # líneas descuadran la fila entera.
         self.__title = Theme.ellipsize(item.title, Theme.font(*Theme.T_ROW), text_width, 1)
@@ -160,7 +162,11 @@ class _RowBody(PaintedFrame):
     # ------------------------------------------------------------------
     def _paint(self, width: int, height: int) -> None:
         poster_width, poster_height = self.__poster_pixels()
-        self._draw_image(self._px(_PAD_X), (height - poster_height) // 2, self.__poster)
+        poster_y = (height - poster_height) // 2
+        self._draw_image(self._px(_PAD_X), poster_y, self.__poster)
+        if self.__is_adult:
+            side, inset = sign_place(self.__poster_size[0])
+            self._draw_image(self._px(_PAD_X + inset), poster_y + self._px(inset), cover_sign(side, self._get_widget_scaling()))
 
         meta_font = self._font_of(Theme.font(*Theme.T_META))
         news_font = self._font_of(Theme.font(Theme.T_META[0], True))

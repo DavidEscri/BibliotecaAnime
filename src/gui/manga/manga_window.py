@@ -12,6 +12,7 @@ lo sabe ``Work``; leer es cosa de ``ReaderHost``.
 
 import webbrowser
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from tkinter import messagebox
 from typing import Dict, List, Optional, Sequence, Set, Tuple
@@ -216,11 +217,12 @@ class MangaSheet:
         self.__refresh()
 
     def __header_state(self) -> tuple:
-        """:return: Lo que otro sitio puede traer después, y obliga a rehacer la cabecera: sinopsis, géneros y si hay carátula."""
+        """:return: Lo que otro sitio puede traer después, y obliga a rehacer la cabecera: sinopsis, géneros, si hay carátula y si lleva
+        la señal «+18»."""
         info, infos = self.__work.info, self.__work.full_infos()
         has_cover = (self.__hub.catalog_source.cover_of(infos, self.__work.record) is not None
                      or any(one.cover_url for one in (info, *infos)))
-        return info.synopsis, tuple(info.genres or ()), has_cover
+        return info.synopsis, tuple(info.genres or ()), has_cover, self.__hub.is_marked_adult(infos, self.__work.record)
 
     def __rebuild_header(self) -> None:
         """Rehace solo la cabecera: la lista de capítulos se queda como está."""
@@ -309,10 +311,11 @@ class MangaSheet:
         """La carátula: la de la biblioteca, la del catálogo o, si no se ha bajado nunca, la que llegue."""
         work, covers, catalog = self.__work, self.__hub.covers, self.__hub.catalog
         infos = work.full_infos()
+        is_adult = self.__hub.is_marked_adult(infos, work.record)
         path = self.__hub.catalog_source.cover_of(infos, work.record)
         if path is not None:
             covers.touch([path])
-            poster = SheetPoster(parent, load_rounded_image(path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER))
+            poster = SheetPoster(parent, load_rounded_image(path, Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER), is_adult=is_adult)
             poster.grid(row=0, column=0, sticky="nw")
             return poster
         source = next((info for info in [work.info, *infos] if info.cover_url and info.provider_id is not None), None)
@@ -327,7 +330,7 @@ class MangaSheet:
             return cover
 
         poster = SheetPoster(parent, cover_placeholder(Metrics.SHEET_POSTER, Metrics.RADIUS_SHEET_POSTER),
-                             _load if source is not None and self.__is_painted_ready else None)
+                             _load if source is not None and self.__is_painted_ready else None, is_adult)
         poster.grid(row=0, column=0, sticky="nw")
         return poster
 
@@ -819,7 +822,8 @@ class MangaSheet:
             record, match = index.find(info)
             status = seal_of(record) if match is Match.SAME else None
             card = RelatedCard(grid, one.title, one.relation, lambda found=info: self.__open_related(found), year=one.year,
-                               status=status, status_text=self.__texts.statuses.get(status), accent=MANGA_ACCENT)
+                               status=status, status_text=self.__texts.statuses.get(status), accent=MANGA_ACCENT,
+                               is_adult=self.__hub.is_marked_adult([replace(info, is_adult=one.is_adult)], record if status is not None else None))
             self.__related_cards[one.id] = card
             cards.append(card)
         width = self.__tabs.winfo_width()
@@ -940,7 +944,7 @@ class MangaSheet:
                     or same_work(work.info, info)[0] is Match.SAME or ProviderRegistry.normalize_title(info.title) in related):
                 continue
             item = CatalogItem(f"{info.provider_id.value}:{info.id}", info.title, status=seal_of(record),
-                               payload=FoundWork((info,)))
+                               payload=FoundWork((info,)), is_adult=self.__hub.is_marked_adult([info], record))
             judged.append((item, Exclusion.FINISHED if record is not None and record.is_finished else None))
         return judged
 
