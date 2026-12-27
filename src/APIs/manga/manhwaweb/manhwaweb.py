@@ -78,7 +78,6 @@ _FORMATS = {"manga": MangaFormat.MANGA, "manhwa": MangaFormat.MANHWA, "manhua": 
             "one_shot": MangaFormat.ONE_SHOT}
 _FORMAT_CODES = {work_format: code for code, work_format in _FORMATS.items()}
 _NOVEL = "novela"
-_MANHWA = "manhwa"
 _NO_COVER = "sin_portada"
 
 _LATEST_CHAPTERS = 3
@@ -100,8 +99,8 @@ class ManhwaWeb(MangaProvider):
     def __init__(self):
         self.__client = SiteClient(API_URL, BROWSER_USER_AGENT, self.REQUEST_SPACING_S,
                                    headers={"Referer": f"{BASE_URL}/", "Accept-Language": "es-ES,es;q=0.9"})
-        #: Los títulos de los manhwa que marca como para adultos, y de qué día es la lista.
-        self.__marked: Tuple[Optional[date], List[Tuple[str, ...]]] = (None, [])
+        #: Los títulos de lo que marca como para adultos, y de qué día es la lista.
+        self.__marked: Tuple[Optional[date], List[Tuple[Tuple[str, ...], bool]]] = (None, [])
 
     # ------------------------------------------------------------------
     # Contrato
@@ -195,36 +194,38 @@ class ManhwaWeb(MangaProvider):
     # ------------------------------------------------------------------
 
     def refresh_marked(self) -> bool:
-        """Recorre su catálogo de manhwa para adultos. Son unas 36 peticiones.
-
-        Solo manhwa: en lo demás la marca abarca también comedias corrientes. Así quedan fuera además las
-        novelas, que se llaman igual que su manga y pueden ser mucho más explícitas.
-        """
+        """Recorre su catálogo para adultos. Son unas 42 peticiones."""
         listed_on, _ = self.__marked
         if listed_on is not None and (date.today() - listed_on).days < _MARKED_DAYS:
             return False
-        titles: List[Tuple[str, ...]] = []
+        marked: List[Tuple[Tuple[str, ...], bool]] = []
+        school = _GENRE_CODES[MangaGenre.ESCOLARES]
         for page in range(_MAX_PAGES):
-            data = self.__catalogue_page(page, MangaOrder.TITLE, kind=_MANHWA, adults=True)
-            titles += [tuple(dict.fromkeys(filter(None, (clean_text(entry["the_real_name"]), clean_text(entry.get("name_esp"))))))
-                       for entry in data["data"] if entry.get("_erotico") == "si" and entry.get("_tipo") == _MANHWA]
+            data = self.__catalogue_page(page, MangaOrder.TITLE, adults=True)
+            # La novela de la que sale un manga se llama igual y puede ser mucho más explícita.
+            marked += [(tuple(dict.fromkeys(filter(None, (clean_text(entry["the_real_name"]), clean_text(entry.get("name_esp")))))),
+                        school in (entry.get("_categoris") or []))
+                       for entry in data["data"] if entry.get("_erotico") == "si" and entry.get("_tipo") != _NOVEL]
             if not data["next"]:
                 break
-        if not titles:
+        if not marked:
             raise SiteError("parse", "su catálogo para adultos no tiene la forma esperada")
-        self.__marked = date.today(), titles
+        self.__marked = date.today(), marked
         return True
 
-    def marked_adults(self) -> List[Tuple[str, ...]]:
+    def marked_adults(self) -> List[Tuple[Tuple[str, ...], bool]]:
         return self.__marked[1]
 
     def export_state(self) -> Optional[dict]:
-        listed_on, titles = self.__marked
-        return {"marked_on": listed_on.isoformat(), "marked": [list(one) for one in titles]} if listed_on is not None else None
+        listed_on, marked = self.__marked
+        return {"marked_on": listed_on.isoformat(), "marked": [[list(titles), in_school] for titles, in_school in marked]} if listed_on is not None else None
 
     def restore_state(self, state: Optional[dict]) -> None:
         try:
-            self.__marked = date.fromisoformat(state["marked_on"]), [tuple(map(str, one)) for one in state["marked"]]
+            marked = [(tuple(titles), in_school) for titles, in_school in state["marked"]]
+            # En el estado de otra versión eran solo los títulos, y faltaban los que no son manhwa: se vuelve a pedir.
+            if all(isinstance(in_school, bool) for _, in_school in marked):
+                self.__marked = date.fromisoformat(state["marked_on"]), marked
         except (KeyError, TypeError, ValueError):
             pass
 

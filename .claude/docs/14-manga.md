@@ -182,7 +182,7 @@ hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar 
 
 🔴 **LeerCapitulo tiene cientos de obras pornográficas marcadas solo como `ecchi` o `smut`**, las mismas etiquetas que llevan obras corrientes. La regla la aprobó el usuario el 2026-12-25 y acierta sus 23 veredictos:
 
-> No se enseña lo que está en el catálogo `smut` o `ecchi` de LeerCapitulo si en AniList hay obras con **ese título exacto**, que no sean novela, y **todas** son `isAdult` y además **coreanas** o con el género **`Hentai`**. Si AniList no la tiene, decide ManhwaWeb: tampoco se enseña si allí es un **manhwa** marcado como para adultos (2026-12-27). Si nadie la tiene, si no hay acuerdo o si aún no se ha preguntado, **se enseña**.
+> No se enseña lo que está en el catálogo `smut` o `ecchi` de LeerCapitulo si en AniList hay obras con **ese título exacto**, que no sean novela, y **todas** son `isAdult` y además **coreanas** o con el género **`Hentai`**. Antes que AniList mandan las marcas de ManhwaWeb y MangaDex (abajo). Si nadie la tiene, si no hay acuerdo o si aún no se ha preguntado, **se enseña**.
 
 | Pieza | Qué hace |
 |---|---|
@@ -190,17 +190,18 @@ hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar 
 | `APIs/metadata/adult_rules.py` | La regla, **pura**: `judge()` y `titles_to_ask()` |
 | `AniListClient.ratings()` · `has_room()` | Pregunta por un título. 🔴 **El puente manda**: quien no tiene prisa espera mientras haya otra pregunta en marcha o queden 8 peticiones o menos en el minuto |
 | `MangaDex.refresh_rated()` · `rated_boys_love()` | Los manhwa *boys' love* con su clasificación. ✅ 2 344 obras en 25 peticiones y 20 s, cada 7 días. Va antes que las sospechosas, o se preguntaría a AniList por ellas |
-| `ManhwaWeb.refresh_marked()` · `marked_adults()` | Los títulos de los manhwa que marca como para adultos. ✅ 1 053 obras en 36 peticiones y 41 s, cada 7 días |
+| `refresh_marked()` · `marked_adults()` | Los títulos de lo que marcan como para adultos ManhwaWeb (sin novelas) y MangaDex (lo que tiene en español). ✅ 1 237 y 836 obras, en 42 y 9 peticiones, cada 7 días |
 | `gui/manga/adult_filter.py` | `AdultFilter`, sin interfaz: un hilo que va averiguando, y `hides()`, que no sale a la red |
 
 - **Orden**: lo que no se enseña nunca (§1.12), lo que se tiene delante, los catálogos de uno en uno, y el resto. Si por el título del listado no aparece, se pide su ficha y se prueba con el original y con uno en letras latinas.
 - **Empieza al llegar la portada del manga**, también la que se adelanta al arrancar (§4.3), o al buscar.
 - ✅ **Lo que cuesta la primera vez**: lo coreano de la portada desaparece a los 40 s y lo japonés, a los 2 min. El resto va a unas 17 obras por minuto: ⚠️ calculado, unas 2 h con la aplicación abierta, que se reparten entre sesiones, y unas 900 fichas de LeerCapitulo.
 - Se guarda en `PROVIDER_STATE` cada 10 respuestas y al cerrar, también el «no está». Eso solo se vuelve a preguntar a los 30 días, y si se tiene delante.
-- 🔴 **AniList manda sobre ManhwaWeb**: 14 de las que descarta están marcadas allí, *100 DAYS* entre ellas, y se enseñan. ✅ Contrastado antes de aplicarlo: ninguna de las que el usuario mandó dejar está marcada en ManhwaWeb, y de las 65 que además tiene MangaDex, ninguna es allí `safe` ni `suggestive` a secas. Decide 65 de las 476 que AniList no conocía.
+- 🔴 **Si ManhwaWeb o MangaDex la marcan como para adultos, se oculta**, diga lo que diga AniList y venga del sitio que venga, aunque LeerCapitulo no sospechara de ella (`marked_adults()`, 2026-12-27). De MangaDex cuenta solo `pornographic`. Hasta ese día mandaba AniList y de ManhwaWeb solo valían los manhwa, y el usuario encontró dos explícitas a la vista: *100 DAYS* y *El Alquimista de Fuego…*. ✅ No choca con ninguna de las que mandó dejar.
+- Una obra que da el propio sitio que marca, sin marca, es otra que se llama igual: se enseña.
+- 🔴 **«100 Days!!» no es «100 DAYS»**: comparar títulos no mira los signos. Para las copias y para los demás sitios se exigen las mismas admiraciones e interrogaciones (`_signs()`); a una sospechosa la confirman igual aunque falte una.
 - 🔴 **El *boys' love* coreano va aparte** (2026-12-27): LeerCapitulo no le pone ni `smut` ni `ecchi`, así que no se miraba. Son sospechosos sus 1 364 manhwa `boys-love`, más los `yaoi`, y **decide MangaDex antes que AniList, en los dos sentidos**: `erotica` y `pornographic` se quitan, `safe` y `suggestive` se enseñan. Si no lo tiene, o hay dos que se llaman igual y no coinciden, la regla de siempre. ✅ Cumple los 21 veredictos del usuario; AniList sola fallaba uno, *Ventham*. MangaDex decide unas 450; el resto espera a AniList, que conoce la mitad. ⚠️ Sin mirar: el *boys' love* que no es manhwa.
 - 🔴 En lo demás `erotica` sigue sin contar: la llevan obras como Berserk (§1.4).
-- 🔴 **De ManhwaWeb solo valen los manhwa**: en el resto marca también comedias *ecchi* corrientes. ✅ Con todo decidiría cinco más, y una era un manga que el usuario estaba leyendo.
 - Tres fallos seguidos lo paran 10 minutos. Mientras, todo se enseña.
 - 🔴 **Estas se filtran al pintar, no en el proveedor ni en `MangaCatalog`**: `Feed` viene entera, porque el refresco de la biblioteca deduce de ella qué no ha cambiado, y `find_in_site()` tiene que encontrar una guardada que cambie de id. Por eso no lanza `AdultContentError`: **la que se guardó con ello oculto se abre, se refresca y se lee igual**, aunque no salga en la portada ni en «Buscar».
 - **Las copias de LeerCapitulo también** (2026-12-27): repite obras con otro id, casi siempre sin `smut` ni `ecchi`, y se tapaba una y se veía la otra. Vale el título, con `same_work()`; una copia que también es sospechosa se queda con lo que se haya averiguado de ella y, mientras no se sepa, sigue a la otra. ✅ Buscadas las 464 confirmadas: 34 parejas, comparadas ficha a ficha, y ninguna falsa.
@@ -583,7 +584,7 @@ Hasta el 2026-12-27 quien no entraba no pagaba nada. El usuario decidió cambiar
 
 - ✅ **Con red y sin haberlo abierto nunca**: la portada está a los 25 s de arrancar y todo lo que no se enseña nunca, a los 44. Entrar entonces son 0,4 s, y no unos 20; enseñar lo +18, 1,6 s. Si se entra a medias, se espera solo lo que falte.
 - ✅ El arranque no cambia (0,6 s hasta «Inicio») y el mayor hueco del bucle mientras se prepara es de 34 ms.
-- 🔴 **Lo paga también quien solo ve anime**: ✅ 54 peticiones pequeñas en el primer minuto y 6 MB; ⚠️ calculado, el resto de las listas (147 a LeerCapitulo, 36 a ManhwaWeb y 25 a MangaDex) y unas 3 h de preguntas a AniList, repartidas entre sesiones. Está dicho en `LEEME.txt` y en el `README.md`.
+- 🔴 **Lo paga también quien solo ve anime**: ✅ 54 peticiones pequeñas en el primer minuto y 6 MB; ⚠️ calculado, el resto de las listas (147 a LeerCapitulo, 42 a ManhwaWeb y 34 a MangaDex) y unas 3 h de preguntas a AniList, repartidas entre sesiones. Está dicho en `LEEME.txt` y en el `README.md`.
 - No cambia nada de lo que se ve, y sin conexión lo intenta una vez y lo deja.
 - `BIBLIOTECA_MANGA=0` sigue sin cargar, crear ni pedir nada.
 - Se comprueba con `arnes/gui_adelanto.py`: `nunca`, `mangas`, `apagado` y `sinred`, a la vez; `tiempos`, solo, y `real`, con red. 🔴 En las demás pruebas está apagado (`app_manga.montar(adelanta=…)`): se cruzaría con lo que miden.

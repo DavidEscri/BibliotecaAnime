@@ -235,10 +235,10 @@ class MangaProvider(ProviderBase, ABC):
         """
         return False
 
-    def marked_adults(self) -> List[Tuple[str, ...]]:
-        """Los títulos de cada obra que el sitio marca como para adultos y en las que es de fiar. No sale a la red.
+    def marked_adults(self) -> List[Tuple[Tuple[str, ...], bool]]:
+        """Los títulos de cada obra que el sitio marca como para adultos y si pasa en un centro de estudios. No sale a la red.
 
-        Sirven para decidir las sospechosas de otro sitio; las suyas ya no las da.
+        Sirven para reconocerlas en los demás sitios; las suyas ya no las da.
         """
         return []
 

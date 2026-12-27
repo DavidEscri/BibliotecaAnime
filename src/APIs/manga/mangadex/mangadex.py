@@ -156,6 +156,9 @@ class MangaDex(MangaProvider):
         #: Los manhwa «boys' love»: sus títulos, si es para adultos y si pasa en un centro de estudios. Y de qué día es la lista.
         self.__rated: List[Tuple[Tuple[str, ...], bool, bool]] = []
         self.__rated_on: Optional[date] = None
+        #: Lo que marca como para adultos y tiene en español: sus títulos y si pasa en un centro de estudios.
+        self.__marked: List[Tuple[Tuple[str, ...], bool]] = []
+        self.__marked_on: Optional[date] = None
 
     # ------------------------------------------------------------------
     # Contrato
@@ -351,6 +354,28 @@ class MangaDex(MangaProvider):
             self.__rated, self.__rated_on = rated, date.today()
         return True
 
+    def refresh_marked(self) -> bool:
+        """Solo lo que tiene en español: lo demás son miles. Son unas 9 peticiones."""
+        if self.__marked_on is not None and (date.today() - self.__marked_on).days < _BARRED_DAYS:
+            return False
+        marked: List[Tuple[Tuple[str, ...], bool]] = []
+        for offset in range(0, _MAX_OFFSET, _BARRED_SIZE):
+            data = self.__json("/manga", {"contentRating[]": _ADULT_RATING, "availableTranslatedLanguage[]": _SPANISH, "order[createdAt]": "asc",
+                                          "limit": _BARRED_SIZE, "offset": offset})
+            marked += [(self.__latin_titles(self.__work(entry)), any(tag["id"] == _SCHOOL_TAG for tag in entry["attributes"]["tags"]))
+                       for entry in data["data"]]
+            if not self.__has_more(data):
+                break
+        if not marked:
+            raise SiteError("parse", "su lista de obras para adultos no tiene la forma esperada")
+        with self.__barred_lock:
+            self.__marked, self.__marked_on = marked, date.today()
+        return True
+
+    def marked_adults(self) -> List[Tuple[Tuple[str, ...], bool]]:
+        with self.__barred_lock:
+            return list(self.__marked)
+
     def rated_boys_love(self) -> List[Tuple[Tuple[str, ...], bool, bool]]:
         with self.__barred_lock:
             return list(self.__rated)
@@ -368,9 +393,11 @@ class MangaDex(MangaProvider):
 
     def export_state(self) -> Optional[dict]:
         with self.__barred_lock:
-            if self.__barred_on is None and self.__rated_on is None:
+            if self.__barred_on is None and self.__rated_on is None and self.__marked_on is None:
                 return None
             return {"barred_on": self.__barred_on.isoformat() if self.__barred_on is not None else None,
+                    "marked_on": self.__marked_on.isoformat() if self.__marked_on is not None else None,
+                    "marked": [[list(titles), in_school] for titles, in_school in self.__marked],
                     "rated_on": self.__rated_on.isoformat() if self.__rated_on is not None else None,
                     "rated": [[list(titles), is_adult, in_school] for titles, is_adult, in_school in self.__rated],
                     "barred": {manga_id: [list(one.titles), one.anilist_id, one.is_adult] for manga_id, one in self.__barred.items()}}
@@ -388,6 +415,13 @@ class MangaDex(MangaProvider):
             rated = [(tuple(titles), bool(is_adult), bool(in_school)) for titles, is_adult, in_school in state["rated"]]
             with self.__barred_lock:
                 self.__rated, self.__rated_on = rated, day
+        except (KeyError, TypeError, ValueError):
+            pass
+        try:
+            day = date.fromisoformat(state["marked_on"])
+            marked = [(tuple(titles), bool(in_school)) for titles, in_school in state["marked"]]
+            with self.__barred_lock:
+                self.__marked, self.__marked_on = marked, day
         except (KeyError, TypeError, ValueError):
             pass
 

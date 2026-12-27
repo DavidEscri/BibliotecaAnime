@@ -8,8 +8,8 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 
 Servicio sin interfaz. Las que no se enseñan nunca las dicen dos sitios y se reconocen por su
 título en todos, porque los demás no las distinguen. De las que son para adultos, unas las marca
-su sitio. Otras solo las insinúa: da las sospechosas y AniList dice cuáles lo son, o si no las
-conoce, otro sitio que las marque. Son muchas, así que se pregunta en segundo plano, primero por las
+su sitio, y vale para los demás. Otras solo las insinúa: da las sospechosas y, si no las marca
+otro sitio, AniList dice cuáles lo son. Son muchas, así que se pregunta en segundo plano, primero por las
 que se tienen delante, y lo averiguado se guarda para seguir otro día. Mientras no se sepa, una
 sospechosa se enseña.
 
@@ -36,6 +36,11 @@ from utils.threads import start_thread
 
 #: Una obra en un sitio.
 _Key = Tuple[MangaProviderId, str]
+
+
+def _signs(title: str) -> List[str]:
+    """:return: Las admiraciones e interrogaciones de un título, que comparar títulos no mira: «100 Days!!» no es «100 DAYS»."""
+    return sorted(char for char in title if char in "!?")
 
 
 class AdultFilter:
@@ -73,10 +78,11 @@ class AdultFilter:
         self.__barred: Dict[str, List[MangaInfo]] = {}
         #: Las que algún sitio marca como para adultos, por cada uno de sus títulos.
         self.__marked: Dict[str, List[MangaInfo]] = {}
+        self.__marking_sites: Set[MangaProviderId] = set()
         #: Los manhwa «boys' love» que otro sitio tiene clasificados, por título: los que son para adultos y los que no.
         self.__rated: Dict[bool, Dict[str, List[MangaInfo]]] = {True: {}, False: {}}
-        #: De los que son para adultos, los que pasan en un centro de estudios.
-        self.__rated_schools: Dict[str, List[MangaInfo]] = {}
+        #: De todas esas, las que pasan en un centro de estudios.
+        self.__schools: Dict[str, List[MangaInfo]] = {}
         #: Las que han fallado en esta sesión: no se insiste.
         self.__skipped: Set[_Key] = set()
         self.__unsaved: int = 0
@@ -125,13 +131,21 @@ class AdultFilter:
         known = [suspects[key] for key in self.__sites_of(infos) if key in suspects]
         if any(one.is_among_adults for one in known):
             return False
-        return any(one.in_school and one.is_adult for one in known) or any(self.__is_in(self.__rated_schools, info) for info in infos)
+        return any(one.in_school and one.is_adult for one in known) or any(self.__is_in(self.__schools, info) for info in infos)
 
     @staticmethod
-    def __is_in(by_title: Dict[str, List[MangaInfo]], info: MangaInfo) -> bool:
-        """:return: True si una obra es alguna de las que hay en un índice por título."""
-        return any(same_work(info, other)[0] is Match.SAME for title in (info.title, *(info.alt_titles or []))
-                   for other in by_title.get(ProviderRegistry.normalize_title(title), ()))
+    def __is_in(by_title: Dict[str, List[MangaInfo]], info: MangaInfo, same_signs: bool = False) -> bool:
+        """Busca una obra en un índice por título.
+
+        :param same_signs: Exige las mismas admiraciones e interrogaciones. Para cuando el título es lo único que hay:
+            muchas se llaman casi igual.
+        :return: True si es alguna de las que hay.
+        """
+        normalize = ProviderRegistry.normalize_title
+        return any(same_work(info, other)[0] is Match.SAME
+                   and (not same_signs or any(normalize(one) == normalize(title) and _signs(one) == _signs(title)
+                                              for one in (other.title, *(other.alt_titles or []))))
+                   for title in (info.title, *(info.alt_titles or [])) for other in by_title.get(normalize(title), ()))
 
     @staticmethod
     def __index(works: Iterable[MangaInfo]) -> Dict[str, List[MangaInfo]]:
@@ -143,11 +157,16 @@ class AdultFilter:
         return by_title
 
     def is_adult(self, infos: Sequence[MangaInfo]) -> bool:
-        """:return: True si se sabe que una obra es para adultos: la marca un sitio o lo ha confirmado AniList."""
+        """:return: True si se sabe que una obra es para adultos: la marca un sitio, aunque no sea de donde viene, o lo ha confirmado AniList."""
         suspects = self.__suspects
-        return any(info.is_adult for info in infos) or any(
+        return any(info.is_adult for info in infos) or self.__is_marked(infos) or any(
             suspects[key].is_adult if key in suspects else self.__provider_mgr.get(key[0]).is_known_adult(key[1])
             for key in self.__sites_of(infos))
+
+    def __is_marked(self, infos: Sequence[MangaInfo]) -> bool:
+        """:return: True si la marca un sitio de los que marcan. No, si viene de uno de ellos sin marca: entonces es otra que se llama igual."""
+        return (not any(info.provider_id in self.__marking_sites for info in infos)
+                and any(self.__is_in(self.__marked, info, same_signs=True) for info in infos))
 
     def __sites_of(self, infos: Sequence[MangaInfo]) -> List[_Key]:
         """:return: Dónde está una obra: los sitios que se dan y, si alguna sospechosa es ella, también esa."""
@@ -195,7 +214,7 @@ class AdultFilter:
             return [key]
         # Si de ella no se sabe aún nada, vale lo que se sepa de su copia.
         same_title = self.__by_title.get(ProviderRegistry.normalize_title(info.title), [])
-        copies = [other for other in same_title if other in suspects and other != key
+        copies = [other for other in same_title if other in suspects and other != key and _signs(suspects[other].title) == _signs(info.title)
                   and same_work(info, MangaInfo(other[1], suspects[other].title, ""))[0] is Match.SAME]
         return [key, *copies] if key in suspects else copies
 
@@ -251,8 +270,11 @@ class AdultFilter:
                 self.__post(self.__notify)
             return not self.__must_stop(finish=True)
         # La clasificación, antes que las sospechosas: si no, se preguntaría a AniList por las que ella decide mejor.
-        if (self.__refresh_lists("refresh_rated", self.__read_rated) or self.__refresh_lists("refresh_suspects", self.__read_suspects)
-                or self.__refresh_lists("refresh_marked", self.__read_marked)):
+        if self.__refresh_lists("refresh_rated", self.__read_rated) or self.__refresh_lists("refresh_suspects", self.__read_suspects):
+            return True
+        if self.__refresh_lists("refresh_marked", self.__read_marked):
+            # Puede haber alguna a la vista que no fuera ni sospechosa.
+            self.__post(self.__notify)
             return True
         if self.__settle_unknown():
             self.__post(self.__notify)
@@ -344,17 +366,27 @@ class AdultFilter:
 
     def __read_marked(self) -> None:
         """Vuelve a leer las que algún sitio marca como para adultos."""
-        self.__marked = self.__index(MangaInfo("", titles[0], "", alt_titles=list(titles[1:]), provider_id=provider_id)
-                                     for provider_id in self.__provider_mgr.list_providers()
-                                     for titles in self.__provider_mgr.get(provider_id).marked_adults() if titles)
+        marked = [MangaInfo("", titles[0], "", alt_titles=list(titles[1:]), provider_id=provider_id)
+                  for provider_id in self.__provider_mgr.list_providers()
+                  for titles, _ in self.__provider_mgr.get(provider_id).marked_adults() if titles]
+        self.__marked, self.__marking_sites = self.__index(marked), {info.provider_id for info in marked}
+        self.__read_schools()
+
+    def __read_schools(self) -> None:
+        """Vuelve a leer cuáles de las que algún sitio da por explícitas pasan en un centro de estudios."""
+        providers = [self.__provider_mgr.get(provider_id) for provider_id in self.__provider_mgr.list_providers()]
+        self.__schools = self.__index(
+            MangaInfo("", titles[0], "", alt_titles=list(titles[1:])) for provider in providers for titles, in_school in
+            [*provider.marked_adults(), *((titles, is_adult and in_school) for titles, is_adult, in_school in provider.rated_boys_love())]
+            if titles and in_school)
 
     def __read_rated(self) -> None:
         """Vuelve a leer los manhwa «boys' love» clasificados."""
-        rated = [(MangaInfo("", titles[0], "", alt_titles=list(titles[1:]), provider_id=provider_id), is_adult, in_school)
+        rated = [(MangaInfo("", titles[0], "", alt_titles=list(titles[1:]), provider_id=provider_id), is_adult)
                  for provider_id in self.__provider_mgr.list_providers()
-                 for titles, is_adult, in_school in self.__provider_mgr.get(provider_id).rated_boys_love() if titles]
-        self.__rated = {which: self.__index(info for info, is_adult, _ in rated if is_adult is which) for which in (True, False)}
-        self.__rated_schools = self.__index(info for info, is_adult, in_school in rated if is_adult and in_school)
+                 for titles, is_adult, _ in self.__provider_mgr.get(provider_id).rated_boys_love() if titles]
+        self.__rated = {which: self.__index(info for info, is_adult in rated if is_adult is which) for which in (True, False)}
+        self.__read_schools()
 
     def __settle_school(self) -> bool:
         """Pregunta por el reparto de la primera explícita que pase en un centro de estudios y de la que no se sepa. Sale a la red.
@@ -362,7 +394,7 @@ class AdultFilter:
         :return: True si había alguna.
         """
         key = next((key for key, one in self.__suspects.items() if one.is_adult and one.is_among_adults is None and key not in self.__skipped
-                    and (one.in_school or self.__is_in(self.__rated_schools, MangaInfo(key[1], one.title, "")))), None)
+                    and (one.in_school or self.__is_in(self.__schools, MangaInfo(key[1], one.title, "")))), None)
         if key is None:
             return False
         title = self.__suspects[key].title
@@ -385,32 +417,32 @@ class AdultFilter:
         return True
 
     def __rating_of(self, key: _Key) -> Optional[bool]:
-        """:return: Si otro sitio tiene clasificada una sospechosa «boys' love» como para adultos; None si no la tiene o no es de ese
-        género, o si hay dos que se llaman así y no coinciden.
+        """Lo que se sabe de una sospechosa por otro sitio, que manda sobre AniList.
+
+        :return: True si alguno la marca como para adultos. De las «boys' love», además, lo que diga quien las tiene
+            clasificadas. None si no se sabe, o si hay dos que se llaman así y no coinciden.
         """
         suspect = self.__suspects[key]
+        info = MangaInfo(key[1], suspect.title, "")
+        if self.__is_in(self.__marked, info):
+            return True
         if not suspect.is_boys_love:
             return None
-        info = MangaInfo(key[1], suspect.title, "")
         is_adult, is_clean = self.__is_in(self.__rated[True], info), self.__is_in(self.__rated[False], info)
         return is_adult if is_adult is not is_clean else None
 
     def __settle_unknown(self) -> bool:
-        """Decide sin salir a la red las sospechosas de las que ya se sabe algo por otro sitio.
-
-        Son las «boys' love» que tenga clasificadas, se haya preguntado a AniList o no, y las que AniList no conocía y marca.
+        """Decide sin salir a la red las sospechosas de las que ya se sabe algo por otro sitio, se haya preguntado a AniList o no.
 
         :return: True si ha cambiado alguna.
         """
         found: Dict[_Key, bool] = {}
         for key, suspect in self.__suspects.items():
-            if suspect.is_adult is not None:
+            if suspect.is_adult:
                 continue
             rating = self.__rating_of(key)
-            if rating is not None:
+            if rating is not None and rating is not suspect.is_adult:
                 found[key] = rating
-            elif suspect.checked_at is not None and self.__is_in(self.__marked, MangaInfo(key[1], suspect.title, "")):
-                found[key] = True
         for key, is_adult in found.items():
             self.__settle(key, is_adult)
         # Pueden ser cientos: se guardan de una vez.
@@ -463,7 +495,7 @@ class AdultFilter:
     def __ask_about(self, provider_id: MangaProviderId, manga_id: str, title: str) -> AdultVerdict:
         """Pregunta por el título del listado y, si así no aparece, por los demás que da su ficha.
 
-        Lo que diga AniList manda; si no la conoce por ninguno, vale que otro sitio la marque.
+        Con los títulos de la ficha delante se mira otra vez si la marca otro sitio, que manda sobre AniList.
         """
         verdict = judge([title], self.__ratings(title))
         if verdict is not AdultVerdict.UNKNOWN:
@@ -474,11 +506,13 @@ class AdultFilter:
         if not answer.ok:
             return verdict
         titles = [title, answer.value.title, *(answer.value.alt_titles or [])]
+        if self.__is_in(self.__marked, MangaInfo(manga_id, title, "", alt_titles=titles)):
+            return AdultVerdict.ADULT
         for other in titles_to_ask(title, titles):
             verdict = judge(titles, self.__ratings(other))
             if verdict is not AdultVerdict.UNKNOWN:
                 return verdict
-        return AdultVerdict.ADULT if self.__is_in(self.__marked, MangaInfo(manga_id, title, "", alt_titles=titles)) else verdict
+        return verdict
 
     def __ratings(self, title: str):
         self.__wait_for_room()
