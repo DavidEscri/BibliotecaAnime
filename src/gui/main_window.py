@@ -54,7 +54,7 @@ from gui.start_view import StartView
 from gui.theme import ANIME_ACCENT, MANGA_ACCENT, Metrics, Theme
 
 from utils.buttons.utilsButtons import SidebarButton
-from utils.threads import start_thread
+from utils.threads import collect_only_on_tk, start_thread
 from utils.utils import get_resource_path, download_animes_poster
 
 
@@ -131,6 +131,7 @@ class MainWindow(ctk.CTk):
         self.__shows_adults: bool = MANGA_ENABLED and self.user_persistence.get_shows_adults()
         self.__toast: Optional[Toast] = None
         super().__init__()
+        collect_only_on_tk(self)
         self.__config_main_window()
         self.__config_main_frames()
 

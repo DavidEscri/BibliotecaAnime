@@ -199,9 +199,9 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
   conexión. Gana quien pide varias cosas seguidas —precarga, refresco, el pool de pósters—; un hilo
   de una sola petición abre la suya como antes. ⚠️ **Donde hagan falta cookies no sirve**: la ficha
   de JKAnime sigue con su `Session` propia para el CSRF ([`docs/07 §1c`](docs/07-concurrencia-e-hilos.md)).
-- 🔴 **Desde el hilo de Tk, los hilos se lanzan con `start_thread()`** (`utils/threads.py`, 2026-12-24),
-  nunca con `threading.Thread(...).start()`: si el recolector suelta la imagen de un widget destruido
-  en el hilo que está arrancando, **la aplicación se congela** ([regla R28](docs/10-invariantes-y-trampas.md)).
+- 🔴 **El recolector de basura solo actúa en el hilo de Tk** (`collect_only_on_tk()`, `utils/threads.py`, 2026-12-28): si
+  suelta la imagen de un widget destruido en otro hilo al que Tk esté esperando, **la aplicación se congela**. No se activa
+  `gc` ni se llama a `gc.collect()` desde un hilo, y los hilos se lanzan con `start_thread()` ([regla R28](docs/10-invariantes-y-trampas.md)).
 - Para reprogramar trabajo en el hilo de UI, usar `self.after(delay, callback)`.
 - ⚠️ **El `time.sleep(0.1)` tras `clear_frame()` desapareció de las seis vistas.** Solo estaba para que
   `winfo_width()` no valiera 1 al calcular columnas; con rejillas de número fijo no se mide nada. **No

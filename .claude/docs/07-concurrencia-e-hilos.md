@@ -155,9 +155,12 @@ bloquean los dos**, sin error y con la CPU a 0.
 2026-10-29 (B18) no queda ninguno sin ella; uno nuevo sin `font=` reabre el riesgo.
 
 *(2026-12-24, 0.5.3)* **Con las imágenes pasa lo mismo, y ahí no hay `font=` que valga**: el
-`CTkImage` de un widget destruido suelta su `PhotoImage` donde actúe el recolector. Los hilos de
-§1 se lanzan con `start_thread()` y el de mpv se crea dentro de `collector_paused()`
-([regla R28](10-invariantes-y-trampas.md)).
+`CTkImage` de un widget destruido suelta su `PhotoImage` donde actúe el recolector.
+
+*(2026-12-28)* **Y no solo al arrancar un hilo**: también si Tk espera un cerrojo que tiene el hilo donde actúa el
+recolector. Por eso el automático está apagado y recoge el hilo de Tk, cada 200 ms y con los umbrales de Python
+([regla R28](10-invariantes-y-trampas.md)). ✅ Las mismas 40 rondas de vistas y fichas, antes y después: igual de tiempo, de
+CPU y de memoria (154 y 156 MB), y la pausa más larga del recolector baja de 378 a 33 ms.
 
 ### 1f. Cargar libmpv: fuera del hilo de Tk, y aun así no del todo aislado 🔴 *(2026-10-30)*
 

@@ -43,7 +43,7 @@ de un capítulo es su número normalizado (§1.5); una *tira*, un capítulo que 
 | `APIs/common/manga_provider_mgr.py` | El contrato `MangaProvider` y `MangaProviderManager.ask()` |
 | `utils/site_client.py` | `SiteClient`: turno, espacio entre peticiones, `timeout` y fallos con nombre |
 | `APIs/manga/<sitio>/` | Los seis proveedores, en su orden de preferencia: `leercapitulo`, `manhwaweb`, `heavenmanga`, `mangadex`, `inmanga` y `animebbg` |
-| `utils/threads.py` | `start_thread()`: lanzar un hilo desde el de Tk sin que se congelen los dos (§1.9) |
+| `utils/threads.py` | `start_thread()`, y el recolector de basura solo en el hilo de Tk, para que no se congelen los dos (§1.9) |
 
 **No hay *fallback***, al revés que en el anime. Una obra se busca en todos los sitios y se junta, así que `ask()` pregunta a uno y devuelve un `Answer`:
 
@@ -170,7 +170,8 @@ Si dice que un id ya no existe, `MangaCatalog.refresh_in_site()` busca la obra p
 ### 1.9 · Lanzar hilos
 
 🔴 Con `start_thread()`, nunca con `Thread().start()` ([regla R28](10-invariantes-y-trampas.md)). Se descubrió aquí: con seis
-hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar de portada.
+hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar de portada. Desde el 2026-12-28 lo evita que el
+recolector solo actúe en el hilo de Tk.
 
 ### 1.10 · Añadir un sitio
 

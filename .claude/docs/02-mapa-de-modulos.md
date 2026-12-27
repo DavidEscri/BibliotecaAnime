@@ -562,8 +562,8 @@ para calcular su firma al entrar ([03 §18](03-flujos-de-ejecucion.md)); costaba
 
 ## `src/utils/threads.py` *(2026-12-24)*
 
-`start_thread(target, *args, daemon=True, name=None)`: lanza un hilo sin que el recolector actúe mientras
-arranca. `collector_paused()`: lo mismo para un bloque de código ajeno. Solo stdlib. Por qué hace falta:
+`collect_only_on_tk(window)`: apaga el recolector automático y lo pasa al hilo de Tk; la llama `MainWindow` al crearse.
+`start_thread(target, *args, daemon=True, name=None)`: lanza un hilo. Solo stdlib. Por qué hace falta:
 [regla R28](10-invariantes-y-trampas.md).
 
 ## `src/utils/site_client.py` y `src/utils/covers.py` *(0.6.0)*

@@ -1143,15 +1143,18 @@ recalcula el alto de lo que no se ve: la ficha salía **en blanco** hasta subir 
 relacionado desde el final de «One Piece»). `show_view()` y `display_anime_info()` hacen
 `yview_moveto(0)` antes de construir; quien abre por un episodio se desplaza después.
 
-### R28. Desde el hilo de Tk, los hilos se lanzan con `start_thread()`
+### R28. El recolector de basura solo actúa en el hilo de Tk
 
 La misma causa que R20, y `font=` no la evita: **todo widget de CustomTkinter con imagen** queda en un
-ciclo al destruirse. Si el recolector suelta su `PhotoImage` en el hilo que está arrancando, ese hilo
-espera a Tk y Tk, dentro de `Thread.start()`, a que arranque: la aplicación se congela sin error.
-`start_thread()` (`utils/threads.py`) no deja actuar al recolector ese instante; `collector_paused()`
-es para código ajeno que lanza un hilo por dentro, como `mpv.MPV()`. ✅ Provocada la coincidencia, la
-0.5.2 se congelaba al abrir la segunda o la tercera ficha; sin provocarla, 0 veces en 111. Se comprueba
-con `git grep "threading.Thread(" -- src`: solo debe salir `threads.py`.
+ciclo al destruirse. Si el recolector suelta su `PhotoImage` en otro hilo, ese hilo espera a Tk; y si Tk
+espera a su vez a ese hilo —a que arranque, o a que suelte un cerrojo—, la aplicación se congela sin error y con la CPU a 0.
+Lo evita `collect_only_on_tk()` (`utils/threads.py`), que `MainWindow` llama nada más crearse: **no actives `gc` ni
+llames a `gc.collect()` desde otro hilo**. ✅ Pasó el 2026-12-28 en una sesión real: el filtro +18 guardaba con el
+cerrojo de LeerCapitulo cogido y Tk lo esperaba. Provocándolo, antes se congelaba 2 de 2 veces; ahora, 0 de 2.
+
+Lo que esto no cubre: que otro hilo tenga la **última** referencia a una imagen ya pintada. Las imágenes se sueltan en
+el de Tk. Los hilos se siguen lanzando con `start_thread()`, para que haya un solo sitio donde cambiar cómo se hace:
+`git grep "threading.Thread(" -- src` solo debe dar `threads.py`.
 
 ### R29. Lo que llega de un hilo no se pinta en el otro medio
 
