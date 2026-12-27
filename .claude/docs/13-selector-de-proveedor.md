@@ -10,23 +10,15 @@
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
-> **Para futuras sesiones**: el tema del selector está **cerrado**, y desde el 2026-08-16 también la
-> columna que quedaba pendiente. Lo que queda vivo de este documento es:
->
-> - **[§14](#14-fase-8--la-columna-provider_id-2026-08-16)** — qué hace hoy la aplicación al abrir un
->   anime guardado, y las tres funcionalidades que la columna trajo con ella.
-> - **[§12](#12-fase-7--el-pin-de-proveedor-predeterminado)** — cómo funciona el pin y el **orden de
->   prioridad**, hoy implementado en `MainWindow.provider_for_saved_anime()`.
-> - [§3 Decisiones de diseño](#3-decisiones-de-diseño) para no re-litigar lo ya decidido, y
->   [§9](#9-verificación) para saber **qué está verificado y qué no**.
+> **Para futuras sesiones**: el tema del selector está **cerrado**, columna incluida. Lo que hace hoy la aplicación está en
+> §4, §6, §8, [§12](#12-fase-7--el-pin-de-proveedor-predeterminado) (el pin) y
+> [§14](#14-fase-8--la-columna-provider_id-2026-08-16) (abrir un anime guardado); el porqué, en §1, §2 y
+> [§3](#3-decisiones-de-diseño), para no volver a discutir lo decidido.
 >
 > Lo más importante que dejó esta tarea son tres invariantes:
 > **[trampa 13](10-invariantes-y-trampas.md)** (dos identidades del anime en la ficha — la única que
 > se ha llegado a reintroducir), **[regla R6](10-invariantes-y-trampas.md)** (buscar la biblioteca por slug) y
 > **[trampa 15](10-invariantes-y-trampas.md)** (reapuntar una fila puede duplicarla).
->
-> ⚠️ **§1, §2, §5, §7, §9, §11 y «Qué se tocó» de §12 son el registro de una tarea cerrada**: hablan en presente del código
-> de entonces, y citan símbolos que ya no existen. Lo que hace hoy la aplicación está en §4, §6, §8, §12 y §14.
 
 ---
 
@@ -69,7 +61,7 @@ Consecuencia: **el mismo anime puede tener un `id` distinto en cada proveedor.**
 
 - **Cambiar el proveedor predeterminado no basta con llamar a `set_default()`.** Todos los animes ya
   guardados llevan el slug del proveedor que los sirvió. Al pinchar uno, las vistas de estado hacen
-  `get_anime_info(anime_record.anime_id)` (📖 los 6 puntos de clic de [§5](#5-cambios-por-fichero)), que
+  `get_anime_info(anime_record.anime_id)`, que
   con el proveedor nuevo **no resolvería**.
   → **Lo salva el fallback**: `call_with_fallback` reintenta con el resto de proveedores registrados,
   así que el clic sigue funcionando a costa de una petición HTTP fallida (~1-3 s ⚠️). Por eso
@@ -373,30 +365,6 @@ el predeterminado de código (AnimeAV1). Una preferencia perdida no puede impedi
 
 ---
 
-## 5. Cambios por fichero
-
-| Fichero | Cambio | Fase |
-|---|---|---|
-| **`dataPersistence/userPersistence.py`** | Módulo completo: `UserSettingField`, `UserSettingKey`, `UserSetting`, `UserPersistence`, `UserPersistenceSingleton` | 1 |
-| **`APIs/common/animeProviderMgr.py`** | `get_provider_name()`, `get_provider_names()` (`{id: PROVIDER_NAME}` para poblar los desplegables), `get_anime_info_with_provider()` (expone el `provider_id` que `call_with_fallback` ya devuelve y los wrappers tiraban), `resolve_anime_in_provider()` ([D6](#d6--resolución-cross-provider-por-búsqueda-de-título--similitud)). Corregir de paso el docstring **D2** de [12 §3](12-deuda-tecnica-y-roadmap.md) (el ejemplo pone AnimeFLV por defecto; el código real usa AnimeAV1) | 1-2 |
-| **`gui/main_window.py`** | `UserPersistence` en `__init__` + aplicar preferencia ([D7](#d7--la-preferencia-se-lee-de-forma-síncrona-en-mainwindow__init__)); desplegable en `load_sidebar_buttons()`; `change_anime_provider_event()`; recarga de recientes ([D8](#d8--al-cambiar-el-predeterminado-se-recarga-la-lista-de-recientes)); **borrar los TODO** | 3 |
-| **`gui/anime_window.py`** | `__init__(…, provider_id=None)`; identidad doble ([D5](#d5--identidad-de-visualización-vs-identidad-de-persistencia)); desplegable en la ficha; `provider_id=…, strict=True` en `get_anime_episode_servers` — **hoy usa el predeterminado global, que es un bug latente en cuanto exista el selector**; todas las llamadas a BD y a los helpers de póster pasan a la identidad de persistencia | 4 |
-| **`gui/sidebarButtons/recentAnimes/recentAnimes.py`** | `get_anime_info_with_provider`, propagar `provider_id` al viewer | 5 |
-| **`gui/sidebarButtons/favouriteAnimes/favouriteAnimes.py`** | ídem | 5 |
-| **`gui/sidebarButtons/finishedAnimes/finishedAnimes.py`** | ídem | 5 |
-| **`gui/sidebarButtons/watchingAnimes/watchingAnimes.py`** | ídem | 5 |
-| **`gui/sidebarButtons/pendingAnimes/pendingAnimes.py`** | ídem | 5 |
-| **`gui/sidebarButtons/searchAnimes/searchAnimes.py`** | ídem | 5 |
-
-**Las 4 vistas de estado son idénticas línea por línea en este punto** (`favourite`, `finished`,
-`watching`, `pending`): el cambio es el mismo texto en las cuatro. No arregles una
-sola.
-
-**Qué NO se toca**: `models.py`, `animesPersistence.py`, `utils/db/sqlite.py`, `animeav1.py`,
-`animeflv.py`, `utilsButtons.py`. La tarea **no altera `DB_Animes.db`**.
-
----
-
 ## 6. Ubicación de los controles
 
 **Barra lateral**: el desplegable y su pin los coloca `Sidebar` (`gui/components/sidebar.py`), en un pie común debajo del
@@ -406,33 +374,6 @@ espaciador. Los dos medios usan los mismos: `Sidebar` pinta los del `MediaContex
 predeterminado — es lo que hace visible el fallback silencioso de
 [D3](#d3--la-preferencia-global-fija-el-predeterminado-del-manager-con-fallback-activo). Debajo, solo si tu fila es de
 otro sitio, el aviso en ámbar ([06 §8](06-gui-y-vistas.md)).
-
----
-
-## 7. Fases de entrega
-
-Cada fase deja la app **arrancable**. Si retomas la tarea, mira aquí dónde estás.
-
-| Fase | Qué entra | Estado |
-|---|---|---|
-| **1** | `userPersistence.py` + `DB_user.db` | ✅ 23/23 comprobaciones |
-| **2** | Métodos nuevos del manager (`get_provider_names`, `get_provider_id_by_name`, `get_anime_info_with_provider`, `normalize_title`, `resolve_anime_in_provider`). ⚠️ Los dos primeros **ya no existen**: los sustituyeron `list_providers_info()` y `get_provider_info_by_name()` el 2026-08-16 | ✅ 26/26 |
-| **3** | Desplegable de la sidebar + persistencia + recarga de recientes ([D7](#d7--la-preferencia-se-lee-de-forma-síncrona-en-mainwindow__init__), [D8](#d8--al-cambiar-el-predeterminado-se-recarga-la-lista-de-recientes)) | ✅ verificado con la app real |
-| **4** | Desplegable de la ficha + identidad doble ([D5](#d5--identidad-de-visualización-vs-identidad-de-persistencia)) + `strict` en servidores | ✅ 25/25 sobre copia de la BD real |
-| **5** | Propagar `provider_id` en los 6 puntos de clic | ✅ escrito; ⚠️ no probado clic a clic |
-| **6** | Actualizar [02](02-mapa-de-modulos.md), [04](04-modelo-de-datos.md), [05](05-proveedores-y-scraping.md), [06](06-gui-y-vistas.md), [09](09-verificacion-y-pruebas.md), [10](10-invariantes-y-trampas.md), [11](11-playbooks.md), [12](12-deuda-tecnica-y-roadmap.md) | ✅ hecho |
-| **7** | **El pin** ([§12](#12-fase-7--el-pin-de-proveedor-predeterminado)): iconos nuevos, separación usar/fijar en la sidebar y retirada del desplegable de la ficha | ✅ 29/29 sin GUI + 3 capturas de la app real (2026-08-06) |
-| **8** | **La columna `provider_id`** ([§14](#14-fase-8--la-columna-provider_id-2026-08-16)), en 7 subfases | ✅ **351/351** en 8 scripts (2026-08-16) |
-
-### Lo que se hizo distinto de lo planeado
-
-| Planeado | Lo que se hizo | Por qué |
-|---|---|---|
-| Selector de la ficha en `row=0, column=2, columnspan=2` (mock de [§6](#6-ubicación-de-los-controles)) | `row=0, column=1, columnspan=3, sticky=E`, en **su propia fila**; título, sinopsis, géneros, estados y episodios bajan una fila (0-2/3/4 → 1-3/4/5) | Reservar ancho en las columnas 2-3 **recortaba la sinopsis**: su `wraplength` va calculado a mano sobre el ancho del `content_frame`, no de la celda. Detectado por captura, no a ojo |
-| — | `main_window` lleva un **contador de generación** de la lista de recientes | Sin él, la precarga en segundo plano de un proveedor seguía escribiendo por índice en la lista del proveedor nuevo. Carrera preexistente que el selector habría hecho fácil de disparar |
-| — | Etiqueta «Apariencia:» en el selector de tema, que estaba vacía | Con una etiqueta «Proveedor de anime:» justo encima, un desplegable sin etiquetar parecía roto |
-| — | `__toggle_servers_frame` avisa si el proveedor no da servidores | Efecto de `strict=True`: antes el fallback tapaba el caso y se pintaba un selector de servidores vacío |
-| — | Erratas de cabecera corregidas: `animeProvider.py` → `animeProviderMgr.py`, `anime_wnidow.py` → `anime_window.py` | Parte de C1 en [12 §4](12-deuda-tecnica-y-roadmap.md); ya se estaba tocando la cabecera para subir la versión |
 
 ---
 
@@ -495,74 +436,6 @@ fase**.
 
 ---
 
-## 9. Verificación
-
-**No hay tests en el proyecto.** Lo que se ejecuta, se ejecuta a mano ([09](09-verificacion-y-pruebas.md)).
-El checklist manual quedó incorporado a [09 §7](09-verificacion-y-pruebas.md); aquí queda **qué se
-ejecutó de verdad el 2026-07-30 y qué no**.
-
-### ✅ Verificado
-
-| Qué | Cómo | Resultado |
-|---|---|---|
-| `UserPersistence` completo | Script en scratchpad con `get_resource_path` parcheado a un sandbox | **23/23**: creación, esquema y orden físico de columnas, upsert (4 escrituras → 1 fila), persistencia entre instancias, idempotencia de `validate_db_integrity()` (no crea copia si no hay nada que migrar), y degradación con ruta imposible |
-| Emparejamiento de títulos y registro | Script con un **proveedor falso** (catálogo fijo, cero red) | **26/26**: `normalize_title` (tildes, guiones, signos), `get_provider_names`/`_by_name`, `get_anime_info_with_provider` devuelve `(ficha, id)` y `(None, None)`, resolución exacta, y los 3 casos negativos (proveedor desconocido, título vacío, título sin relación → 0.35 rechazado) |
-| Umbral de similitud | Título con una letra menos | 0.968 → aceptado con 0.75, rechazado con 0.99 |
-| Resolución contra el sitio real | AnimeAV1, 3 peticiones en serie con pausas | `Kimetsu no Yaiba Movie 1: Mugenjou-hen - Akaza Sairai` resuelve al mismo slug, similitud **1.00**, con episodios |
-| 🔴 **[D5](#d5--identidad-de-visualización-vs-identidad-de-persistencia) — no duplicar filas** | Script sobre una **copia** de `DB_Animes.db` (25 filas), con los helpers de póster espiados (cero red, cero escritura de imágenes) | **25/25**: tras cambiar de proveedor y pulsar los **8** botones de estado, **25 filas antes y 25 después**, ninguna con el slug del otro proveedor, la fila original correctamente marcada/desmarcada, y los episodios vistos bajo la identidad de persistencia |
-| Arranque real de la app | `python src/app.py`, log capturado | Sin excepciones. `DB_user.db` creada con las 3 columnas y `setting_key` como PK. `DB_Animes.db`: «esquema correcto, no hay nada que migrar» → **ni migración ni copia de seguridad** |
-| Preferencia entre arranques | Guardar `animeflv`, relanzar la app, leer el log | «Proveedor predeterminado del usuario: animeflv». Estado restaurado a prístino después |
-| Layout de la sidebar | Captura de la ventana | «Proveedor de anime: AnimeAV1» sobre «Apariencia: System», sin solaparse con el espaciador de la fila 8 |
-| Layout de la ficha | Captura, **con y sin** el selector (control) | Detectó y confirmó la corrección del recorte: con la colocación inicial la sinopsis se recortaba; con la definitiva es idéntica al control |
-
-### ✅ Verificado en la fase 7 (el pin, 2026-08-06)
-
-| Qué | Cómo | Resultado |
-|---|---|---|
-| 🔴 **Separación usar/fijar** | Script en scratchpad: las tres funciones (`change_anime_provider_event`, `toggle_pinned_provider_event`, `__apply_saved_provider_preference`) llamadas como funciones sueltas sobre un objeto de atrezo, con `UserPersistence` en un sandbox temporal | **29/29**. Incluida **la prueba que da sentido a la tarea**: cambiar de proveedor sin fijar → instancia nueva → arranca con el **fijado anterior**, no con el probado |
-| Toggle del pin | Mismo script | Fijar → desfijar (`setting_value` a `NULL`, sin `DELETE`) → arranque con el predeterminado del código → volver a fijar sobre la fila existente (upsert). **Una sola fila** en `USER_SETTINGS` al final |
-| Desfijar no cambia lo que usas | Mismo script | Tras desfijar, el proveedor **en uso** sigue siendo el mismo; solo deja de recordarse |
-| Preferencia obsoleta | Guardar `jkanime` (no registrado) y arrancar | No revienta: queda el predeterminado del registro y el pin **sin marcar**, así que la siguiente pulsación reescribe algo válido |
-| `DB_user.db` no disponible | `available=False` | `set_setting()` devuelve `False`, se avisa con `messagebox` y **el pin no se marca**: no miente sobre lo que se ha guardado |
-| Intercambio del icono | App real, invocando el `command` del botón | Azul (fijado) → **gris** (sin fijar), y la fila queda a `NULL`. Es lo que el script sin GUI no puede ver: allí `__refresh_pin_provider_button` sale por la guarda de widget |
-| Layout de la sidebar | Captura de la app real | Desplegable + pin en la misma fila, sin desplazar «Apariencia:» ni solaparse con el espaciador de la fila 8 |
-| Layout de la ficha | Captura de la app real | «Proveedor: **AnimeAV1**» como etiqueta arriba a la derecha; la sinopsis ocupa el ancho completo → el recorte **no** se ha reabierto |
-| Legibilidad de los iconos | Hoja de contactos a 20 px sobre los grises reales de la sidebar | Descartado el diseño relleno/contorno (ilegible al reducir) en favor de **azul/gris**, ambos rellenos |
-| La biblioteca no se toca | `SELECT count(*)` antes y después | **25 filas** en `ANIMES`; `DB_user.db` restaurada a su valor original desde copia previa |
-
-### ⚠️ NO verificado — lo que falta por probar a mano
-
-1. **Resolución *cross-provider* real entre dos proveedores distintos.** AnimeFLV está en desuso, así
-   que no hay un segundo proveedor sano. Se probó con un proveedor falso y resolviendo *en el
-   mismo* proveedor, que recorre el mismo código, pero **el umbral 0.75 no está calibrado con datos
-   reales de dos sitios**. Recalíbralo al integrar el tercer proveedor.
-   ⚠️ Desde la fase 7 esto solo se puede ejercitar cuando exista `provider_id` ([§8](#8-columna-provider_id-en-animes)):
-   `resolve_anime_in_provider()` **no lo llama nadie** en la GUI.
-   > ✅ **Cerrado el 2026-08-16.** Con JKAnime sano y la columna en su sitio, la resolución
-   > *cross-provider* se ha ejercitado contra los tres sitios reales: los tres animes reportados por
-   > el usuario resuelven con similitud **1.00** entre AnimeAV1, JKAnime y AnimeFLV. El umbral 0.75
-   > **no ha necesitado recalibrarse**: los títulos coinciden literalmente entre sitios más a menudo
-   > de lo previsto, y el margen sobra. Y se usa a diario: es lo que hace funcionar el desplegable
-   > desviado sobre un anime guardado.
-2. **Clic de ratón real sobre el pin y el desplegable.** El pin se ha ejercitado invocando su
-   `command` sobre la app real —lo que recorre todo salvo el *hit testing* de Tk— y comprobando el
-   icono por captura, pero no se ha pulsado con el ratón.
-3. **Cambiar de proveedor con la red caída.** El aviso de recientes vacíos existe
-   (`__on_recent_animes_reloaded`) pero no se ha provocado con la red real caída.
-4. **Abrir una ficha desde cada una de las 6 vistas.** Solo se ha ejercitado la de recientes; el
-   cambio es el mismo texto en las 6.
-   > ✅ **Cerrado el 2026-08-16** por el uso real: el usuario ha abierto fichas desde las vistas de
-   > estado con los tres proveedores seleccionados, que es lo que destapó los dos ajustes de
-   > [§14](#14-fase-8--la-columna-provider_id-2026-08-16).
-5. **Servidores de vídeo desde un proveedor distinto al que guardó el anime.** Requiere dos
-   proveedores sanos; ver el punto 1.
-   > ✅ **Cerrado el 2026-08-16.** Es el flujo normal al desviar el desplegable: la ficha se sirve del
-   > proveedor elegido y `__toggle_servers_frame` le pide los servidores a **él**, con `strict=True`
-   > y el slug que le corresponde. Lo que hace que sea correcto es que la identidad de visualización y
-   > la de persistencia estén separadas ([D5](#d5--identidad-de-visualización-vs-identidad-de-persistencia)).
-
----
-
 ## 10. Preparación para la convivencia anime/manga
 
 ✅ **Hecha en la 0.6.0** (2026-12-24). Lo que esta tarea dejó listo, sirvió: la clave por medio, el clave/valor genérico
@@ -578,24 +451,12 @@ y `list_providers_info()` como única fuente del desplegable. Lo que dejaba abie
 
 ---
 
-## 11. Riesgos de esta tarea
-
-| # | Riesgo | Mitigación |
-|---|---|---|
-| 1 | **Duplicar animes en `ANIMES`** al cambiar de proveedor con la ficha abierta | [D5](#d5--identidad-de-visualización-vs-identidad-de-persistencia) + la prueba 6 y 9 de [§9](#9-verificación). Es el fallo que más daño haría: escribe en la biblioteca real |
-| 2 | Resolución *cross-provider* con **falso positivo** (te abre otro anime parecido) | Umbral de similitud + coincidencia exacta preferente; hay que calibrar con títulos reales |
-| 3 | Reconstruir la ficha desde un hilo daemon agrava **A6/R3** (widgets Tk fuera del hilo de UI) | El código nuevo marshalliza con `main_window.after(0, …)` en vez de tocar widgets desde el hilo. No se propaga el patrón heredado ([07](07-concurrencia-e-hilos.md)) |
-| 4 | El usuario elige un proveedor caído y la app parece rota | Fallback activo en el ámbito global ([D3](#d3--la-preferencia-global-fija-el-predeterminado-del-manager-con-fallback-activo)) + la **etiqueta** de la ficha muestra quién sirvió de verdad. Y desde la fase 7, probar un proveedor ya no ensucia la configuración: si va mal, basta con no fijarlo |
-| 5 | `DB_user.db` corrupta impide arrancar | La preferencia es opcional por diseño: sin ella se usa el predeterminado de código |
-
----
-
 ## 12. Fase 7 — el pin de proveedor predeterminado
 
 | | |
 |---|---|
 | **Pedido** | 2026-07-30 (separar usar/fijar) y **2026-08-06** (que el control sea un **pin**, y retirar el selector de la ficha) |
-| **Estado** | ✅ **Implementado y verificado el 2026-08-06** ([§9](#9-verificación)) |
+| **Estado** | ✅ **Implementado y verificado el 2026-08-06**. Sin probar, que conste: pulsar el pin con el ratón de verdad y cambiar de proveedor con la red caída |
 | **Toca** | `gui/main_window.py` v0.2, `gui/anime_window.py` v0.3, `dataPersistence/userPersistence.py` v0.2, 4 PNG nuevos |
 
 ### El problema que resolvía
@@ -633,16 +494,6 @@ conserva el **fallback**) no cambia.
 con `CTkImage(light_image=…, dark_image=…)`, que conmuta solo con el tema.
 La primera versión usaba silueta rellena vs. contorneada y hubo que descartarla: **contorneada se
 convierte en un garabato ilegible al bajar a los 20×20** reales.
-
-### Qué se tocó
-
-| Fichero | Cambio |
-|---|---|
-| `gui/main_window.py` | `change_anime_provider_event()` deja de escribir en BD; `toggle_pinned_provider_event()` y `__refresh_pin_provider_button()` nuevos; `__apply_saved_provider_preference()` guarda además `__pinned_provider_id`; desplegable y pin en un frame propio en la fila 10 |
-| `gui/anime_window.py` | `__show_provider_selector()` → **`__show_provider_label()`**; borrados `__change_provider_event`, `__resolve_provider_worker`, `__on_provider_resolved`, `__provider_optionmenu`, `__changing_provider` y el import de `threading` |
-| `dataPersistence/userPersistence.py` | `set_default_provider_id()` acepta `Optional[str]`: `None` = desfijado. **Nada más** |
-
-**No se tocó** `animeProviderMgr.py`, ni las 6 vistas, ni `DB_Animes.db`.
 
 💡 **Desfijar no necesita `DELETE`**: `set_setting(…, None)` deja `setting_value` a `NULL`,
 `get_setting()` devuelve entonces el `default` y `__apply_saved_provider_preference()` lo trata como

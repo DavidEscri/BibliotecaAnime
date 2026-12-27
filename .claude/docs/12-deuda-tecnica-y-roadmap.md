@@ -32,12 +32,8 @@ que git no cuenta:
 
 | # | Ubicación | Contenido | Documento afectado |
 |---|---|---|---|
-| ~~1~~ | ~~`gui/anime_window.py`~~ | ✅ **Cerrado el 2026-10-28** (0.5.0, fase 4): «Si te ha gustado X, te puede interesar…» es la pestaña **«Te puede interesar»** de la ficha, con 4 animes de los mismos géneros | [06 §8](06-gui-y-vistas.md), [03 §17](03-flujos-de-ejecucion.md) |
-| ~~2~~ | ~~`gui/anime_window.py`~~ | ✅ **Cerrado el 2026-12-24** (0.6.0): alternar entre el manga y el anime es el panel «El manga» / «El anime» de las dos fichas | [14 §6](14-manga.md) |
 | 3 | `APIs/anime/jkanime/jkanime.py` | Si el texto de búsqueda está vacío, buscar en `DIRECTORY_URL` en vez de en `SEARCH_URL` | [05 §3b](05-proveedores-y-scraping.md) |
 | 4 | `APIs/anime/jkanime/jkanime.py` | Corregir `get_recent_animes` para no quedarse con todo lo que aparece en la portada | [05 §3b](05-proveedores-y-scraping.md) |
-| ~~—~~ | ~~`gui/main_window.py`~~ | ✅ **Cerrado el 2026-08-20** (rediseño, fase 1): las pestañas pierden la palabra «Anime» y «Animes recientes» pasa a «Nuevos lanzamientos». Las etiquetas viven ahora en cada vista; el título de la barra dice «Mi Biblioteca» | [06 §3](06-gui-y-vistas.md) |
-| ~~—~~ | ~~`gui/main_window.py`~~ | ✅ **Cerrado el 2026-07-30**: selector de proveedor en la sidebar **y** en la ficha, con la preferencia persistida en la BD nueva `DB_user.db`. Ver **[13](13-selector-de-proveedor.md)** | **[13](13-selector-de-proveedor.md)**, [04 §0](04-modelo-de-datos.md), [05 §5b](05-proveedores-y-scraping.md) |
 
 ⚠️ Se inventarían con `git grep -n "TODO" -- src/` **después de cada cambio en `src/`**, nunca de memoria, y mirando la
 salida: un comentario **sobre** una tarea cerrada también sale, y no es una tarea pendiente. Se citan por su texto, no
@@ -47,21 +43,8 @@ por su línea.
 
 ## 3. Discrepancias entre `CLAUDE.md` y el código
 
-Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el código**.
-
-| # | `CLAUDE.md` afirma | Realidad | Evidencia |
-|---|---|---|---|
-| ~~D1~~ | «el resto de updates **devuelven `False`** si el anime no está» | ✅ **Corregido el 2026-12-27** en [16](16-resumen-persistencia.md): `update_anime_episodes`, `update_anime_to_not_favourite` y `update_anime_to_not_pending` devuelven **`True`** | `sqlite.py` no mira `rowcount` |
-| ~~D2~~ | Registro: «`AnimeFLVSingleton(), default=True` …» en el ejemplo del docstring | ✅ **Corregido el 2026-08-16**: el docstring del manager ya muestra el registro real, con los tres proveedores y el orden del fallback | `animeProviderMgr.py` vs `main_window.py` |
-| ~~D3~~ | «`get_anime_image()` busca en `favourite`, `finished`, `pending`, `recent_animes` y `search`» | ✅ **Resuelto (2026-07-30, `83a8448`)**: `watching` ya está en la lista | `utils.py` |
-| ~~D4~~ | «la ficha de detalle los pide a `(195, 275)`» | ✅ **Resuelto (2026-07-30, `83a8448`)**: la rama de red ya pasa `size=` | `utils.py` |
-| ~~D5~~ | «`AnimeAV1` … usa el DOM solo como *fallback*» | ✅ **Corregido el 2026-12-27** en [15](15-resumen-proveedores.md): **`poster` y `genres` salen SIEMPRE del DOM**, no del payload — aunque los géneros están en el payload | `animeav1.py` |
-| ~~D6~~ | «`episodes` se guarda invertido» | ✅ **Corregido** en [16](16-resumen-persistencia.md), que ya lo dice: **el orden de partida depende del proveedor** (AV1 ascendente, FLV descendente), así que el resultado en BD es opuesto según quién sirvió el dato | `animeav1.py` vs `animeflv.py` |
-| ~~D7~~ | «Muestra … la lista de episodios (**los 25 primeros**, `[:25]`)» | ✅ Correcto: es `EPISODES_SHOWN` | `anime_window.py` |
-| ~~D8~~ | Cuántos `# TODO:` hay en el código | ✅ **Cerrado**: son **2**, los dos de `jkanime.py` | §2 |
-| ~~D9~~ | «`.spec` … no incluye `APIs.animeav1.animeav1`, `APIs.common.animeProviderMgr` ni `APIs.common.models`, y declara `gui.anime_windows`» | ✅ **Cerrado del todo (2026-08-07)**: corregido en el `.spec` y reescrito en `CLAUDE.md`; `gui.sidebarButtons.sidebarButton` retirado en `ae126fd`. ✅ Los 18 `hiddenimports` resuelven a módulos reales | `MiBibliotecaAnime.spec` |
-| ~~D10~~ | No menciona `attrs` | ✅ **Ya no aplica (2026-07-28)**: era una dependencia no declarada; el import se cambió a `dataclasses` de la stdlib y `attrs` deja de ser dependencia | — |
-| ~~D11~~ | No menciona el estado de AnimeFLV | ✅ Ya lo dice. `get_anime_episode_servers` devuelve `[]`; el usuario confirma que el sitio está caído / en desuso | [05 §2](05-proveedores-y-scraping.md) |
+Ninguna abierta (2026-12-27). Donde el código contradiga a `CLAUDE.md`, **gana el código**, y la discrepancia se apunta
+aquí hasta corregirla.
 
 ---
 
@@ -69,64 +52,14 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 
 ### 🔴 Alta
 
-| # | Problema | Dónde | Impacto |
-|---|---|---|---|
-| ~~A3~~ | ~~**`.spec` desactualizado**~~ → ~~queda **solo** el empaquetado de `resources/DB`~~ | `MiBibliotecaAnime.spec` | ✅ **Cerrado del todo el 2026-08-17** (ver abajo) |
-| ~~A6~~ | ~~**Widgets Tk desde hilos daemon**~~ | `main_window.py`, `searchAnimes.py`, `utils.py` | ✅ **Cerrado el 2026-10-21**, con el arranque, que era lo último ([07 C1 y C2](07-concurrencia-e-hilos.md)) |
-
-> **A3 — lo que le pasaba al `.spec`**. Eran dos problemas. Uno, los `hiddenimports` incompletos: **todo módulo de `src/` va
-> ahí**, y manda la [trampa 12a](10-invariantes-y-trampas.md) (decisión del usuario, 2026-12-27; esta nota decía que
-> PyInstaller encuentra solo los `import` estáticos). ⚠️ Ninguna de las dos cosas se ha probado compilando sin declarar uno.
-> Los nombres fantasma (`gui.anime_windows`, `gui.sidebarButtons.sidebarButton`) solo generaban un aviso al compilar.
->
-> El otro, más grave: **`datas` empaqueta `resources/DB`**,
-> de modo que el ejecutable distribuye la biblioteca personal del desarrollador, y como el
-> build es *onedir* sobre `sys._MEIPASS`, cada actualización pisa la BD del usuario final con la del
-> desarrollador. Es el mismo hecho que C11, pero su gravedad es alta, no baja.
->
-> ✅ **La mitad de `hiddenimports` quedó saldada el 2026-08-07.** Se añadieron
-> `APIs.animeav1.animeav1`, `APIs.jkanime.jkanime`, `APIs.common.animeProviderMgr`,
-> `APIs.common.models` y `dataPersistence.userPersistence`; se corrigió `gui.anime_windows` →
-> `gui.anime_window` (`d99a2ee`) y se retiró `gui.sidebarButtons.sidebarButton` (`ae126fd`).
-> Comprobado el 2026-08-07: los **18** nombres declarados resuelven a ficheros reales de `src/`, y el
-> único módulo ausente es `app.py`, que es el script de entrada y no debe figurar.
->
-> ✅ **Cerrado del todo el 2026-08-17.** Dos cosas a la vez:
->
-> 1. **`datas` ya no lleva datos de usuario.** Se retiraron las 7 entradas de `resources/DB` y de las
->    6 carpetas de pósters; queda **solo** `resources/images/utils`. Medido sobre el build de v0.2.0
->    antes de quitarlas: viajaban `DB_Animes.db` (77 KB), `DB_user.db`, la carpeta `backups/` **y 85
->    pósters**. Resultó que **no hacían falta**: la app crea esos directorios en tiempo de ejecución
->    (`sqlite.py`, `utils.py`) y `get_anime_image` salta los ausentes
->    (`utils.py`). Lo que las hacía parecer obligatorias es que **PyInstaller ignora en
->    silencio las carpetas vacías** ([10 § trampa 12c](10-invariantes-y-trampas.md)).
-> 2. **Verificado compilando**, que era la otra mitad pendiente: `pyinstaller MiBibliotecaAnime.spec`
->    termina sin errores, el `.exe` arranca y **crea `resources/DB/DB_Animes.db` a los 3 segundos**.
->    `find dist/… -name "*.db" -o -name "*.jpg"` → **0 ficheros**.
->
-> Se añadió además un bloque tras `COLLECT` que copia `LICENSE`, `LEEME.txt` y
-> `THIRD-PARTY-NOTICES.txt` **junto al `.exe`** — no en `datas`, porque sus destinos caen dentro de
-> `_internal/` ([10 § trampa 12d](10-invariantes-y-trampas.md)). Motivo en §7.
+Ninguna abierta.
 
 ### 🟡 Media
 
 | # | Problema | Dónde |
 |---|---|---|
-| ~~B2~~ | ~~La ordenación por géneros nunca se aplica (`str` vs enum)~~ ✅ **Cerrado el 2026-10-21**: ver [§4 → Resuelto](#-resuelto) | ~~`utilsButtons.py`~~ → `animesPersistence.py` (`get_anime_by_genre_and_order`) |
-| ~~B3~~ | ~~Guard antidoble-búsqueda inoperante (`.start()` → `None`)~~ ✅ **Desaparecido con el rediseño (2026-08-21)**: el buscador se quedó con **dos** hilos y un **contador de generación** en vez del guard; verificado el 2026-09-01 | `searchAnimes.py` |
-| ~~B4~~ | ~~HTTP en el hilo de UI: servidores y clic desde 5 de las 6 vistas~~ ✅ **Cerrado del todo (2026-09-24, fase 2 del reproductor)**. Los 6 puntos de clic salieron el 2026-08-16; la llamada de servidores —la **deuda nº 1** del roadmap— el 2026-09-24, con número de despliegue para descartar respuestas viejas. ✅ Hueco máximo del bucle durante la petición: **0,03 s** | `anime_window.py` ([07 C5](07-concurrencia-e-hilos.md), [03 §8](03-flujos-de-ejecucion.md)) |
-| ~~B6~~ | ~~Las 4 listas cacheadas de `MainWindow` **no las usa nadie**~~ ✅ **Ya no es cierto (comprobado el 2026-10-27), así que no se retira nada.** Desde el rediseño alimentan los contadores de la barra lateral y los sellos de los relacionados, y la ficha y «Pendientes» las releen al cambiar un estado ([trampa 18](10-invariantes-y-trampas.md)). Las vistas siguen leyendo de la BD, pero las listas no son código muerto | `main_window.py` (`counters` de `load_sidebar_buttons()`), `anime_window.py` (`__refresh_hub_lists()`, `__library_records()`), `anime_source.py` (`start()`) |
-| ~~B7~~ | ~~`remove_from_finished` mueve a *pendiente* en BD pero **borra el póster sin recrearlo** en `pending/`~~ ✅ **Cerrado el 2026-10-27**: ver [§4 → Resuelto](#-resuelto) | `utils.py` (`sync_status_posters`), `anime_window.py` (`sync_saved_posters_async`) |
-| ~~B8~~ | ~~`time.sleep(0.1)` en el hilo de UI × 7~~ ✅ **Cerrado con el rediseño (2026-08-21)**: las esperas que hay hoy en `src/` van todas en hilos daemon ([07 §5](07-concurrencia-e-hilos.md)). Comprobado el 2026-12-27: siete | [07 §5](07-concurrencia-e-hilos.md) |
-| ~~B10~~ | ~~El buscador de las vistas de estado va **contra la red**, no contra la BD~~ ✅ **Cerrado (2026-08-16)**: búsqueda **local** primero, la web solo suma. Era peor de lo diagnosticado —no era solo «no funciona sin conexión», sino que **perdía animes** según el proveedor puesto ([regla R6](10-invariantes-y-trampas.md)) | `utilsButtons.py` |
 | B11 | **Los iconos de la sidebar son de origen desconocido** (los dos GIF de carga se borraron el 2026-12-25), y muy probablemente incompatibles con la GPL-3.0 del proyecto. ⚠️ **No crece**: el rediseño no añadió ni un PNG — sus diez glifos se dibujan con PIL | `resources/images/utils/` |
-| ~~B12~~ | ~~Solo se refrescan los episodios de las ≤3 filas de la banda «Retomar»~~ ✅ **Cerrado el 2026-10-27**: ver [§4 → Resuelto](#-resuelto) | `gui/episode_refresher.py` |
-| ~~**B13**~~ | ~~**Cambiar de vista bloquea la interfaz 270-620 ms.**~~ ✅ **Cerrada con medida el 2026-10-28** (0.5.0): ver [§4 → Resuelto](#-resuelto) | `main_window.py` (`show_view`), las seis vistas |
-| ~~**B18**~~ | ~~**17 widgets de CustomTkinter sin `font=` pueden congelar la aplicación.**~~ ✅ **Cerrada el 2026-10-29** (en `release/0.5.0`): ver [§4 → Resuelto](#-resuelto) | los once ficheros de la regla R20 |
 | **B14** | **Hosters que siguen abriendo el navegador.** El reproductor solo resuelve zilla («HLS»), MP4Upload, y Desu, Magi y Desuka de JKAnime. **Aplazados**: Voe, Byse, YourUpload, StreamTape, VidHide, UPNShare, DoodStream y Netu; **bloqueado de verdad**: Mega (cifrado de extremo a extremo); y Okru, que solo llega en JKAnime. Funcionan —abren el navegador, como antes del plan—, pero llevan ↗. Cobertura medida el 2026-09-24: los resueltos cubren **7/7** episodios muestreados en cada proveedor | `APIs/resolvers/registry.py` · receta en [11 §9](11-playbooks.md), tabla en [05 §9](05-proveedores-y-scraping.md) |
-| ~~**B15**~~ | ✅ **Cerrada el 2026-10-21**: `LOAD_TIMEOUT_S = 30` en `video_player.py`, contado desde `play()` hasta el primer `playback-restart`; al vencer para mpv y llama a `on_error`. Verificado con el `VideoPlayer` real y un servidor local lento (error a los 30,0 s, mpv parado; sin falsos positivos con un medio que arranca en 0,2 s; el plazo se reinicia con cada `play()`). Lo que había: ~~**«Cargando» no tiene tope propio.**~~ El único plazo es el `network-timeout` de mpv (15 s **por petición**), así que un hoster que responde despacio deja la tarjeta de «Cargando» un minuto o más sin caer al navegador. ✅ Visto el 2026-10-20 con zilla: ~70 s hasta abrir el medio ([regla R15](10-invariantes-y-trampas.md)). Arreglo: un plazo desde `play()` hasta el primer `playback-restart` que, al vencer, haga lo mismo que `on_error` | `video_player.py` (`play`, `__handle_event`), `anime_window.py` (`__on_player_error`) |
-| ~~**B16**~~ | ~~**Las peticiones no reutilizan conexión.**~~ ✅ **Cerrada el 2026-10-27**: ver [§4 → Resuelto](#-resuelto) | `utils/http_session.py`, `animeav1.py` (`_fetch`), `utils.py` (descargas) |
-| ~~**B17**~~ | ~~**El `<Configure>` atado a la raíz se dispara con el de cualquier widget.**~~ ✅ **Cerrada el 2026-10-27**: ver [§4 → Resuelto](#-resuelto) | `main_window.py` (`__bind_window_configure`) |
 | **B23** | **AnimeFLV ha cerrado**, según el usuario (2026-12-24). Sigue registrado: quien lo tenga en su fila espera sus fallos (unos 10 s) antes de que conteste otro. En la biblioteca del usuario hay 12 filas suyas. **Decidido no tocarlo de momento** | `main_window.py`, `animeflv.py` |
 | **B26** | **Con más de unas 250 obras en «Viendo» o 290 en «Pendientes» (200 y 235 al 125 %), las últimas no se alcanzan desplazando**: solo con el buscador. Tk no coloca nada más allá de 32 768 píxeles. Ya pasaba, pero antes la aplicación se rompía primero ([regla R34](10-invariantes-y-trampas.md)). Arreglo: correr las filas dentro de la lista, como hace `ChapterList`, y encadenarse al desplazamiento de la página | `row_cascade.py` |
 | **B28** | **Con el desplegable en otro proveedor, abrir un anime cuya fila ya es de ese proveedor lo busca de nuevo por título**: dos peticiones de más con un identificador que valía, y sin aprovechar lo que trajo el refresco. `provider_for_saved_anime()` da por desviación cualquier diferencia con el de referencia, sin mirar la fila. 📖 Sin reproducir | `main_window.py`, `anime_window.py` (`open_saved_anime`) |
@@ -182,17 +115,6 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 > ✅ **Los dos GIF de carga, que eran el caso peor, se borraron el 2026-12-25** (0.7.0): ya no los usaba nada. Siguen en el
 > historial de git, y viajaban en los `.exe` hasta la 0.6.0.
 
-> **B7, alcance medido el 2026-07-30** ✅ *(cerrada el 2026-10-27; se conserva el diagnóstico)*. Es un caso particular de algo más general: la BD fuerza la
-> exclusividad viendo/finalizado/pendiente (`_set_status`), pero la GUI solo gestiona el póster **del
-> estado que pulsas**. Consecuencias, contadas sobre la biblioteca real (25 animes):
->
-> - **6 pósters huérfanos** en `resources/images/watching/` — animes que salieron de «viendo» y dejaron
->   su fichero atrás. Solo gastan disco; las vistas filtran por BD.
-> - La variante **visible** es únicamente `remove_from_finished`: mueve el anime a *pendiente* en BD y
->   borra el póster de `finished/` sin crearlo en `pending/`, así que la vista de pendientes muestra el
->   recuadro gris de `load_image`. ⚠️ Hoy no se da en los datos del usuario: 0 animes marcados sin
->   póster en su carpeta.
-
 > **B14 — por qué no es urgente.** Con zilla **o** MP4Upload en AnimeAV1, y Desu **o** Magi en
 > JKAnime, todo episodio muestreado se veía dentro. Lo que más valdría es un **segundo hoster por
 > proveedor que no dependa del mismo origen**: zilla estuvo caído **tres días** en septiembre, y
@@ -202,19 +124,7 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 
 | # | Problema | Dónde |
 |---|---|---|
-| ~~C1~~ | ~~Errata en `__module__`: `animesPersistence` sin `.py`~~ ✅ **Cerrado el 2026-10-27** (v2.5). Las otras dos (`anime_wnidow.py`, `animeProvider.py`) ya estaban corregidas | `animesPersistence.py` |
-| ~~C2~~ | ~~`update_gif` suelto, muerto y roto~~ ✅ **Retirado el 2026-10-27**, con el `import tkinter` que solo usaba él. No tenía llamantes; la `update_gif` local de la pantalla de carga era otra, y se fue con ella en la 0.7.0 | `utils.py` (v0.4) |
-| ~~C3~~ | ~~`removeprefix` devuelve `None` si los tipos difieren~~ ✅ **Retirado el 2026-10-27**: era un *backport* para Python <3.9 y el proyecto exige 3.10. Sus cuatro llamadas (una en AnimeAV1, tres en AnimeFLV) usan `str.removeprefix`. De `utils/`, los proveedores de anime solo importan `thread_session()`, y solo AnimeAV1 (B16) | `animeav1.py` (v0.5), `animeflv.py` (v0.4) |
-| ~~C4~~ | ~~`SearchButton` duplicado (widget vs vista)~~ ✅ **Desaparecido con el rediseño**: `utilsButtons.py` ya no lo define y solo queda la vista. Comprobado el 2026-10-27 | `searchAnimes.py` |
-| ~~C5~~ | ~~Nomenclatura mixta `show_*` / `__show_*` en las vistas~~ ✅ **Cerrado el 2026-10-27**: `show_favourite_animes`, `show_watching_animes`, `show_pending_animes` y `show_finished_animes` eran públicos, y el de la portada, `__show_animes_recientes`, estaba en español. Los cinco pasan a privados en inglés (`__show_recent_animes` el último): solo los usaban su constructor y su `show_frame()`, que sigue siendo la única entrada pública | las 5 vistas que no son «Buscar» |
-| ~~C6~~ | ~~`AccordionFilterButton` crea un frame nuevo en cada expansión~~ ✅ **Desaparecido con el rediseño (2026-08-21)**: la clase ya no existe en `src/`. Comprobado el 2026-10-27 | — |
-| ~~C7~~ | ~~`info_frame` con `fg_color="white"` fijo, no respeta el tema~~ ✅ **Desaparecido con el rediseño**: no queda ningún `"white"` en `src/`, y la ficha pinta con tokens de `Theme`. Comprobado el 2026-10-27 | — |
-| ~~C8~~ | ~~`-> (bool, list)` como anotación de tipo~~ ✅ **Cerrado el 2026-10-27**: eran dos, no una. `query_sql` y `insert_record_db` anotan `Tuple[bool, list]` y `Tuple[bool, int]` | `sqlite.py` (v1.2) |
-| ~~C9~~ | ~~Comentario «24 primeros» donde el código dice 25~~ ✅ **Desaparecido**: el comentario ya no existe y el corte es la constante `EPISODES_SHOWN = 25`. Comprobado el 2026-10-27 | `anime_window.py` |
-| ~~C10~~ | ~~`README.md` describe funciones inexistentes~~ ✅ **Cerrado del todo el 2026-08-18** (ver abajo) | §3 |
-| ~~C11~~ | ~~La BD del desarrollador se empaqueta en el `.exe`~~ ✅ **Cerrado el 2026-08-17** junto con A3 | `MiBibliotecaAnime.spec` |
 | **C12** | **`libmpv-2.dll` no está en el repositorio** (120 MB, por encima del límite de GitHub; `vendor/` en `.gitignore`). Un clon limpio arranca —todo servidor abre el navegador— pero **no compila el `.exe`** sin el paso 4 del `README.md`. Si algún día pesa: Git LFS o un script de descarga que compruebe el sha256 | `.gitignore`, `MiBibliotecaAnime.spec`, [trampa 12e](10-invariantes-y-trampas.md) |
-| ~~**C13**~~ | ~~**Dos funciones con la misma regla de sello.**~~ ✅ **Cerrada el 2026-10-29**: ver [§4 → Resuelto](#-resuelto) | `anime_window.py` (`library_status`), `searchAnimes.py` |
 | **C14** | **Plegar y desplegar la barra deja el bloque «Proveedor» 16 px más arriba**: `__apply_collapsed_layout()` no repone su `pady` | `sidebar.py` |
 | **C15** | **Los ficheros y las clases de las vistas se siguen llamando `…Anime…`**, aunque sirven para los dos medios | `gui/sidebarButtons/` |
 | **C16** | **El `.exe` lleva 3,7 MB que no usa**: `datas` empaqueta entera `resources/images/utils`, con las cuatro capturas del `README.md` y los cuatro PNG `viendo_*` y `pendientes_*` | `MiBibliotecaAnime.spec` |
@@ -225,20 +135,6 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 > **Ya medido, y no compensa** ✅ (2026-11-11): cambiar `html.parser` por `lxml` (parsear cuesta 7-25 ms, en un hilo), menos hilos para los
 > pósters, dibujar los glifos a menos de 8x (55 ms una vez por sesión) y aplazar el trabajo de fondo del arranque, que no le quita tiempo a
 > Tk. Los dos bucles de CustomTkinter que vigilan el tema y el DPI gastan un 0,7 % de un núcleo en reposo; tocarlos es tocar la librería.
-
-> **C10 — el árbol de directorios del `README.md`** ✅ **cerrado el 2026-08-18**. El 2026-08-17 se
-> corrigieron los reclamos falsos (calificaciones, «dropeado», «100 % offline») y quedó pendiente el
-> árbol. Resultó que **sí se había actualizado** en `a3d4331` —ya lista `APIs/common/`,
-> `APIs/animeav1/` y `APIs/jkanime/`— pero con **dos erratas de copiar-pegar** que sobrevivieron:
->
-> | Decía | Es |
-> |---|---|
-> | `animeav1/ └── animeav.py` | **`animeav1.py`** |
-> | `finishedAnimes/ └── favouriteAnimes.py # Botón y vista: favoritos` | **`finishedAnimes.py`** · *finalizados* |
->
-> Corregidas ambas, arreglado un `└──` duplicado al final del bloque y añadidos `LICENSE`,
-> `LEEME.txt` y `THIRD-PARTY-NOTICES.txt`, que desde `e337d20` forman parte de la distribución.
-> Contrastado contra `git ls-files src/`: **los 19 módulos reales coinciden ya uno a uno**.
 
 ### ✅ Resuelto
 
@@ -266,75 +162,37 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 | B16 | **Las peticiones no reutilizaban conexión** — AnimeAV1 y las tres descargas de pósters usaban `requests.get` suelto, así que cada petición repetía TCP + TLS. No se había hecho por no compartir una `Session` entre los hilos de precarga, ficha, búsqueda, refresco y pósters, porque requests no garantiza que sea segura entre hilos | 2026-10-27 | `thread_session()` (`utils/http_session.py`, nuevo, v0.1): una `requests.Session` **por hilo** en un `threading.local`, **sin cookies** para que cada petición se comporte como antes. La usan `_fetch` (`animeav1.py` v0.6) y `utils.py` (v0.6), con su timeout. Fuera, a propósito: la `Session` de la ficha de JKAnime (necesita las cookies del CSRF), AnimeFLV y los resolutores. ✅ En la app real sobre una copia de `resources/`, tres arranques antes y tres después: a `animeav1.com`, **28 handshakes → 3** y **181 → 146 ms** por petición; precarga de 20 fichas **3 769 → 2 951 ms**; pósters, **20 → 8** handshakes y **66 → 38 ms** cada uno. ⚠️ **Lo que no gana**: un hilo de una sola petición —abrir una ficha, pedir servidores, buscar— abre su conexión como antes. Y los ~90 ms estimados el 2026-10-21 fueron **~35** con esta red ([07 §1c](07-concurrencia-e-hilos.md)) |
 | B17 | **El `<Configure>` de la raíz pasaba a Python con el de cualquier widget** — por los *bindtags*, cada cambio de vista entraba **232 veces** en `__on_window_configure` para descartarlas todas con `event.widget is self`. ✅ Al medirlo salió que **CustomTkinter hace lo mismo**: `CTk` ata `_update_dimensions_event` a la raíz sin filtro, otras 232 veces, y cada una pregunta a Tk el ancho y el alto | 2026-10-27 | `MainWindow.__bind_window_configure()` (`main_window.py` v0.8) sustituye el `<Configure>` de la raíz por un script Tcl que compara `%W` con la raíz **antes** de llamar a Python, y dentro del filtro llama a los dos: al de CTk y al propio. Sigue atado a la raíz, así que el caso de cambiar solo el alto se conserva. ✅ En la app real: llamadas a Python por cambio de vista **464 → 0**; `_substitute` en «Favoritos» **947 → 151** llamadas; bajo `cProfile` eran **8-17 ms** por vista (1,5-1,9 %). ✅ Reproductor abierto y solo el alto de 910 a 650: el vídeo pasa de **511 a 381 px** y vuelve a 511, igual que antes; maximizar, restaurar y `geometry()` dejan las dimensiones de CTk iguales a las reales. ⚠️ **No se nota a ojo**: el tiempo de un cambio de vista queda dentro del ruido; lo que lo hace lento sigue siendo B13 |
 | B13 | **Cambiar de vista bloqueaba la interfaz 226-466 ms** —crear de nuevo los widgets de CustomTkinter de la vista entera en cada visita (rediagnosticada el 2026-10-21: ~70 % era `_tkinter.call`)— | 2026-10-28 | **Las vistas se conservan** (`main_window.py` v0.9, fase 5 del plan de la 0.5.0): cada una tiene **su página** en `content_frame`, que `clear_frame()` esconde con `grid_remove()`, y `show_view(vista, firma)` la reutiliza si la **firma de datos** —lo que la vista pinta, sacado de lo que ya lee al entrar— coincide; si no, la vacía y se construye como antes. Ningún camino de escritura tiene que invalidar nada ([03 §18](03-flujos-de-ejecucion.md)). De paso, la barra lateral solo repinta los ítems que cambian (23 ms por cambio de vista). ✅ Medido sobre copia, mediana de las vueltas 2-6 a 1440 × 910 (antes → después): Nuevos 299 → **87** · Favoritos 466 → **136** · Viendo 428 → **107** · Pendientes 333 → **92** · Finalizados 351 → **93** · Buscar 226 → **37** ms. ⚠️ **El objetivo de < 50 ms solo lo cumple Buscar**: lo que queda son ~12 ms de Python y el resto, Tk repintando los ~1 100 lienzos de la página ([trampa 34](10-invariantes-y-trampas.md)). El siguiente escalón sería **menos widgets por vista**, que es otra tarea. Coste: ~30 MB y ~1 100 ventanas de Tk más, **una vez**; ventanas, imágenes y comandos iguales de la vuelta 2 a la 10. La primera visita no cambia |
+| A3 | **`.spec` con `hiddenimports` incompletos y con `resources/DB` y los pósters en `datas`** — el `.exe` repartía la biblioteca del desarrollador, y cada actualización pisaba la del usuario | 2026-08-17 | Todo módulo de `src/` va en `hiddenimports` ([trampa 12a](10-invariantes-y-trampas.md); decisión del usuario, 2026-12-27), y `datas` lleva solo `resources/images/utils` (trampa 12c). ✅ Compilado y arrancado, sin un `.db` ni un `.jpg` dentro. ⚠️ Nunca se ha probado a compilar sin declarar un módulo |
+| A6 | **Widgets de Tk desde hilos daemon** | 2026-10-21 | Todo lo que pinta vuelve con `after(0, …)`; lo último fue el arranque ([07 C1 y C2](07-concurrencia-e-hilos.md)) |
+| B3 | **El guard contra búsquedas dobles no bloqueaba nada** — guardaba el resultado de `.start()`, que es `None` | 2026-08-21 | Un contador de generación: solo pinta la última ([07 C4](07-concurrencia-e-hilos.md)) |
+| B4 | **HTTP en el hilo de Tk**, en los clics y en los servidores de un episodio | 2026-09-24 | Todo en hilos, con número de petición ([07 C5](07-concurrencia-e-hilos.md), [03 §8](03-flujos-de-ejecucion.md)) |
+| B6 | **Las listas cacheadas de `MainWindow` parecían código muerto** | 2026-10-27 | No lo son: de ellas salen los contadores de la barra y los sellos de los relacionados ([trampa 18](10-invariantes-y-trampas.md)) |
+| B8 | **`time.sleep(0.1)` en el hilo de Tk** | 2026-08-21 | Las esperas que hay van todas en hilos ([07 §5](07-concurrencia-e-hilos.md)) |
+| B10 | **El buscador de las vistas de estado iba contra la red**, y perdía animes según el proveedor puesto | 2026-08-16 | Búsqueda local; la web solo suma ([regla R6](10-invariantes-y-trampas.md)) |
+| B15 | **«Cargando» no tenía tope propio** — con un hoster lento, un minuto o más sin caer al navegador | 2026-10-21 | `LOAD_TIMEOUT_S = 30`, de `play()` al primer `playback-restart` ([regla R15](10-invariantes-y-trampas.md)). ✅ Con un servidor local lento, error a los 30,0 s |
+| C1 · C2 · C3 | Errata en `__module__` · `update_gif` muerta · `removeprefix` propio, que daba `None` si los tipos diferían | 2026-10-27 | Corregida · retirada · `str.removeprefix` |
+| C4 · C6 · C7 · C9 | `SearchButton` duplicado · `AccordionFilterButton` · un `fg_color="white"` fijo · un comentario que decía «24 primeros» | 2026-08-21 | Se fueron con el rediseño |
+| C5 · C8 | Nombres `show_*` mezclados en las vistas · `-> (bool, list)` como anotación | 2026-10-27 | Privados y en inglés · `Tuple[bool, list]` |
+| C10 · C11 | El `README.md` describía funciones y ficheros que no existían · la BD del desarrollador viajaba en el `.exe` | 2026-08-18 · 2026-08-17 | Contrastado con el código · con A3 |
 
-> Los identificadores retirados —todos los `A`, los `B` y `C` tachados arriba o de esta tabla— **no se reutilizan**: otros
-> documentos los citan.
+> Los identificadores retirados —todos los `A`, y los `B` y `C` de esta tabla— **no se reutilizan**: otros documentos los
+> citan.
 
 ---
 
-## 5. Los 3 riesgos que más preocupan
+## 5. Lo que queda de los tres riesgos
 
-### ~~R1 — La ausencia de migraciones bloquea todo el roadmap~~ ✅ **Resuelto (2026-07-30)**
+Los tres se cerraron como riesgo alto: **R1**, la falta de migraciones, el 2026-07-30; **R2**, depender de un único
+proveedor sano, el 2026-08-16; **R3**, pintar desde hilos, el 2026-10-21. Lo que sigue vivo de cada uno:
 
-Cada punto interesante del roadmap (calificación personal, preferencia de proveedor, convivencia
-anime/manga) necesita **columnas o tablas nuevas**. Hasta el 2026-07-30, añadirlas corrompía
-silenciosamente las instalaciones existentes — y la BD del usuario, con 24 animes reales, era
-exactamente ese caso.
-
-`validate_db_integrity()` lo resuelve: el esquema se declara en `AnimesPersistence.SCHEMA` y la BD se
-alinea en cada arranque, con copia de seguridad previa. Ver [A1 en §4 → Resuelto](#-resuelto),
-[04 §3](04-modelo-de-datos.md) y [11 §2](11-playbooks.md).
-
-**Riesgo residual**: la reconstrucción **descarta** las columnas presentes en BD que no estén
-declaradas en `SCHEMA` (quedan en la copia de seguridad, y se avisa por consola). No se purgan las
-copias antiguas, así que `resources/DB/backups/` crece una copia por migración.
-
-### ~~R2 — Dependencia de un único proveedor sano~~ ✅ **Cerrado como riesgo alto (2026-08-16)**
-
-✅ **JKAnime integrado y verificado** el 2026-08-06 ([05 §3b](05-proveedores-y-scraping.md)), y
-registrado **entre** AnimeAV1 y AnimeFLV, así que el fallback ya tiene una primera parada que
-funciona. Los 5 métodos del contrato responden, servidores de vídeo incluidos — que era justo lo
-que AnimeFLV no cubría.
-
-El texto original del riesgo, que sigue explicando por qué importaba:
-
-> AnimeAV1 es el por defecto y **el único operativo**: AnimeFLV ya no sirve servidores de vídeo. El
-> mecanismo de fallback existe pero hoy no tiene a dónde caer. Además, el parseo de AnimeAV1 depende
-> de **regex sobre un payload JS no estructurado**: cualquier despliegue del sitio puede romperlo sin
-> aviso, y el fallback al DOM solo cubre `title`, `synopsis` y el conteo de episodios — **no** los
-> servidores. Integrar un tercer proveedor es una medida de resiliencia, no un capricho.
-
-⚠️ **Lo que NO resuelve.** JKAnime depende a su vez de un payload JS incrustado para el directorio
-y de un endpoint con CSRF para los episodios: hereda la misma fragilidad estructural que se le
-achaca a AnimeAV1, solo que en superficies distintas. Que haya dos proveedores sanos reduce la
-probabilidad de quedarse a ciegas, **no** la de que cualquiera de los dos se rompa en silencio.
-
-⚠️ Tampoco resuelve el fallo **parcial** descrito abajo, que sigue sin detectarse.
-
-✅ **Mitigación completada (2026-08-16)**: el selector de proveedor
-([13](13-selector-de-proveedor.md)) da la palanca para **saltarse** el que esté roto, la etiqueta de
-la ficha hace **visible** qué proveedor sirvió realmente cada anime, y el pin permite probar un
-proveedor roto sin ensuciar la configuración.
-
-✅ **Lo que faltaba —poder saltarse el proveedor roto para un anime concreto ya guardado— entró con la
-columna `provider_id`**: hoy un anime guardado se abre por su proveedor, una desviación del
-desplegable lo abre por otro **re-localizándolo por título**, y el botón «Actualizar a X» permite
-**mudar la fila** al proveedor que funcione, conservando los episodios vistos. Es la respuesta
-completa a este riesgo desde la GUI ([13 §14](13-selector-de-proveedor.md)).
-
-**Agravado el 2026-07-30** por lo aprendido al arreglar A5: el proveedor no solo puede romperse
-devolviendo *nada* (lo que el fallback sí cubre), sino devolviendo **datos silenciosamente corruptos**.
-El mojibake pasó los controles de `call_with_fallback` —había resultado, no vacío, sin excepción— y se
-persistió en la BD del usuario. `__is_empty_result` mide *presencia*, no *corrección*, así que un
-cambio de encoding, de idioma o de estructura del payload que devuelva texto plausible no lo detecta
-nadie. Con B5 resuelto, el fallo total ya avisa al usuario; el fallo **parcial** sigue sin detectarse.
-
-### ~~R3 — Manipulación de widgets Tk desde hilos daemon~~ ✅ **Cerrado (2026-10-21)**
-
-Ningún camino documentado pinta ya desde un hilo: los clics, la búsqueda y la migración vuelven con `after(0, …)`, y el
-arranque también (`MainWindow.__open_libraries()` → `__on_libraries_open()`). Vuelve si alguien pinta desde un hilo; el
-síntoma y las reglas, en [07 §3 y §4](07-concurrencia-e-hilos.md). El hilo de eventos de mpv es más estricto: ni
-`after()` ([07 §1b](07-concurrencia-e-hilos.md)).
+- **R1** — al reconstruir una tabla se **descartan** las columnas de la BD que no estén en `SCHEMA`: quedan en la copia
+  previa y se avisa por consola ([04 §3](04-modelo-de-datos.md)). Las copias no se purgan (**C18**).
+- **R2** — un proveedor puede romperse devolviendo **datos malos pero plausibles**, y no lo detecta nadie:
+  `__is_empty_result` mide presencia, no corrección. Ya pasó con el mojibake (A5), que llegó a la BD. AnimeAV1 y JKAnime se
+  leen los dos, en parte, de JavaScript incrustado que cualquier cambio del sitio puede romper. La salida está en la
+  interfaz: el desplegable, el pin y «Actualizar a …» ([13 §8 y §14](13-selector-de-proveedor.md)).
+- **R3** — vuelve si alguien pinta desde un hilo: el síntoma y las reglas, en [07 §3 y §4](07-concurrencia-e-hilos.md). El
+  hilo de eventos de mpv es más estricto, ni `after()` ([07 §1b](07-concurrencia-e-hilos.md)).
 
 ---
 
@@ -370,58 +228,11 @@ Roadmap declarado en `.claude/CLAUDE.md` y en el `README.md`. *(Revisada el 2026
 | **Registro en un fichero en vez de `print`** *(idea, sin decidir)* | En el `.exe`, con `console=False`, se pierde todo diagnóstico | ninguno | [08](08-convenciones-y-estilo.md) |
 | **Capítulo de manga por el que continuar tras el anime** | Falta **un dato**, en qué capítulo acaba cada temporada; lo publica MangaUpdates. Lo demás está | ninguno | [14 §6.9](14-manga.md) |
 
-### Orden sugerido
+### Orden
 
-*(Revisado el 2026-07-30. ~~A1~~, ~~A2~~, ~~A4~~, ~~A5~~, ~~B1~~ y ~~B5~~ ya pagadas: ver
-[§4 → Resuelto](#-resuelto).)*
-
-**El orden lo fijó el usuario el 2026-07-30. Sus tres primeros puntos ya están cerrados —el selector
-y la integración de un proveedor nuevo el 2026-08-06, y la columna `provider_id` el 2026-08-16—, así
-que la lista avanza.**
-
-1. ~~🔴 **Integrar un proveedor nuevo**~~ — ✅ **hecho el 2026-08-06 con JKAnime**. Validó que la
-   abstracción aguanta: fue el primer proveedor que necesitó traducir géneros y el primero que mezcla
-   dos técnicas de parseo, y el contrato no hubo que tocarlo.
-2. ~~🔴 **La columna `provider_id` en `ANIMES`**~~ — ✅ **hecha el 2026-08-16**
-   ([13 §14](13-selector-de-proveedor.md)). Trajo consigo tres cosas que no estaban en el plan y
-   resultaron inseparables: que el proveedor deje de ser una cadena (`AnimeProviderId`), **migrar una
-   fila a otro proveedor** y el **aviso de duplicado** — porque elegir proveedor sin ellas convierte
-   la biblioteca en un sitio donde el mismo anime puede acabar dos veces. Cerró **B4** (casi), **B10**
-   y **R2**, y redujo **R3**.
-3. ~~**Arreglar B2**~~ — ✅ **hecho el 2026-10-21**. Para entonces el fallo ya no se veía: el
-   rediseño se había llevado su único llamante. Se arregló en la persistencia para que no reaparezca
-   con las recomendaciones por género.
-4. ~~**Sacar la llamada de servidores del hilo de Tkinter**~~ — ✅ **hecho el 2026-09-24**, como fase 2
-   del plan del reproductor, que la necesitaba antes de añadir una **segunda** petición en el mismo
-   punto (la resolución del medio).
-4b. ~~**Reproducir dentro de la aplicación**~~ — ✅ **hecho entre el 2026-09-23 y el 2026-10-20**, en
-   7 fases. No estaba en esta lista: se cruzó
-   por delante, igual que el rediseño. Deja **B14** (hosters sin resolver) y **C12** (la DLL fuera del
-   repo), y fuera de alcance a propósito: **recordar el minuto donde lo dejaste** (una columna más en
-   `ANIMES`, no pedida) y elegir calidad o subtítulos (los playlists no ofrecen alternativas).
-4c. ~~**Versión 0.5.0: temporadas, relacionados, «Te puede interesar» y B13**~~ — ✅ **hecha el
-   2026-10-28**, en 6 fases. Deja **B18** (17 widgets sin `font=`), **C13** y el aviso de
-   nueva temporada (**P5**, aparcado con su regla). **B18 y C13 se cerraron el 2026-10-29**, antes de
-   publicarla, en `release/0.5.0`.
-5. ~~**La convivencia anime/manga**~~ — ✅ **hecha entre el 2026-12-21 y el 2026-12-24** (0.6.0), y «Inicio», el
-   2026-12-25 (0.7.0).
-6. ~~**«Te puede interesar» por lo que caracteriza a la obra, y el orden de «Buscar»**~~ — ✅ **hechos el 2026-12-25** (0.8.0).
-   La **0.8.1**, del mismo día, son solo correcciones (B21, B22, B24 y B25, en [§4 → Resuelto](#-resuelto)), y la **0.8.2**, del
-   2026-12-26, rendimiento.
-   No hay nada más ordenado por el usuario.
-
-> ~~**Selector de proveedor con preferencia persistida** (TODO #4)~~ — ✅ **hecho el 2026-07-30**
-> ([13](13-selector-de-proveedor.md)) y **cerrado del todo el 2026-08-06** con el pin. Estrenó la
-> infraestructura de esquema declarativo con **una BD nueva** (`DB_user.db`) y dejó el sitio donde
-> guardar la futura preferencia anime/manga.
-
-~~**A3** queda fuera de ese orden porque su urgencia depende de si vas a distribuir el `.exe`~~
-✅ **Resuelto el 2026-08-17**, antes de que llegara a bloquear nada (§4 y §7).
-
-Con R1 resuelto, cualquier punto del roadmap que necesite columnas o tablas nuevas (preferencia de
-proveedor, calificación personal) es ya abordable sin riesgo para los datos existentes.
-
-⚠️ Este orden es una **recomendación**, no una decisión tomada. Las prioridades son del usuario.
+El orden lo fija el usuario y no se reinterpreta. Todo lo que ordenó está hecho (la tabla de arriba) y hoy **no hay nada
+más ordenado**. Fuera de alcance a propósito: recordar el minuto en que se dejó un vídeo, y elegir calidad o subtítulos,
+que los playlists no ofrecen.
 
 ---
 

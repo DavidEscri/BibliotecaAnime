@@ -11,7 +11,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ---
 
-## 1. Arranque: lo guardado primero y la red después 🆕 *(reescrito el 2026-12-25, versión 0.7.0)*
+## 1. Arranque: lo guardado primero y la red después *(reescrito el 2026-12-25, versión 0.7.0)*
 
 ✅ Verificado. «Inicio» se pinta con lo guardado; hasta la 0.6.0 se esperaba a los estrenos detrás de una pantalla de carga.
 
@@ -97,7 +97,7 @@ vuelven al hilo de Tkinter con `after(0, …)`; lo que cambia es **cómo se deci
 
 **Y desde el 2026-09-01, con qué episodio se abre.** `open_saved_anime()` acepta `focus_episode=`
 y `force_ascending=`, que solo usa **3b**: las tres acciones que prometen un episodio en su texto
-dejan la ficha abierta por él. Eso es el [§12](#12-abrir-la-ficha-por-un-episodio--2026-09-01); aquí
+dejan la ficha abierta por él. Eso es el [§12](#12-abrir-la-ficha-por-un-episodio-2026-09-01); aquí
 no cambia nada más — sin esos parámetros el flujo es exactamente el de antes.
 
 ### 3a. Desde «Nuevos lanzamientos»
@@ -110,7 +110,7 @@ fallan, `show_anime_info_error()`, y **no** se abre con lo que había: su falta 
 *(0.8.1)* Al volver se **reclama** con `main_window.claim_sheet()`: si entretanto se ha ido a otra vista, a otra ficha o al
 manga, ni se pinta ni se avisa ([regla R32](10-invariantes-y-trampas.md)). Vale para las tres entradas de esta sección.
 
-### 3b. Desde favoritos / finalizados / viendo / pendientes 🆕
+### 3b. Desde favoritos / finalizados / viendo / pendientes
 
 📖 `open_saved_anime()` (`anime_window.py`). Las cuatro vistas se limitan a llamarlo.
 
@@ -217,8 +217,8 @@ algo que deba pasar por el hecho de abrir la ficha. Ver [04 §8](04-modelo-de-da
 **Desde el 2026-10-28 la lista de episodios vive en una pestaña** (`__build_tabs`), y lo que pinta
 la ficha al mostrarse no sale a la red: la línea de temporadas de la cabecera y las pestañas
 «Temporadas y relacionados» y «Te puede interesar» se montan con lo que ya trae `anime_info`. Lo que
-piden a la red lo piden **al abrirse** ([§16](#16-la-pestaña-temporadas-y-relacionados-y-abrir-un-relacionado--2026-10-28)
-y [§17](#17-te-puede-interesar--2026-10-28-por-género-2026-12-25)). *(0.6.0)* Lo mismo el panel «El manga» de la
+piden a la red lo piden **al abrirse** ([§16](#16-la-pestaña-temporadas-y-relacionados-y-abrir-un-relacionado-2026-10-28)
+y [§17](#17-te-puede-interesar-2026-10-28-por-género-2026-12-25)). *(0.6.0)* Lo mismo el panel «El manga» de la
 derecha: abrir la ficha no pregunta nada, se busca al pulsar ([14 §6](14-manga.md)).
 
 ---
@@ -378,8 +378,8 @@ constante**, no la última página real.
 ✅ **Fuera del hilo de Tkinter desde el 2026-09-24** (fase 2 del reproductor): era la **deuda nº 1**
 del roadmap y el último sitio de la GUI que salía a la red desde el hilo de la interfaz. Lo dispara el
 usuario al pulsar la fila, abrir la ficha por un episodio
-([§12](#12-abrir-la-ficha-por-un-episodio--2026-09-01)) y cambiar de episodio desde el reproductor
-([§13](#13-reproducir-un-episodio-dentro-de-la-aplicación--2026-10-20)).
+([§12](#12-abrir-la-ficha-por-un-episodio-2026-09-01)) y cambiar de episodio desde el reproductor
+([§13](#13-reproducir-un-episodio-dentro-de-la-aplicación-2026-10-20)).
 
 📖 `anime_window.py`.
 
@@ -462,7 +462,7 @@ flowchart TD
 | Llamada con la lista reducida | los pósters sobrantes **se borran** |
 
 ⚠️ **La purga es agresiva**: `download_animes_poster` se usa también para `resources/images/search`
-(`searchAnimes.py`), así que **cada búsqueda borra los pósters de la búsqueda anterior**.
+(`AnimeCatalogSource.search()`, en `anime_source.py`), así que **cada búsqueda borra los pósters de la búsqueda anterior**.
 
 ⚠️ **La purga puede fallar en Windows** si algo tiene el fichero abierto (`PermissionError`). Está capturado, así que
 solo imprime. Además ✅ en la caché real del usuario hay un huérfano `Chi.` (0 bytes) que `os.listdir` lista pero
@@ -478,7 +478,7 @@ está verificado**.
 
 ---
 
-## 10. Migrar un anime guardado a otro proveedor 🆕 *(2026-08-16)*
+## 10. Migrar un anime guardado a otro proveedor *(2026-08-16)*
 
 📖 `anime_window.py`. Es el **único flujo que reescribe la identidad de una fila** de la
 biblioteca, y por eso es el que más comprobaciones lleva.
@@ -550,7 +550,7 @@ sequenceDiagram
 
 ---
 
-## 11. Refrescar los episodios guardados 🆕 *(2026-09-01, ampliado el 2026-10-27)*
+## 11. Refrescar los episodios guardados *(2026-09-01, ampliado el 2026-10-27)*
 
 📖 `gui/episode_refresher.py` (`EpisodeRefresher`), sobre la cola de `gui/provider_queue.py`; las vistas lo piden con
 `source.refresh()`. El del manga es `ChapterRefresher`, con la misma cola ([14 §4.8](14-manga.md)). Es el **único flujo que escribe en la biblioteca
@@ -655,7 +655,7 @@ peticiones más por arranque.
 
 ---
 
-## 12. Abrir la ficha **por un episodio** 🆕 *(2026-09-01)*
+## 12. Abrir la ficha **por un episodio** *(2026-09-01)*
 
 📖 `anime_window.py`: `__focus_on_episode()` y `__scroll_to_episode()`.
 No es un flujo nuevo de red: es el **§3 con un parámetro más**. Lo que cambia es lo que pasa
@@ -741,7 +741,7 @@ la tabla pasan por ahí.
 
 ---
 
-## 13. Reproducir un episodio dentro de la aplicación 🆕 *(2026-10-20)*
+## 13. Reproducir un episodio dentro de la aplicación *(2026-10-20)*
 
 📖 `anime_window.py` (bloque «Reproductor acoplado»), `video_player.py` entero,
 `main_window.py` y `APIs/resolvers/`. ✅ Recorrido en pantalla en las fases 3, 4 y 5 del
@@ -895,7 +895,7 @@ terminado.
 
 ---
 
-## 15. Recorrer la franquicia y completar formatos 🆕 *(2026-10-28, versión 0.5.0)*
+## 15. Recorrer la franquicia y completar formatos *(2026-10-28, versión 0.5.0)*
 
 📖 `gui/franchise_service.py` (`FranchiseService`, en `MainWindow.franchise_service`). Sin interfaz:
 lo usa la pestaña «Temporadas y relacionados» (§16). Los sitios solo dan relaciones **de un salto**
@@ -963,7 +963,7 @@ usa «Te puede interesar» (§17) para quitar la franquicia.
 
 ---
 
-## 16. La pestaña «Temporadas y relacionados», y abrir un relacionado 🆕 *(2026-10-28)*
+## 16. La pestaña «Temporadas y relacionados», y abrir un relacionado *(2026-10-28)*
 
 📖 `anime_window.py`: `__build_tabs`, `__build_season_links`,
 `__build_relations_tab`, `__open_related`, `BackLink` (`gui/sheet_history.py`).
@@ -1013,7 +1013,7 @@ force_ascending=True)`.
 
 ---
 
-## 17. «Te puede interesar» 🆕 *(2026-10-28; por género, 2026-12-25)*
+## 17. «Te puede interesar» *(2026-10-28; por género, 2026-12-25)*
 
 📖 `RecommendationsTab` (`gui/components/recommendations_tab.py`), que usan las dos fichas y no sabe de proveedores ni de AniList.
 Los géneros que se proponen los prepara `gui/genre_offers.py` con las reglas de `APIs/metadata/genre_rules.py`; qué se aparta lo
@@ -1081,7 +1081,7 @@ como tasa de acierto. ✅ Con red, de abrir la pestaña a ver las carátulas, 0,
 
 ---
 
-## 18. Cambiar de vista con la página conservada 🆕 *(2026-10-28, cierra B13)*
+## 18. Cambiar de vista con la página conservada *(2026-10-28, cierra B13)*
 
 📖 `main_window.py`: `ViewPage`, `show_view()`, `clear_frame()`. Hasta el 2026-10-28 cada cambio de
 vista destruía y rehacía todos sus widgets (226-466 ms).
@@ -1136,7 +1136,7 @@ desplazamiento **no** (siempre arriba, como antes). ✅ Medido: 37-136 ms al vol
 
 ---
 
-## 19. Pasar del anime al manga, y al revés 🆕 *(2026-12-23, versión 0.6.0)*
+## 19. Pasar del anime al manga, y al revés *(2026-12-23, versión 0.6.0)*
 
 📖 `MainWindow.set_mode()`, `__open_manga()` y `enter_media()`.
 

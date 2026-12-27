@@ -26,10 +26,13 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ## 1. Arrancar la app
 
-```bash
+```powershell
 cd "D:\Proyectos Python\BibliotecaAnime"
 biblio_anime_env\Scripts\python.exe src/app.py
 ```
+
+🔴 **Esto abre las bibliotecas reales, y el arranque escribe en ellas**: el refresco actualiza la columna `episodes`
+([§6](#6-prueba-de-humo-con-gui)). Para una prueba, la copia de [§6j](#6j-medir-fugas-de-memoria-widgets-e-imágenes-2026-10-21).
 
 📖 Debe lanzarse **como script**: eso pone `src` en `sys.path` y hace funcionar los imports absolutos.
 `python -m src.app` **no** funciona. El cwd es irrelevante (`get_resource_path`), pero los ejemplos de
@@ -59,7 +62,7 @@ Guarda como `<scratchpad>\v1_providers.py`:
 import sys, time
 sys.path.insert(0, r"D:\Proyectos Python\BibliotecaAnime\src")
 
-from APIs.anime.animeflv.animeflv import AnimeFLVSingleton
+from APIs.anime.jkanime.jkanime import JKAnimeSingleton
 from APIs.anime.animeav1.animeav1 import AnimeAV1Singleton
 from APIs.common.models import AnimeGenreFilter, AnimeOrderFilter
 
@@ -70,9 +73,9 @@ def show(label, obj, n=3):
     print(f"  len={len(obj)}")
     for x in obj[:n]: print("   ", x)
 
-for name, prov in (("AnimeAV1", AnimeAV1Singleton()), ("AnimeFLV", AnimeFLVSingleton())):
+for name, prov in (("AnimeAV1", AnimeAV1Singleton()), ("JKAnime", JKAnimeSingleton())):
     print(f"\n############ {name} ({prov.BASE_URL}) ############")
-    probe = "one-piece" if name == "AnimeAV1" else "one-piece-tv"
+    probe = "one-piece"
     try:
         show("get_recent_animes", prov.get_recent_animes())
     except Exception as e: print("  EXC:", type(e).__name__, e)
@@ -105,15 +108,16 @@ $env:PYTHONIOENCODING="utf-8"
 biblio_anime_env\Scripts\python.exe <scratchpad>\v1_providers.py
 ```
 
-✅ **Resultados del 2026-07-28** — úsalos como línea base:
+✅ **Línea base** (AnimeAV1, del 2026-07-28; JKAnime, del 2026-08-06, [05 §2](05-proveedores-y-scraping.md)). AnimeFLV ha
+cerrado y no se prueba:
 
-| Método | AnimeAV1 | AnimeFLV |
+| Método | AnimeAV1 | JKAnime |
 |---|---|---|
-| `get_recent_animes` | 20 | 24 |
-| `get_anime_info` | 1171 eps, **ascendentes** | 1167 eps, **descendentes** |
-| `search_animes_by_query("naruto")` | 19, `last_page=1` | 12, `last_page=1` |
-| `search_by_genres_and_order` | 20, `last_page=50` | 24, `last_page=79` |
-| `get_anime_episode_servers` | **5** | **0** ❌ |
+| `get_recent_animes` | 20 | 49 |
+| `get_anime_info` | 1171 eps, **ascendentes** | 1172 eps, **ascendentes** |
+| `search_animes_by_query("naruto")` | 19, `last_page=1` | sin medir; `last_page=1` y 30 como mucho |
+| `search_by_genres_and_order` | 20, `last_page=50` | 30, `last_page=58`: de dos géneros usa solo el primero |
+| `get_anime_episode_servers` | **5** | **3**, varía por episodio |
 
 `PYTHONIOENCODING=utf-8` es necesario o la consola de Windows peta con los títulos y tildes.
 
@@ -248,7 +252,7 @@ nueva `CONFIG`, BD desde cero, idempotencia y rollback ante SQL inválido.
 ## 3c. Cómo se verificó la columna `provider_id` *(2026-08-16)*
 
 **351 comprobaciones en 8 scripts, 0 fallos.** Todos en el scratchpad de la sesión —**no en el
-repo**—, todos sobre una **copia** de la BD real. Sirven de plantilla para el siguiente cambio grande.
+repo**—, todos sobre una **copia** de la BD real. Lo que se reaprovecha son las técnicas de abajo, no los ficheros.
 
 | Script | Comprobaciones | Qué cubre |
 |---|---:|---|
@@ -1069,9 +1073,6 @@ Guarda el método de entrega (`deliver`), y con él `self`: la ficha.
 
 Sin tests automáticos, esto es lo que hay. Marca lo que compruebes.
 
-> ✅ **Reescrito el 2026-08-21** tras el rediseño de interfaz (fases 1-9). Lo que decía antes de
-> «Abrir filtro de animes», de los botones que cambian de texto o del GIF de búsqueda ya no existe.
-
 ### 7.0 Las cuatro dimensiones
 
 El recorrido completo es **8 vistas × 2 temas × 2 estados de barra**. No es tanto como parece: el
@@ -1287,7 +1288,7 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de ocho.
       <secuela>», que abre la secuela por el episodio 1 con «← Volver a …».
 - [ ] Cambiar de ficha **mientras** se recorre la franquicia: sin `Traceback` ni `invalid command name`.
 
-### 7.10 Estados vacíos 🆕
+### 7.10 Estados vacíos
 
 Solo se ven con la biblioteca vacía o sin red. Para provocarlos sin tocar tus datos, la copia de
 [§6j](#6j-medir-fugas-de-memoria-widgets-e-imágenes-2026-10-21), con **todas** las rutas `resources*` desviadas, y borrar en
@@ -1334,7 +1335,7 @@ preferencias: `has_mangas()` busca `DB_Mangas.db` por su cuenta y el arranque ab
       `episodes`, y lo dice por consola («*X* pasa de N a M episodios»).
 - [ ] `git grep -nE "#[0-9A-Fa-f]{6}" -- src/` devuelve **solo** `src/gui/theme.py`.
 
-### 7.13 Reproductor 🆕 *(2026-10-20)*
+### 7.13 Reproductor *(2026-10-20)*
 
 Contra el diseño aprobado. **Siempre sobre copia de la BD**
 si el anime está guardado: terminar un episodio escribe ([§6i](#6i-verificar-el-reproductor-en-la-aplicación-2026-10-20)).
@@ -1385,7 +1386,7 @@ si el anime está guardado: terminar un episodio escribe ([§6i](#6i-verificar-e
       procesos ni hilos de mpv.
 - [ ] La consola no tiene ni un `Traceback` ni un `invalid command name`.
 
-### 7.14 Manga 🆕 *(2026-12-24, versión 0.6.0)*
+### 7.14 Manga *(2026-12-24, versión 0.6.0)*
 
 - [ ] 🔴 **Sin entrar en el modo manga, nada cambia**: ni una petición a sitios de manga, ni `DB_Mangas.db`.
 - [ ] El otro medio, debajo del título de la barra, cambia de modo. Se vuelve a la portada de cada uno, y se arranca en

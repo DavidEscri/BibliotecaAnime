@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-24 · rama `release/0.6.0` |
+| **Fecha** | 2026-12-27 |
 | **Última revisión** | 2026-12-27: el diagrama y la tabla de dependencias, contra los `import` reales. Lo propio del manga, en [14](14-manga.md) |
 | **Cubre** | `src/app.py`, `src/APIs/**`, `src/dataPersistence/**`, `src/gui/**`, `src/utils/**` |
 
@@ -126,7 +126,7 @@ graph TD
 
 > **La capa de resolución no cuelga del manager** (2026-10-20): `AnimeProviderManager` no la conoce
 > y el *fallback* no interviene. La llama **la ficha**, con la URL de un `ServerInfo` que el manager
-> ya le dio, y si no resuelve, la ficha **abre el navegador** ([I10 e I11](#i10--la-resolución-es-una-capa-aparte-no-un-método-de-animeprovider--2026-10-20)).
+> ya le dio, y si no resuelve, la ficha **abre el navegador** ([I10 e I11](#i10--la-resolución-es-una-capa-aparte-no-un-método-de-animeprovider-2026-10-20)).
 
 ---
 
@@ -226,13 +226,13 @@ auditoría de rendimiento. La anterior, los servidores de un episodio, con la fa
 ✅ `get_resource_path()` calcula la raíz del proyecto desde la ubicación de `src/utils/utils.py`,
 no desde el directorio de trabajo (`utils/utils.py`). Bajo PyInstaller usa `sys._MEIPASS`.
 
-### I10 — La resolución es una capa aparte, no un método de `AnimeProvider` 🆕 *(2026-10-20)*
+### I10 — La resolución es una capa aparte, no un método de `AnimeProvider` *(2026-10-20)*
 📖 Pasar de la URL de un servidor al vídeo es trabajo **del hoster**, no del proveedor: un mismo
 hoster lo embeben varios sitios, así que `APIs/resolvers/` se indexa por **dominio** y no por
 proveedor. Por eso no es un sexto método del contrato, `ServerInfo` no cambia y el manager no
 interviene. Detalle en [05 §9](05-proveedores-y-scraping.md).
 
-### I11 — Todo fallo de reproducción acaba en el navegador 🆕 *(2026-10-20)*
+### I11 — Todo fallo de reproducción acaba en el navegador *(2026-10-20)*
 ✅ Si no hay resolutor, si el resolutor no puede, si libmpv no carga o si el medio da error, la ficha
 hace `webbrowser.open(url)` —lo que hacía la aplicación antes del reproductor— y lo dice en el
 recuadro del vídeo. **Ningún cambio puede dejar la reproducción peor que eso.** Las piezas no lanzan:
@@ -243,7 +243,7 @@ fallo en `on_error`.
 📖 `utils/db/sqlite.py` abre y cierra en cada método; no hay pool. Varias escrituras juntas, todo o nada, con
 `SqlUtils.run_transaction()`. **`DB_Mangas.db` es la excepción**: mantiene una abierta. Los errores se **imprimen**, no se lanzan; los métodos devuelven `bool`.
 
-### I9 — El proveedor es un tipo, no una cadena 🆕 *(2026-08-16)*
+### I9 — El proveedor es un tipo, no una cadena *(2026-08-16)*
 📖 `AnimeProviderId` (`models.py`) es el tipo del proveedor en **todas** las firmas del manager,
 en `AnimeInfo.provider_id` y en la columna `ANIMES.provider_id`. Solo se degrada a texto en **tres
 fronteras**, todas de persistencia: `USER_SETTINGS.default_anime_provider`, la propia columna y, desde la 0.6.0,
@@ -258,12 +258,12 @@ cuanto guarda un anime desde ese proveedor. Cambiarlo después convierte esas fi
 desconocido». Es, igual que el de
 `MangaProviderId`, una constante **de facto inmutable**.
 
-### I12 — Quien no entra en el manga no paga nada 🆕 *(2026-12-23)*
+### I12 — Quien no entra en el manga no paga nada *(2026-12-23)*
 ✅ `MainWindow.__open_manga()` y `fill_manga_panel()` son las únicas puertas a `gui.manga`. Hasta que se
 cruza una no se importa ningún módulo de manga, no existen `DB_Mangas.db` ni `resources/images/manga/` y
 no se pide nada. Detalle en [14 §4.3](14-manga.md).
 
-### I13 — Las vistas no saben de qué medio son 🆕 *(2026-12-23)*
+### I13 — Las vistas no saben de qué medio son *(2026-12-23)*
 📖 «Inicio» y cinco de las otras seis vistas son **las mismas** en el anime y en el manga. Reciben una `LibrarySource` o una
 `CatalogSource` (`gui/media_source.py`), que les da `LibraryItem` con las frases ya hechas, y no conocen
 `AnimeRecord`, la persistencia ni los proveedores. Solo la portada de manga es propia. Una diferencia entre

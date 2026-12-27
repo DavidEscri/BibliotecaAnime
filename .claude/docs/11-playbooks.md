@@ -84,6 +84,10 @@ Antes de escribir un widget en una vista, pregúntate si lo va a necesitar otra.
    ([regla R11](10-invariantes-y-trampas.md)), descarta los eventos que no cambien nada y, si
    repintar es caro, júntalos con un `after()` cancelable — y comprueba `winfo_exists()` al vencer,
    porque un `after` no se cancela solo al destruir el widget.
+4c. **Lo que se repite se dibuja, no se llena de widgets**: filas, celdas y tarjetas heredan de `PaintedFrame`, y una lista larga
+   solo tiene construidas las que se ven ([reglas R33 y R34](10-invariantes-y-trampas.md)). Todo marco transparente lleva
+   `corner_radius=0` (R33) y todo widget, `font=` ([regla R20](10-invariantes-y-trampas.md)). Lo que se mide con
+   `winfo_width()` pasa por `Metrics.to_logical()` (R25), y lo que se enciende, se desliza o crece, por `animator` (R35).
 5. **Añádelo a `hiddenimports`** en `MiBibliotecaAnime.spec`. Sin esto compila, pero el `.exe`
    revienta al arrancar.
 6. **Documéntalo** en [02](02-mapa-de-modulos.md) (tabla de componentes) y en
@@ -99,6 +103,7 @@ aplica en un sitio y se olvida en el otro.
 - [ ] Cabecera de módulo completa.
 - [ ] Ni un color ni una medida literal.
 - [ ] `height=` en los marcos vacíos.
+- [ ] `font=` en todo widget, `corner_radius=0` en todo marco transparente, y lo que se repite, dibujado con `PaintedFrame`.
 - [ ] Declarado en `hiddenimports` **y** el `.exe` compilado y arrancado.
 - [ ] Fichas en [02](02-mapa-de-modulos.md) y [06](06-gui-y-vistas.md).
 
@@ -106,11 +111,10 @@ aplica en un sitio y se olvida en el otro.
 
 ## §2 — Añadir una columna a la BD
 
-> ✅ **Ya no hay que escribir la migración a mano** (desde 2026-07-30). `validate_db_integrity()` la
-> deduce del esquema declarado. Lee la regla R1 para saber qué sigue siendo tu responsabilidad.
+> ✅ **La migración no se escribe a mano**: `validate_db_integrity()` la deduce del esquema declarado. Lee la regla R1 para
+> saber qué sigue siendo tu responsabilidad.
 
-> ✅ **Ejecutado de verdad el 2026-08-16** con `provider_id`, y por el camino caro: **en la posición 2**,
-> no al final. Lo que sigue ya no es teoría.
+> ✅ **Ejecutado de verdad el 2026-08-16** con `provider_id`, y por el camino caro: **en la posición 2**, no al final.
 
 **Ficheros a tocar**
 
@@ -169,8 +173,8 @@ aplica en un sitio y se olvida en el otro.
 - [ ] La consola muestra la línea `Migración: …` la primera vez y **nada** la segunda
       (idempotencia).
 - [ ] Existe la copia en la carpeta `backups/` de esa BD.
-- [ ] Probado sobre una **copia de la BD real con datos** (no solo una BD vacía) —
-      `scratchpad/test_migraciones.py` de la sesión del 2026-07-30 es la plantilla.
+- [ ] Probado sobre una **copia de la BD real con datos** (no solo una BD vacía), con el script de
+      [09 §3b](09-verificacion-y-pruebas.md).
 - [ ] **Recuento de filas antes = después**, y las columnas que no tocas **idénticas fila a fila**.
       Es lo único que distingue «se ha migrado» de «se ha migrado sin perder nada»; con una columna
       en medio, la tabla se reescribe entera. ✅ Así se validó `provider_id`: 25 filas antes y
@@ -443,10 +447,7 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
 
 ## §5 — Iconos claro/oscuro: **hay que redibujarlos, no activarlos** ⚠️
 
-> 🔴 **Este playbook decía lo contrario hasta el 2026-08-21.** Mandaba descomentar dos líneas en
-> `watchingAnimes.py` y `pendingAnimes.py` para usar `viendo_light/dark.png` y
-> `pendientes_light/dark.png`. **No funciona**, y el paso 9.4 del rediseño retiró ese código
-> comentado en vez de activarlo.
+> 🔴 **No actives `viendo_light/dark.png` ni `pendientes_light/dark.png`**: como par claro/oscuro no funcionan.
 
 **Por qué no funciona**: ✅ comprobado abriendo los cuatro PNG, **los dos dibujos de cada par son de
 tinta negra sobre transparente**. El nombre miente: no son una variante clara y otra oscura, son dos

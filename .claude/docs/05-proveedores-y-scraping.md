@@ -61,7 +61,7 @@ provider_id)` devuelve `[]` si el proveedor no está registrado.
 construido desde los 4 atributos de clase. No hay que escribirlo, y es lo que consume la GUI para
 poblar el desplegable — así no existe en ningún sitio una lista paralela de nombres que mantener.
 
-### 🆕 `PROVIDER_ID` es un `AnimeProviderId`, no una cadena *(2026-08-16)*
+### `PROVIDER_ID` es un `AnimeProviderId`, no una cadena *(2026-08-16)*
 
 Cambió al persistirse el proveedor en `ANIMES.provider_id`: un dato que se guarda necesita un
 conjunto cerrado de valores legales y una degradación definida para los que dejen de serlo
@@ -91,8 +91,9 @@ el proveedor bajo una clave que nadie busca, y el fallo no aparecería hasta el 
 3. 📖 Si el sitio usa slugs de género distintos a `AnimeGenreFilter`, **traducirlos dentro del
    proveedor**. Quien llama siempre pasa el enum común.
 4. ⚠️ *No escrito en el contrato, pero asumido por la GUI*: en los **listados**, `synopsis`, `genres`
-   y `episodes` valen `None`; solo `get_anime_info` los rellena. La precarga de recientes
-   (`main_window.py`) y `AnimeCatalogSource.__open_recent()` (`anime_source.py`) dependen de ello.
+   y `episodes` valen `None`, salvo la sinopsis del directorio de JKAnime, que ya viene en su payload (§3b). Los tres juntos solo los
+   rellena `get_anime_info`. La precarga de recientes (`main_window.py`) y `AnimeCatalogSource.__open_recent()`
+   (`anime_source.py`) dan la ficha por completa cuando están los tres.
 5. *(2026-10-28)* En la **ficha** (`get_anime_info` / `get_anime_relations`), `related` es una
    lista —`[]` si el anime no tiene relacionados— y `format` el formato, o `None` si no se reconoce.
    **`related = None` significa «este proveedor no sabe dar relaciones»** (AnimeFLV, la ficha nueva de JKAnime
@@ -235,7 +236,7 @@ resto contiene `/`, se salta. Deduplica con `seen_ids`.
 📖 `__get_last_page`: `max` de todos los `?page=N` de la página, sin depender del
 paginador. ✅ Devolvió 50 para acción+aventura.
 
-### Relaciones, formato y géneros 🆕 *(2026-10-28, versión 0.5.0)*
+### Relaciones, formato y géneros *(2026-10-28, versión 0.5.0)*
 
 ✅ Inventariado el 2026-10-28 contra 9 fichas reales y cotejado con la etiqueta del DOM de cada
 tarjeta. 📖 `animeav1.py`.
@@ -453,7 +454,7 @@ devuelve de la Z a la A:
 > negativo: `.hack//G.U. Trilogy` va primero allí y tercero aquí. Verificar que es **ascendente**,
 > no que coincide carácter a carácter.
 
-### Temporadas y relacionados 🆕 *(2026-10-28, versión 0.5.0)*
+### Temporadas y relacionados *(2026-10-28, versión 0.5.0)*
 
 ✅ Inventariado el 2026-10-28. 📖 `jkanime.py`. ⚠️ Es la ficha **antigua**: la que sirve el sitio desde el 2026-12-24 no trae
 esta sección ([La ficha nueva](#la-ficha-nueva-2026-12-24)).
@@ -610,7 +611,7 @@ estaba muerta, así que en la práctica no había fallback. Ahora la primera par
 (`main_window.py`) — una preferencia guardada que apunte a un proveedor retirado del código no
 puede impedir arrancar.
 
-### 🆕 El sello del proveedor *(2026-08-16)*
+### El sello del proveedor *(2026-08-16)*
 
 📖 `__stamp_provider`, llamado desde `call_with_fallback`, **justo antes de
 devolver**. Escribe el `AnimeProviderId` de quien realmente respondió sobre cada `AnimeInfo` del

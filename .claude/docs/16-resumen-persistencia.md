@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-12-27 |
-| **Última revisión** | 2026-12-27: contrastado con el código. Salió de `.claude/CLAUDE.md` para que no se cargue en cada sesión |
+| **Última revisión** | 2026-12-27: contrastado con el código. |
 | **Cubre** | `src/dataPersistence/` y `src/utils/db/`, salvo lo del manga ([14](14-manga.md)) |
 
 Es el **resumen** de la capa; el detalle está en los documentos que enlaza. Lo general —protocolo, manga, concurrencia,

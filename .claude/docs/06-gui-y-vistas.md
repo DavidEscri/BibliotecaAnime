@@ -240,11 +240,6 @@ Dos piezas, y ninguna es un botón pese al nombre del fichero: `filter_items_by_
 **local** de las cuatro vistas de estado, en los dos medios), más `SidebarButton`. `match_animes_from_search()` está en
 `gui/anime_source.py`.
 
-El paso 9.4 retiró **cinco clases huérfanas** —`BaseButton`, `EpisodeButton`, `SearchButton`,
-`ApplyFiltersButton` y `AccordionFilterButton`—, todas `CTkButton` con colores y tamaños literales,
-sustituidas por los componentes del rediseño. El módulo pasó de 361 a 205 líneas. Renombrarlo se
-dejó fuera del plan: el rediseño es solo interfaz y esto vive en `utils/`.
-
 ---
 
 ## 5. Ciclo de vida de una vista
@@ -446,7 +441,7 @@ tapaba la ✕**. La aritmética, con los números medidos, en la
 mano tiene que comprobarlas leyendo `winfo_reqwidth()` del widget ya colocado
 ([09 §6d](09-verificacion-y-pruebas.md)), no fiarse de `cget("width")`.
 
-### `EmptyState` 🆕
+### `EmptyState`
 Icono, frase, pista opcional y un botón de acción. Sustituye al `CTkLabel` suelto de cada vista.
 
 🔴 **Un estado vacío no puede mentir sobre su causa ni prometer una salida que no existe.** Dos
@@ -462,7 +457,7 @@ Recibe el icono **ya construido**: las cuatro vistas de biblioteca pasan el glif
 (`StatusPill.icon(..., gap=0)`), y el módulo solo dibuja los dos que no existían —nube tachada y
 lupa— con PIL. **Cero PNG nuevos**, así que la deuda **B11** no crece.
 
-### `TabBar` 🆕 *(2026-10-28)*
+### `TabBar` *(2026-10-28)*
 
 Las pestañas de la ficha. `add_tab(key, texto, builder, count=None, before=None)` registra una pestaña; su cuerpo
 **no se construye** hasta la primera vez que se abre, cuando `TabBar` llama a `builder(body, tools)`:
@@ -477,7 +472,7 @@ activa (allí van el orden y el buscador de Episodios). `select(key)`, `selected
   ([trampa 32](10-invariantes-y-trampas.md)).
 - Tipografía `Theme.T_TAB` (14, negrita), el único token que añadió la 0.5.0. Sin colores nuevos.
 
-### `franchise_cards` 🆕 *(2026-10-28)*
+### `franchise_cards` *(2026-10-28)*
 
 Las piezas de la franquicia, separadas de `TabBar` porque no saben de pestañas. **No piden nada a la
 red**: los pósters los entrega la ficha con `set_poster()`.
@@ -557,8 +552,8 @@ Tres cosas comunes a las **cuatro vistas de biblioteca**:
   la búsqueda web se **suma** encima sin quitar resultados nunca ([regla R6](10-invariantes-y-trampas.md)).
 - **Enseñan siempre el proveedor de la fila**, porque puede no ser el seleccionado.
 
-⚠️ **El acordeón «Abrir filtro de animes» desapareció de las cuatro.** No está en el diseño y filtrar
-por género seis animes que ya son tuyos no aporta. Si el filtrado vuelve, el sitio es `GenreChips`.
+⚠️ **Las cuatro no tienen filtro por género, a propósito**: filtrar seis animes que ya son tuyos no aporta. Si algún día hace
+falta, el sitio es `GenreChips`.
 
 ⚠️ **En «Buscar», texto y géneros son dos búsquedas distintas y no se combinan: manda el último
 gesto.** `search_animes_by_query()` y `search_animes_by_genres_and_order()` son métodos distintos del
@@ -577,7 +572,7 @@ de `gui/components/`, las mismas que la ficha de manga (`gui/manga/manga_window.
 proveedor, sinopsis y géneros **alrededor de ella**; la línea de temporadas y la barra de vistos; el panel **«El manga»**
 a la derecha, o debajo si no cabe; y las **pestañas**, la primera de las cuales es la lista de episodios.
 
-### Los estados, sobre la carátula 🆕 *(2026-12-24)*
+### Los estados, sobre la carátula *(2026-12-24)*
 
 📖 `StatusButtons` (`gui/components/status_buttons.py`), en las dos fichas. Un corazón de 40 × 40 en la esquina y, al pie,
 la sección en la que está, mitad sobre la carátula y mitad por debajo. Al pulsar el pie se abre hacia arriba la lista de
@@ -593,7 +588,7 @@ ficha cambia después de saber si se guardó**.
 - Teclado: Tab llega, las flechas pasan del pie al corazón o recorren la lista, Espacio o Entrar pulsan y Esc cierra. Al
   cerrarla, el teclado vuelve a quien lo tenía.
 
-### La información rodea la carátula 🆕 *(2026-12-24)*
+### La información rodea la carátula *(2026-12-24)*
 
 📖 `SheetFlow` (`gui/components/sheet_flow.py`), en las dos fichas. Lo que cabe va a su derecha; desde donde ella acaba, lo
 demás ocupa todo el ancho, y la sinopsis se parte en dos si hace falta. Las dos temporadas van una debajo de otra solo si
@@ -610,7 +605,7 @@ no caben en una línea.
   líneas justas, y 28 como poco.
 - 🔴 El ancho se lee **después** de `update_idletasks()` ([trampa 39](10-invariantes-y-trampas.md)).
 
-### El panel «El manga» 🆕 *(2026-12-24)*
+### El panel «El manga» *(2026-12-24)*
 
 📖 `CounterpartPanel`, relleno por `MainWindow.fill_manga_panel()`. **Abrir la ficha no pregunta nada**: se busca al
 pulsar, una vez, y se recuerda. Con menos de 990 px de ficha (`Metrics.SHEET_SIDE_MIN_W`) pasa debajo, tumbado. Todo lo
@@ -655,7 +650,7 @@ Tres decisiones que no se ven leyendo la firma:
 salida evidente. **La lista no se reordena al abrir** ([trampa 6](10-invariantes-y-trampas.md)), y el
 botón de orden dice **el orden que llega del proveedor**: no es el mismo en todos.
 
-### Pestañas, temporadas y «Te puede interesar» 🆕 *(2026-10-28, versión 0.5.0)*
+### Pestañas, temporadas y «Te puede interesar» *(2026-10-28, versión 0.5.0)*
 
 Diseño aprobado por el usuario; flujos con su hilo
 en [03 §16 y §17](03-flujos-de-ejecucion.md).
@@ -758,11 +753,9 @@ ventana, **mientras el título de al lado sí se reajustaba**. Lo arregla `wrap_
 la etiqueta: los saltos sueltos pasan a espacio y **los dobles se conservan**, porque son párrafos que
 escribió alguien ([regla R13](10-invariantes-y-trampas.md)).
 
-✅ ~~**La petición de servidores sigue en el hilo de Tkinter.**~~ **Salió el 2026-09-24** (fase 2 del
-reproductor): la fila y su hueco dicen «Buscando servidores…» mientras llega, en un hilo daemon y con
-número de despliegue para descartar respuestas viejas ([03 §8](03-flujos-de-ejecucion.md)). El cursor
-de espera que había añadido el rediseño se fue con ella. Ya **ningún** sitio de la GUI sale a la red
-desde el hilo de la interfaz. Lo que pasa al **pulsar** un servidor está en §12.
+**La petición de servidores va en un hilo daemon**: la fila y su hueco dicen «Buscando servidores…» mientras llega, y un
+número de despliegue descarta las respuestas viejas ([03 §8](03-flujos-de-ejecucion.md)). Lo que pasa al **pulsar** un
+servidor está en §12.
 
 ---
 
@@ -796,10 +789,9 @@ código comentado que los invocaba; si se quieren pares de verdad, hay que **red
 
 ---
 
-## 10. Concurrencia — lo que no ha cambiado
+## 10. Concurrencia
 
-**Y lo que sí** (2026-10-20): ya **ningún** sitio de la GUI sale a la red desde el hilo de Tkinter —el
-último, la petición de servidores de la ficha, salió el 2026-09-24—, y hay un hilo que no es nuestro:
+**Ningún** sitio de la GUI sale a la red desde el hilo de Tkinter, y hay un hilo que no es nuestro:
 el de **eventos de mpv**. Desde él **ni siquiera `after()`** es seguro; el reproductor lo resuelve
 con una cola y un sondeo ([trampa 23](10-invariantes-y-trampas.md), §12).
 
@@ -850,7 +842,7 @@ Receta detallada en [11 §1](11-playbooks.md).
 
 ---
 
-## 12. El reproductor acoplado 🆕 *(2026-10-20)*
+## 12. El reproductor acoplado *(2026-10-20)*
 
 📖 `gui/components/video_player.py`, el bloque «Reproductor acoplado» de
 `anime_window.py` y `main_window.py`. ✅ Recorrido en pantalla. El aspecto lo fijó la maqueta que aprobó el

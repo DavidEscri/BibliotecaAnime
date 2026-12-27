@@ -58,7 +58,7 @@ Más **un `ThreadPoolExecutor(max_workers=8)`** para pósters:
 
 `utils.download_animes_poster`. El manga tiene el suyo, de 4, en `CoverStore` ([14 §4.9](14-manga.md)).
 
-### 1b. El hilo que no es nuestro: eventos de mpv 🆕 *(2026-10-20)*
+### 1b. El hilo que no es nuestro: eventos de mpv *(2026-10-20)*
 
 `python-mpv` arranca su propio hilo, **`MPVEventHandlerThread`**, al crear el núcleo
 (`VideoPlayer.__ensure_mpv`, `video_player.py`). Ahí llegan los observadores de propiedades
@@ -75,7 +75,7 @@ Al cerrar el reproductor (`close()` → `terminate()`, 0,01 s) **no queda ningú
 Comprobado en las fases 3 y 4: tras «← Volver a la ficha», cambiar de vista o cerrar la ventana, solo
 queda `MainThread`.
 
-### 1c. Conexiones HTTP: una sesión por hilo 🆕 *(2026-10-27, B16)*
+### 1c. Conexiones HTTP: una sesión por hilo *(2026-10-27, B16)*
 
 `utils/http_session.py` expone **`thread_session()`**: la `requests.Session` del hilo que llama,
 guardada en un `threading.local` y creada la primera vez. La usan `_fetch` de AnimeAV1 y las tres
@@ -124,7 +124,7 @@ Todos los hilos son **daemon**, salvo los que guardan un dato (#4 y #8): al cerr
 
 ---
 
-### 1d. `FranchiseService`: el segundo estado compartido fuera del reproductor 🆕 *(2026-10-28)*
+### 1d. `FranchiseService`: el segundo estado compartido fuera del reproductor *(2026-10-28)*
 
 📖 `gui/franchise_service.py`. Después de `EpisodeRefresher`, es el segundo sitio de la GUI con estado
 que tocan varios hilos a la vez: la caché de páginas `(proveedor, slug) → AnimeInfo`, los fallos
@@ -142,7 +142,7 @@ recientes y la hora de la última petición a cada proveedor.
 - Las llamadas síncronas (`walk_franchise`, `find_formats`) corren en el hilo que llama: **nunca desde
   el de Tk**.
 
-### 1e. Lanzar un hilo justo después de destruir widgets puede congelar la aplicación 🔴 🆕 *(2026-10-28)*
+### 1e. Lanzar un hilo justo después de destruir widgets puede congelar la aplicación 🔴 *(2026-10-28)*
 
 ✅ Reproducido y diagnosticado con `faulthandler` durante la fase 4 de la 0.5.0
 ([regla R20](10-invariantes-y-trampas.md)). Un widget de CustomTkinter **sin `font=`** crea un
@@ -159,7 +159,7 @@ bloquean los dos**, sin error y con la CPU a 0.
 §1 se lanzan con `start_thread()` y el de mpv se crea dentro de `collector_paused()`
 ([regla R28](10-invariantes-y-trampas.md)).
 
-### 1f. Cargar libmpv: fuera del hilo de Tk, y aun así no del todo aislado 🔴 🆕 *(2026-10-30)*
+### 1f. Cargar libmpv: fuera del hilo de Tk, y aun así no del todo aislado 🔴 *(2026-10-30)*
 
 La primera carga de una copia nueva de `libmpv-2.dll` la revisa el antivirus: ✅ **4,5-13 s**. En el
 hilo de Tk dejaba la ventana congelada 8,1 s al pulsar el primer servidor en un `.exe` recién
@@ -212,14 +212,8 @@ de resolver, y la ficha enseña «Cargando las librerías del reproductor» hast
 > cacheadas, todo bajo un `threading.Lock`. Los hilos no tocan Tk ni la BD; si la ventana ya se
 > cerró, el `after()` lanza `RuntimeError` y el hilo termina.
 >
-> **El buscador ya no tiene hilos «malos»**: sus tres hilos con ❌ (C1) —los del frame de carga con
-> GIF— desaparecieron con el rediseño. Hoy sus dos hilos vuelven los dos por `after(0, …)`, y el de la
-> búsqueda **baja también las carátulas** antes de volver, para no dejar esa descarga en el hilo de UI.
-
-> **Las cuatro filas ⚠️ del 2026-08-07 están cerradas.** Tres se cerraron con la columna
-> `provider_id` (los clics de las vistas de estado y del buscador, y la búsqueda dentro de las
-> vistas), y la cuarta —**los servidores de vídeo**, C5— con la fase 2 del reproductor, el
-> 2026-09-24. Lo que sigue en el hilo de Tk es SQLite local.
+> **El hilo de la búsqueda baja también las carátulas** antes de volver con `after(0, …)`, para no dejar esa descarga en
+> el hilo de UI. Lo que sí corre en el hilo de Tk es SQLite local.
 
 > **Vistas ocultas** (2026-10-28, B13): desde que las vistas se conservan, una vista que no está a
 > la vista **sigue viva**. Sus suscripciones a `EpisodeRefresher` la repintan oculta (los widgets
@@ -378,8 +372,7 @@ Si hace falta una medida recién creada, `update_idletasks()` antes de leerla, c
 > `after_cancel` a todos), y los que repintan comprueban `winfo_exists()` antes de tocar
 > nada. Sin eso, un `after` encolado tocaría un widget ya destruido al cambiar de vista.
 
-> ✅ **El patrón ha dejado de ser la excepción.** En 2026-08-07 había **un** sitio que devolvía trabajo
-> al hilo de UI correctamente; hoy son todos. La regla que comparten:
+> **Devolver el trabajo al hilo de UI** es siempre el mismo patrón:
 >
 > ```python
 > def _volver(resultado):          # ya en el hilo de Tkinter

@@ -18,7 +18,7 @@ Toda afirmación de comportamiento va marcada:
 
 | Marca | Significado |
 |---|---|
-| ✅ | **Verificado en ejecución** en esta máquina (scripts en [09-verificacion-y-pruebas.md](09-verificacion-y-pruebas.md)). Las tandas fueron el **2026-07-28** (base), **2026-07-30** (migraciones, encoding, pósters), **2026-08-06** (JKAnime, 50/50), **2026-08-07** (auditoría) y **2026-08-16** (`provider_id`, 351/351). Cada afirmación lleva su fecha donde importa |
+| ✅ | **Verificado en ejecución** en esta máquina (scripts en [09-verificacion-y-pruebas.md](09-verificacion-y-pruebas.md)). Cada afirmación lleva su fecha donde importa |
 | 📖 | **Leído en el código**, con ancla `fichero.py` → método, función o clase, **sin número de línea**, pero no ejecutado |
 | ⚠️ | **Sin verificar / suposición** — trátalo como hipótesis |
 
@@ -40,11 +40,11 @@ Toda afirmación de comportamiento va marcada:
 | [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) | **Lee esto siempre.** Las trampas, con su síntoma observable, y las reglas que sostienen arreglos. Las de los sitios están en [05](05-proveedores-y-scraping.md); las que engañan a un script, en [09 §6m](09-verificacion-y-pruebas.md) |
 | [11-playbooks.md](11-playbooks.md) | Recetas paso a paso con ficheros exactos y checklist |
 | [12-deuda-tecnica-y-roadmap.md](12-deuda-tecnica-y-roadmap.md) | TODOs, discrepancias, riesgos, roadmap técnico **y §7: licencia GPL-3.0 y cumplimiento de la distribución** |
-| [13-selector-de-proveedor.md](13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14): decisiones de diseño, qué quedó fuera y **qué está verificado y qué no** |
+| [13-selector-de-proveedor.md](13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14): cómo funciona, decisiones de diseño y qué quedó fuera |
 | [14-manga.md](14-manga.md) | **Todo lo propio del manga**: los seis sitios, el lector, `DB_Mangas.db`, el modo manga, la ficha y el puente con el anime. Empieza por su tabla «Si quieres…» |
-| [15-resumen-proveedores.md](15-resumen-proveedores.md) | Resumen de `src/APIs/`. Salió de `.claude/CLAUDE.md`; el detalle, en [05](05-proveedores-y-scraping.md) y [13](13-selector-de-proveedor.md) |
-| [16-resumen-persistencia.md](16-resumen-persistencia.md) | Resumen de la persistencia. Salió de `.claude/CLAUDE.md`; el detalle, en [04](04-modelo-de-datos.md) |
-| [17-resumen-gui.md](17-resumen-gui.md) | Resumen de la GUI. Salió de `.claude/CLAUDE.md`; el detalle, en [06](06-gui-y-vistas.md) y [03](03-flujos-de-ejecucion.md) |
+| [15-resumen-proveedores.md](15-resumen-proveedores.md) | Resumen de `src/APIs/`. El detalle, en [05](05-proveedores-y-scraping.md) y [13](13-selector-de-proveedor.md) |
+| [16-resumen-persistencia.md](16-resumen-persistencia.md) | Resumen de la persistencia. El detalle, en [04](04-modelo-de-datos.md) |
+| [17-resumen-gui.md](17-resumen-gui.md) | Resumen de la GUI. El detalle, en [06](06-gui-y-vistas.md) y [03](03-flujos-de-ejecucion.md) |
 
 ---
 
@@ -53,7 +53,7 @@ Toda afirmación de comportamiento va marcada:
 | Vas a tocar… | Lee, en este orden |
 |---|---|
 | **Cualquier cosa** | [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) — 10 minutos que te ahorran un día |
-| **Cualquier cosa de la interfaz** | [06](06-gui-y-vistas.md) → trampas **16-21, 31-35 y 38-46** y reglas **R7, R8, R10-R13 y R20** (todas de CustomTkinter y de layout) → [11 §1 y §1b](11-playbooks.md) |
+| **Cualquier cosa de la interfaz** | [06](06-gui-y-vistas.md) → trampas **16-21, 31-35 y 38-46** y reglas **R7, R8, R10-R13, R16-R18, R20-R23, R25, R27 y R33-R35** (todas de CustomTkinter y de layout) → [11 §1 y §1b](11-playbooks.md) |
 | **Un componente compartido, o crear uno** | [06 §6](06-gui-y-vistas.md) → [11 §1b](11-playbooks.md) → [02](02-mapa-de-modulos.md) |
 | **Colores, medidas o tipografía** | [06 §1](06-gui-y-vistas.md) → `gui/theme.py`, que es donde mandan |
 | **Colocar widgets a mano (`place()`), calcular anchos** | trampas **16 y 17** y regla **R10** → [06 §6](06-gui-y-vistas.md) → [09 §6d](09-verificacion-y-pruebas.md) |

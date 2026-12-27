@@ -182,7 +182,7 @@ resultado (`ServerInfo`) se ignora en silencio.
 
 ---
 
-## 1c. Relaciones y formato — `RelatedAnime`, `AnimeRelationType`, `AnimeFormat` 🆕 *(2026-10-28, versión 0.5.0)*
+## 1c. Relaciones y formato — `RelatedAnime`, `AnimeRelationType`, `AnimeFormat` *(2026-10-28, versión 0.5.0)*
 
 📖 `models.py`. Lo que un proveedor sabe de la **franquicia** de un anime.
 🔴 **No se persiste**: ni `ANIMES` ni `AnimeRecord` ganan columnas. Vive en memoria toda la sesión,
@@ -254,7 +254,8 @@ FIELD_TYPES = [f.sql_type for f in AnimeField]
 PRIMARY_KEY = "id AUTOINCREMENT"
 ```
 
-**Añadir una columna = añadir un miembro al enum.** Nada más… en una BD *nueva*. Ver §3.
+**Añadir una columna = añadir un miembro al enum.** Una BD que ya existe se migra sola en el siguiente arranque (§3, «Política de
+migraciones»). Lo que no es automático es `AnimeRecord`: su campo, `to_db_dict()` y `from_db_dict()` ([11 §2](11-playbooks.md)).
 
 | Miembro | Columna | Tipo declarado hoy |
 |---|---|---|
@@ -306,7 +307,7 @@ CREATE TABLE "ANIMES" (
 Coincide **exactamente** con `AnimeField`, en orden y en tipos declarados. Las comillas de `"ANIMES"`
 son la firma de una tabla reconstruida por `validate_db_integrity()`.
 
-### 3b. `rating` — la calificación personal 🆕 *(2026-08-20, rediseño fase 5)*
+### 3b. `rating` — la calificación personal *(2026-08-20, rediseño fase 5)*
 
 `RATING = ("rating", "INTEGER")` es el **decimoquinto** miembro de `AnimeField` y va **al final** a
 propósito: así `validate_db_integrity()` lo resuelve por la vía barata —`ALTER TABLE ADD COLUMN`, sin
@@ -566,7 +567,7 @@ porque solo pueden venir de `AnimeGenreFilter`, pero no aceptes ahí texto libre
 
 ---
 
-## 8. La identidad de una fila, y cómo se reescribe 🆕
+## 8. La identidad de una fila, y cómo se reescribe
 
 Desde el 2026-08-16 una fila tiene **identidad compuesta**: el par (`provider_id`, `anime_id`). Hay
 tres operaciones que la tocan, y conviene no confundirlas.

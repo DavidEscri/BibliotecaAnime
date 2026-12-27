@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-12-27 |
-| **Última revisión** | 2026-12-27: contrastado con el código. Salió de `.claude/CLAUDE.md` para que no se cargue en cada sesión |
+| **Última revisión** | 2026-12-27: contrastado con el código. |
 | **Cubre** | `src/gui/`, salvo lo del manga ([14](14-manga.md)), y los pósters de `src/utils/utils.py` |
 
 Es el **resumen** de la capa; el detalle está en los documentos que enlaza. Lo general —protocolo, manga, concurrencia,
@@ -13,8 +13,7 @@ convenciones— sigue en [`.claude/CLAUDE.md`](../CLAUDE.md).
 
 ## 3. GUI (`src/gui/`)
 
-**Rediseñada por completo entre el 2026-08-20 y el 2026-08-21** (9 fases). La GUI pasó de 1 800 a **6 800** líneas y ganó
-dos piezas que antes no existían:
+Dos piezas sostienen todo lo demás:
 
 - **`gui/theme.py`** — `Theme` (los tokens de color en tuplas `(claro, oscuro)` + tipografía) y
   `Metrics` (medidas). 🔴 **Ningún color literal fuera de este módulo**; si hace falta uno que no
@@ -136,8 +135,8 @@ catálogo.
   depende del proveedor seleccionado; la búsqueda web se **suma** encima y nunca quita resultados
   ([regla R6](10-invariantes-y-trampas.md)).
 - **Enseñan siempre el proveedor de la fila**, porque puede no ser el seleccionado.
-- El acordeón «Abrir filtro de animes» **desapareció de las cuatro**: no está en el diseño y filtrar
-  por género lo que ya es tuyo no aporta. Si el filtrado vuelve, el sitio es `GenreChips`.
+- **No tienen filtro por género**, a propósito: filtrar lo que ya es tuyo no aporta. Si algún día hace falta, el sitio es
+  `GenreChips`.
 
 **Cómo se ve cada vista** — rejilla donde se mira, cascada donde se decide:
 
@@ -278,11 +277,9 @@ persistencia—, y si se cancela el aviso el interruptor vuelve a apagarse. Un f
 excluyente no se mueve. **La ficha cambia después de saber si se guardó**, no antes. El reproductor
 sigue sin crear filas ni cambiar estados ([`docs/03 §4`](03-flujos-de-ejecucion.md)).
 
-Lo que cambió con el rediseño: **`EpisodeRow` sustituye al botón de ancho completo** que repetía el
-título del anime veinticinco veces; las filas van en las posiciones **pares** de la rejilla y los
-servidores en la impar de debajo, así que desplegarlos no empuja nada; el corte de 25 **se anuncia en
-pantalla**; y el botón de orden dice **el orden que llega del proveedor**, que no es el mismo en
-todos. La ficha además **refresca los contadores** de la barra al cambiar un estado.
+**La lista de episodios**: una `EpisodeRow` por episodio, en las posiciones **pares** de la rejilla, con los servidores en la impar
+de debajo, así que desplegarlos no empuja nada; el corte de 25 **se anuncia en pantalla**; y el botón de orden dice **el orden que
+llega del proveedor**, que no es el mismo en todos. La ficha **refresca los contadores** de la barra al cambiar un estado.
 
 **Las filas se dibujan** (`gui/components/episode_row.py`): un lienzo por fila en vez de 15 ventanas de Tk. Qué se pulsa se
 decide por coordenadas, y `EpisodeRow.__hovered` es un atributo **de clase**, así que no puede haber dos encendidas.

@@ -187,7 +187,7 @@ la barra, no.
 
 ---
 
-## `src/APIs/common/provider_base.py` 🆕 *(2026-12-23)*
+## `src/APIs/common/provider_base.py` *(2026-12-23)*
 
 **Responsabilidad**: lo que comparten los proveedores de los dos medios.
 
@@ -254,18 +254,14 @@ comparación de títulos están desde el 2026-12-23 en `provider_base.py`, y se 
 |---|---|
 | `get_provider_name(provider_id)` | nombre legible. **tolera `None`** → `"desconocido"`; si el id no está registrado devuelve su `.value` |
 | `get_provider_info(provider_id) -> ProviderInfo\|None` | ficha de un proveedor registrado |
-| `list_providers_info() -> List[ProviderInfo]` | **única** fuente del contenido de los desplegables de la GUI, en orden de registro. Sustituye a `get_provider_names()` |
-| `get_provider_info_by_name(nombre)` | vuelta atrás: los widgets muestran nombre, el código usa enums. Sustituye a `get_provider_id_by_name()` |
+| `list_providers_info() -> List[ProviderInfo]` | **única** fuente del contenido de los desplegables de la GUI, en orden de registro. |
+| `get_provider_info_by_name(nombre)` | vuelta atrás: los widgets muestran nombre, el código usa enums. |
 | `get_anime_info_with_provider(...)` | expone el `provider_id` que `call_with_fallback` ya devolvía y los wrappers tiraban |
 | `normalize_title(title)` *(static)* | minúsculas, sin tildes, resto a espacios |
 | `title_numbers(title)` *(class)* | los números del título, ordenados: dígitos de cada palabra («2nd» → 2) y romanos II-IX de `ROMAN_NUMERALS` (sin «i» ni «x») |
 | `title_similarity(a, b, at_least=0.0)` *(class)* | **el** parecido para decidir identidad: 1.0 si son iguales normalizados, **0.0 si sus números difieren** o si no llega a `at_least`, si no `SequenceMatcher`. La usan `resolve_anime_in_provider()`, `find_saved_duplicate()`, `match_animes_from_search()`, `FranchiseService`, las reglas de `APIs/metadata/` y `MediaBridge` ([regla R19](10-invariantes-y-trampas.md), v0.4, 2026-10-26) |
 | `resolve_anime_in_provider(anime_info, provider_id, threshold=None)` | localiza el mismo anime en otro proveedor por título. **2 peticiones HTTP** → solo desde hilo secundario. Devuelve `None` antes que un falso positivo. ✅ **Vuelve a tener llamantes** desde el 2026-08-16: `open_saved_anime()` y el botón «Actualizar a …» |
 | `TITLE_MATCH_THRESHOLD = 0.75` | ✅ **calibrado el 2026-08-16** contra los 3 sitios reales; no ha necesitado moverse. ⚠️ Con las temporadas sí fallaba —«X» / «X 2nd Season» da 0.80—: lo separa `title_similarity()`, no el umbral |
-
-> ⚠️ **Dos métodos desaparecieron** en el cambio a enum: `get_provider_names()` y
-> `get_provider_id_by_name()`. Si encuentras una cita a ellos en documentación o en un script del
-> scratchpad, es anterior al 2026-08-16.
 
 **Efectos**: red (indirecta, vía proveedores) + `print` de diagnóstico.
 Semántica exacta y casos límite verificados: [05 §5](05-proveedores-y-scraping.md).
@@ -426,7 +422,7 @@ esfuerzo en diagnosticarlo.
 
 ---
 
-## `src/APIs/resolvers/` 🆕 — de la URL del servidor al vídeo *(2026-09-24)*
+## `src/APIs/resolvers/` — de la URL del servidor al vídeo *(2026-09-24)*
 
 **Responsabilidad**: dada la URL de *embed* de un servidor (`ServerInfo.url`), obtener la URL del
 medio que mpv puede abrir y las cabeceras que exige. Por qué es una capa y no un método de
@@ -543,21 +539,18 @@ pool; transacciones en las migraciones y en `run_transaction()`.
 | `_flatten(image)` | *(0.8.1)* deja un póster en RGB, con lo transparente en blanco, antes de reducirlo. Un JPEG normal pasa tal cual. La usan las tres descargas (B22) |
 | `download_anime_poster_by_status(status, anime)` | red + disco → `resources/images/{status.name.lower()}/{id}.jpg`, `(248, 372)`. Desde el 2026-10-27 solo la llaman `sync_status_posters` y la migración de fila, las dos fuera del hilo de Tk |
 | `move_anime_poster_by_status(status, old_id, new_id) -> bool` | **renombra** el póster cacheado al cambiar el `anime_id`. `False` si no había nada que mover → quien llama lo descarga. Usa `os.replace`, no `os.rename`: en Windows `rename` falla si el destino existe |
-| `sync_status_posters(anime, statuses)` | deja `{id}.jpg` en las carpetas de los estados activos (`statuses`: estado → bool) **y solo en ésas**: completa primero —copiando de cualquiera de las 6 carpetas antes que descargar— y borra después. Puede salir a la red: **no desde el hilo de Tk**. Nunca lanza. Sustituye a `remove_anime_poster_by_status`, retirada el 2026-10-27 (B7) |
+| `sync_status_posters(anime, statuses)` | deja `{id}.jpg` en las carpetas de los estados activos (`statuses`: estado → bool) **y solo en ésas**: completa primero —copiando de cualquiera de las 6 carpetas antes que descargar— y borra después. Puede salir a la red: **no desde el hilo de Tk**. Nunca lanza (B7) |
 | `download_animes_poster(images_path, animes)` | descarga las que faltan (8 hilos) y **purga huérfanas** |
 | `find_cached_poster_path(anime_id) -> str \| None` | busca `{id}.jpg` en las **6** carpetas de `POSTER_FOLDERS`, sin red |
-| `download_poster(poster_url) -> Image \| None` | `GET` con timeout de 10 s; **no toca Tk**, así que va en un hilo. `None` si falla, nunca lanza. Sustituye a `get_anime_image` y `load_image`, que ya no existen |
+| `download_poster(poster_url) -> Image \| None` | `GET` con timeout de 10 s; **no toca Tk**, así que va en un hilo. `None` si falla, nunca lanza. |
 | `load_rounded_image(image_path, image_size, radius=0)` | acepta `None`: cuadro gris si no hay ruta o fichero |
 | `round_image(image, image_size, radius=0)` | lo de PIL de `load_rounded_image`, para una imagen ya cargada (el póster recién descargado) |
 | `round_corners(...)` · `corner_mask(...)` | las esquinas redondeadas de una imagen de PIL |
 | `load_dual_image(light, dark, size)` | un `CTkImage` con variante clara y oscura, desde dos ficheros |
 | `get_resource_path(relative_path)` | `sys._MEIPASS` si está congelado; si no, raíz calculada desde este fichero |
 
-> ✅ **Los dos bugs que tenía `get_anime_image` están resueltos** (2026-07-30, `83a8448`): la lista de
-> carpetas incluye ya `watching` (era B1) y la rama de red pasa `size=` (era A4, el póster salía a
-> 20×20). Ver [reglas R4 y R5](10-invariantes-y-trampas.md), que conservan el invariante vigente:
-> **toda carpeta a la que escriba `download_anime_poster_by_status` debe estar en `POSTER_FOLDERS`**, y todo
-> `CTkImage` nuevo necesita `size=` explícito.
+> **Toda carpeta a la que escriba `download_anime_poster_by_status` debe estar en `POSTER_FOLDERS`**, y todo `CTkImage`
+> nuevo necesita `size=` explícito ([reglas R4 y R5](10-invariantes-y-trampas.md)).
 
 *(2026-10-27, v0.6, B16)* Las tres descargas —`download_anime_poster_by_status`,
 `download_animes_poster` y `download_poster`— piden con
@@ -570,13 +563,13 @@ para calcular su firma al entrar ([03 §18](03-flujos-de-ejecucion.md)); costaba
 
 ---
 
-## `src/utils/threads.py` 🆕 *(2026-12-24)*
+## `src/utils/threads.py` *(2026-12-24)*
 
 `start_thread(target, *args, daemon=True, name=None)`: lanza un hilo sin que el recolector actúe mientras
 arranca. `collector_paused()`: lo mismo para un bloque de código ajeno. Solo stdlib. Por qué hace falta:
 [regla R28](10-invariantes-y-trampas.md).
 
-## `src/utils/site_client.py` y `src/utils/covers.py` 🆕 *(0.6.0)*
+## `src/utils/site_client.py` y `src/utils/covers.py` *(0.6.0)*
 
 `SiteClient`: peticiones a un sitio, de una en una, espaciadas, con *timeout* y con los fallos clasificados. No
 reintenta. `CoverStore`: las carátulas de manga en disco, **aparte** de los pósters de anime. Los dos, en
@@ -584,7 +577,7 @@ reintenta. `CoverStore`: las carátulas de manga en disco, **aparte** de los pó
 
 ---
 
-## `src/utils/http_session.py` 🆕 *(2026-10-27)*
+## `src/utils/http_session.py` *(2026-10-27)*
 
 **Responsabilidad**: dar a cada hilo su propia `requests.Session`, para reutilizar la conexión TCP +
 TLS entre las peticiones de ese hilo sin compartir nada entre hilos (B16).
@@ -602,19 +595,19 @@ JKAnime (su ficha necesita cookies para el CSRF), AnimeFLV, el manager ni los re
 
 ## `src/utils/buttons/utilsButtons.py`
 
-⚠️ **No contiene ni un botón, pese al nombre**: las cinco clases que había se retiraron con el rediseño (2026-08-21).
+⚠️ **No contiene ni un botón, pese al nombre.**
 
 | Símbolo | Rol |
 |---|---|
-| `filter_items_by_title(items, query)` · `TITLE_SEARCH_THRESHOLD` | búsqueda **local** en la biblioteca, sin red y sin mirar el proveedor ([regla R6](10-invariantes-y-trampas.md)). Hasta la 0.5.4, `filter_animes_by_title()` |
-| `SavedSearch` | el buscador de las cuatro vistas de estado, en los dos medios: local al instante y web cuando llega (la pide a la fuente, `search_online()`). Contador de generación y guarda de visibilidad. Antes, `SavedAnimeSearch` |
+| `filter_items_by_title(items, query)` · `TITLE_SEARCH_THRESHOLD` | búsqueda **local** en la biblioteca, sin red y sin mirar el proveedor ([regla R6](10-invariantes-y-trampas.md)). |
+| `SavedSearch` | el buscador de las cuatro vistas de estado, en los dos medios: local al instante y web cuando llega (la pide a la fuente, `search_online()`). Contador de generación y guarda de visibilidad. |
 | `SidebarButton(text, command, icon)` | **no es un widget**: describe un destino y declara `show_frame()`. Quien pinta es `Sidebar` |
 
 ⚠️ **Homónimos**: el `SearchButton` que existe hoy es la vista «Buscar» (`searchAnimes.py`).
 
 ---
 
-## `src/gui/theme.py` 🆕
+## `src/gui/theme.py`
 
 **Rol**: la **única fuente de verdad** de color, tipografía y medida de toda la interfaz.
 
@@ -645,7 +638,7 @@ Si cambia uno, cambia el otro.
 
 ---
 
-## `src/gui/animation.py` 🆕 *(2026-12-26)*
+## `src/gui/animation.py` *(2026-12-26)*
 
 `animator` (el único `Animator` de la aplicación: `run()`, `cancel()`), las duraciones, `cascade_delay()` y `mix()`. No conoce
 ningún componente. Cómo se usa: [regla R35](10-invariantes-y-trampas.md).
@@ -739,7 +732,7 @@ arranca ([11 §6](11-playbooks.md)).
 
 ---
 
-## `src/gui/episode_refresher.py` 🆕 *(2026-10-27)*
+## `src/gui/episode_refresher.py` *(2026-10-27)*
 
 **Rol**: refresca en segundo plano la columna `episodes` de las filas guardadas y avisa a las vistas
 para que repinten en el sitio. Es el **único** sitio del proyecto que escribe en `ANIMES` **sin que el
@@ -768,7 +761,7 @@ siendo de ese proveedor.
 
 ---
 
-## Los que dejan que una vista sirva a dos medios 🆕 *(2026-12-23)*
+## Los que dejan que una vista sirva a dos medios *(2026-12-23)*
 
 | Módulo | API | Qué es |
 |---|---|---|
@@ -786,7 +779,7 @@ siendo de ese proveedor.
 
 ---
 
-## `src/gui/franchise_service.py` 🆕 *(2026-10-28, versión 0.5.0)*
+## `src/gui/franchise_service.py` *(2026-10-28, versión 0.5.0)*
 
 **Rol**: recorre en segundo plano la **línea principal** de una franquicia (precuela ← anime →
 secuela, salto a salto) y completa el **formato** de los relacionados, con una caché de páginas de
@@ -904,7 +897,7 @@ carátula, textos, géneros, estados, barra de vistos, «Te puede interesar», h
 | `library_status(anime_record)` | *(0.5.0)* el estado que enseña un sello: el excluyente, o Favorito si no hay. Es la regla de **todos** los sellos: desde el 2026-10-29 (C13) también la usa «Buscar», que tenía su copia |
 | `open_saved_anime(main_window, anime_id, focus_episode=None, force_ascending=False, history=None, on_failed=None)` | **punto de entrada único de las 4 vistas de estado** y, desde la 0.5.0, de abrir un relacionado guardado. Elige el proveedor con `provider_for_saved_anime()`, re-resuelve por título si hay desviación, y saca la petición del hilo de Tkinter. `focus_episode` y `force_ascending` dejan la ficha abierta **por un episodio** ([03 §12](03-flujos-de-ejecucion.md)); solo los usan «Viendo» y «Pendientes» |
 
-### 🆕 El reproductor acoplado *(2026-09-24 a 2026-10-20)*
+### El reproductor acoplado *(2026-09-24 a 2026-10-20)*
 
 Bloque «Reproductor acoplado», más los servidores de cada episodio.
 Comportamiento en [03 §8 y §13](03-flujos-de-ejecucion.md) y [06 §12](06-gui-y-vistas.md).
@@ -980,7 +973,7 @@ La clase maneja **dos identidades del mismo anime** (**[trampa 13](10-invariante
 
 `recentAnimes.py`, `favouriteAnimes.py`, `finishedAnimes.py`, `watchingAnimes.py`,
 `pendingAnimes.py` y `searchAnimes.py`. Patrón común y diferencias en
-[06 §3](06-gui-y-vistas.md). «Inicio» es `StartView`, en `gui/start_view.py`.
+[06 §7](06-gui-y-vistas.md). «Inicio» es `StartView`, en `gui/start_view.py`.
 
 | Fichero | Clase | Carpeta de pósters | `AnimeStatus` |
 |---|---|---|---|
