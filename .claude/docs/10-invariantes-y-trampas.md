@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-26 · rama `release/0.8.2` |
-| **Cubre** | los **111** módulos con contenido de `src/` (110 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
-| **Última revisión** | 2026-12-26 (animaciones): regla **R35**. 2026-12-26 (**0.8.2**): R8 rehecha, y **R33** y **R34** nuevas. 2026-12-25 (**0.8.1**): regla **R32**, una ficha tardía se reclama antes de pintarla, y R30 sin aprovechar las carátulas viejas. 2026-12-25 (**0.8.0**): regla **R31**, AniList es de los dos medios. 2026-12-25 (**0.7.0**): trampa 46 y regla R30 ampliada. 2026-12-24 (**versión 0.6.0, el manga**): ocho trampas nuevas de Tk y CustomTkinter, de la **38** a la **45**, y las reglas **R29** (lo que llega tarde no se pinta en otro medio) y **R30** (las carátulas de manga, aparte). Se amplían la 8, la 11, la 12, la 21 y la 37. **45 trampas y 30 reglas.** Las trampas de los sitios de manga y del lector, en [14](14-manga.md) |
+| **Fecha** | 2026-12-27 |
+| **Cubre** | los **118** módulos con contenido de `src/` (117 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
+| **Última revisión** | 2026-12-27: contrastado con el código |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -23,10 +23,10 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ### 1. El orden de `AnimeField` debe coincidir con el de las columnas físicas 📖
 
-**Por qué**: todas las consultas son `SELECT *` y `SqlUtils.query_sql` (`utils/db/sqlite.py:137-169`)
+**Por qué**: todas las consultas son `SELECT *` y `SqlUtils.query_sql` (`utils/db/sqlite.py`)
 empareja `fila[i] → FIELDS[i]` **por posición**, no por nombre.
 
-**Si lo rompes**: reordenar `AnimeField` (`animesPersistence.py:22-52`), o insertar un miembro en
+**Si lo rompes**: reordenar `AnimeField` (`animesPersistence.py`), o insertar un miembro en
 medio, desplaza todos los valores posteriores.
 
 **Síntoma**: ningún error. Títulos donde deberían ir sinopsis, `is_favourite` con el valor de
@@ -44,10 +44,10 @@ medio, desplaza todos los valores posteriores.
 
 ### 2. `watched_episodes` se guarda como rangos comprimidos ✅
 
-**Formato**: `{1,2,3,5,9}` → `[[1,3],[5,5],[9,9]]` (`_episodes_to_ranges:210-224`).
+**Formato**: `{1,2,3,5,9}` → `[[1,3],[5,5],[9,9]]` (`_episodes_to_ranges`).
 
 **Nunca escribas ese campo a mano.** Un elemento con longitud ≠ 2 se **descarta en silencio**
-(`_ranges_to_episodes:233-234`).
+(`_ranges_to_episodes`).
 
 **Síntoma**: episodios vistos que desaparecen sin error al recargar la ficha.
 
@@ -62,13 +62,13 @@ vuelven a bajar de la red; esto no. Por eso `migrate_anime_identity` lo conserva
 
 ### 3. `episodes` se guarda **invertido** y no se des-invierte al leer ✅
 
-`to_db_dict:90` hace `list(reversed(...))`; `update_anime_episodes:519-520` hace `[::-1]`;
+`to_db_dict` hace `list(reversed(...))`; `update_anime_episodes` hace `[::-1]`;
 `from_db_dict` **no** deshace nada.
 
 ✅ Verificado: entrada `[1..10]` → BD `[10..1]` → leído `[10..1]`.
 
 **Agravante**: el orden depende del **proveedor**. AnimeAV1 devuelve episodios **ascendentes**
-(`animeav1.py:227`), AnimeFLV **descendentes** (`animeflv.py`). Es decir, el mismo anime
+(`animeav1.py`), AnimeFLV **descendentes** (`animeflv.py`). Es decir, el mismo anime
 guardado desde un proveedor u otro queda **al revés** en BD.
 
 **Síntoma**: `anime_record.episodes[0]` es el último episodio, no el primero. Lógicas de «por dónde
@@ -82,7 +82,7 @@ para la lista de episodios y **solo uno de ellos debe invertirse**:
 | `anime_info.episodes` (recién bajado de la red) | **sí** | Es el sentido normal de `to_db_dict` |
 | `record.episodes` (releído de la BD) | **no** | **Ya viene invertido**; invertirlo otra vez lo deja al derecho, que aquí es «al revés» |
 
-`migrate_anime_identity` (`animesPersistence.py:508-509`) es el primer sitio que mezcla los dos, y por
+`migrate_anime_identity` (`animesPersistence.py`) es el primer sitio que mezcla los dos, y por
 eso lo hace explícito: `new_episode_ids[::-1] if new_episode_ids else record.episodes`. Cualquier
 método nuevo que caiga a «lo que ya había» tiene el mismo problema.
 
@@ -93,18 +93,16 @@ respecto a antes**, y la ficha muestra el episodio 1 arriba donde antes estaba e
 
 ### 4. `update_*` devuelve `True` aunque no modifique ninguna fila ✅
 
-`SqlUtils.update_sql` (`sqlite.py:115-135`) **nunca consulta `cursor.rowcount`**. `True` significa «el
+`SqlUtils.update_sql` (`sqlite.py`) **nunca consulta `cursor.rowcount`**. `True` significa «el
 SQL se ejecutó sin excepción».
 
 | Método | Anime inexistente |
 |---|---|
 | `update_watched_episodes` | `False` ✅ (comprueba antes) |
 | `update_anime_to_not_watching` / `not_finished` | `False` ✅ |
-| `update_anime_provider_id` / `migrate_anime_identity` | `False` ✅ (2026-08-16, comprueban antes) |
+| `update_anime_provider_id` / `update_anime_rating` / `migrate_anime_identity` | `False` ✅ (comprueban antes) |
 | `update_anime_episodes` | ⚠️ **`True`** |
 | `update_anime_to_not_favourite` / `not_pending` | ⚠️ **`True`** |
-
-**Esto contradice `CLAUDE.md`**, que afirma que todos devuelven `False`.
 
 **Síntoma**: código que confía en el `bool` cree que guardó y no guardó nada.
 
@@ -210,7 +208,7 @@ sin ningún aviso. `get()` sí lanza `UnknownProviderError` — pero los wrapper
 `get()`.
 
 ✅ **Mitigada en parte desde 2026-08-16**, no resuelta. Al pasar `PROVIDER_ID` de cadena a
-`AnimeProviderId` (`models.py:16`), el error frecuente —una errata (`"animeflb"`), o un id que nunca
+`AnimeProviderId` (`models.py`), el error frecuente —una errata (`"animeflb"`), o un id que nunca
 existió— ya no llega hasta aquí: `AnimeProviderId("animeflb")` lanza `ValueError` en el sitio donde se
 escribió. Lo que **sigue vivo** es el caso real: un miembro del enum que existe pero **no está
 registrado** en este arranque. Eso pasa el tipado y cae otra vez en el primer proveedor, en silencio.
@@ -231,11 +229,11 @@ directorio que no corresponda a un anime de la lista recibida.
 
 **Consecuencias verificadas**:
 
-- ✅ `resources/images/search` se **vacía en cada búsqueda** (`searchAnimes.py`).
-- ✅ `load_image` (`utils.py`) deja el fichero **abierto** (PIL perezoso) → `os.remove` lanza
-  `PermissionError` en Windows mientras el `CTkImage` viva. Está capturado, así que solo imprime.
+- ✅ `resources/images/search` se **vacía en cada búsqueda** (`AnimeCatalogSource.search()`, en `anime_source.py`).
+- El borrado puede fallar en Windows si algo tiene el fichero abierto (`PermissionError`). Está capturado,
+  así que solo imprime.
 - ✅ En la caché real del usuario hay un huérfano `Chi.` (0 bytes) que `os.listdir` lista pero
-  `os.remove` no puede borrar → **aviso en cada arranque**:
+  `os.remove` no puede borrar → **aviso en cada purga de esa carpeta**:
   `No se pudo borrar la imagen Chi.: [WinError 2]…`
   ⚠️ El origen exacto de ese fichero no está verificado.
 
@@ -248,7 +246,7 @@ directorio que no corresponda a un anime de la lista recibida.
 **a) Todo módulo nuevo bajo `src/` va en `hiddenimports`** 📖
 
 Un módulo de `src/` sin declarar compila sin error y revienta con `ModuleNotFoundError` **al
-arrancar el `.exe`**, no al compilar. Hoy son 111 nombres: los 110 módulos de `src/` —todos salvo
+arrancar el `.exe`**, no al compilar. Hoy son 118 nombres: los 117 módulos de `src/` —todos salvo
 `app.py`, que es el script de entrada— y `mpv`, que `load_mpv()` importa dentro de la función. 🔴 **Con el manga el
 síntoma engaña más**: `gui.manga` se importa dentro de una función, así que el `.exe` arrancaría perfecto y fallaría al
 **entrar en el modo manga** o al pulsar «Buscar el manga».
@@ -335,8 +333,8 @@ conocidos para los avisos (`mark_seen()`), si `provider_id` es el de la fila. �
 episodios dejaba «1176 de 1176» en «Viendo», y uno con más se tragaba el aviso del siguiente. También pasa sin tocar el
 desplegable, por *fallback*. Una fila de un sitio caído no se pone al día hasta mudarla con «Actualizar a …».
 
-**Síntoma si se incumple**: pulsas «Añadir a favoritos» y el anime aparece **dos veces** en la vista
-de favoritos, con dos pósters en disco; o pulsas «Eliminar de favoritos» y no desaparece, porque se ha
+**Síntoma si se incumple**: enciendes el corazón y el anime aparece **dos veces** en la vista
+de favoritos, con dos pósters en disco; o lo apagas y no desaparece, porque se ha
 desmarcado una fila distinta de la que ve la vista.
 
 #### Tres formas de partir la identidad
@@ -362,7 +360,8 @@ sitio.
 
 **La regla nueva**: quien abra una ficha de un anime que **puede venir de otro proveedor** está
 obligado a pasar `anime_record=`. Sin él, `AnimeWindowViewer` asume que lo que ve es lo que hay
-guardado — cierto al abrir desde recientes o desde una búsqueda, falso al abrir desde la biblioteca.
+guardado — cierto si el anime no está en la biblioteca, falso al abrir desde ella o un resultado de «Buscar» que ya
+tienes.
 
 **Ahora se ve en pantalla**: la ficha muestra `⚠ En tu biblioteca: <proveedor>` en ámbar cuando las dos
 identidades no coinciden ([06](06-gui-y-vistas.md)). Es la primera vez que esta trampa tiene un
@@ -408,7 +407,7 @@ AnimeAV1 (`one-piece`) porque en su día lo añadiste dos veces; migras el prime
 
 **Cómo está tapado**, en dos capas a propósito:
 
-| Capa | Línea | Qué hace |
+| Capa | Dónde | Qué hace |
 |---|---|---|
 | GUI | `anime_window.py` | Comprueba antes y lo **explica** con un diálogo: «ya hay otra entrada de este anime en X» |
 | Persistencia | `animesPersistence.py` | Vuelve a comprobarlo y devuelve `False` |
@@ -448,7 +447,7 @@ fuera, pero su rejilla interna sigue centrando los hijos como si midiera 200.
 padre. Solo con el primero, la rejilla de `MainWindow` le roba píxeles a la barra cuando el contenido
 pide más ancho del que cabe — medido, 219 px en vez de 224.
 
-> 🆕 **Y el ancho, igual** (2026-10-28, fase 3 de la 0.5.0): un `CTkFrame` sin `width` pide **200 px de
+> **Y el ancho, igual** (2026-10-28, fase 3 de la 0.5.0): un `CTkFrame` sin `width` pide **200 px de
 > ancho** aunque lleve `height=1` y `sticky="ew"`. La pestaña «Episodios» de `TabBar` medía 200 px y su
 > contador quedaba a 40 px del texto. **`width=1`** en todo marco que deba medir lo que mida su
 > contenido o su `sticky`; las páginas de las vistas (`show_view()`) nacen con `width=1, height=1`.
@@ -472,15 +471,16 @@ líneas)`**, que reproduce el reparto por palabras de Tk midiendo con `font.meas
 ### 18. Los contadores de la barra salen de listas que solo se llenan al arrancar 🔴 ✅
 
 `MainWindow.recent_animes`, `favourite_animes`, `watching_animes`, `pending_animes` y
-`finished_animes` son **cachés en memoria** que se pueblan en `load_animes()`.
+`finished_animes` son **cachés en memoria**: las cuatro de la biblioteca se pueblan en `load_animes()`, y la primera, al
+llegar los estrenos.
 `refresh_sidebar_counts()` hace `len()` sobre ellas: **no consulta la BD**.
 
 **Síntoma observable**: cambiar un estado movía la fila en la BD y en la vista, pero el número de la
 barra lateral seguía diciendo lo de antes hasta el siguiente arranque.
 
 **Invariante**: quien cambie un estado **relee las listas afectadas del hub y solo después** llama a
-`refresh_sidebar_counts()`. Lo hacen «Empezar» (`pendingAnimes.py`) y la ficha (`anime_window.py`,
-desde la fase 8).
+`refresh_sidebar_counts()`. Lo hacen «Empezar» (`AnimeLibrarySource.start()`) y la ficha
+(`AnimeWindowViewer.__refresh_hub_lists()`).
 
 ---
 
@@ -496,7 +496,7 @@ la pantalla en blanco.
 **Invariante**: toda vista que reparta peso entre varias columnas o filas **tiene que devolverlo a
 cero al salir**. Hoy solo la ficha reparte; si otra lo hace, hereda la obligación.
 
-> 🆕 **Segunda mitad, 2026-09-02**: lo mismo pasa **dentro** de un componente. Desde que
+> **Segunda mitad, 2026-09-02**: lo mismo pasa **dentro** de un componente. Desde que
 > `PosterGrid` calcula sus columnas del ancho, le da `weight=1` y un grupo `uniform` a cada una — y
 > esos pesos sobreviven a destruir las celdas igual que los del `content_frame`. Al pasar de 8
 > columnas a 3, las cinco que sobran seguirían reclamando su parte del ancho y los tres pósters
@@ -504,7 +504,7 @@ cero al salir**. Hoy solo la ficha reparte; si otra lo hace, hereda la obligaci�
 > peso: **se lo quita** a `range(columnas, self.__weighted_columns)`. Quien añada otro componente que
 > configure columnas según los datos hereda la obligación de destejerlo.
 
-> 🆕 **Desde el 2026-10-28 (fase 5 de la 0.5.0) las vistas no componen en `content_frame`**: cada una
+> **Desde el 2026-10-28 (fase 5 de la 0.5.0) las vistas no componen en `content_frame`**: cada una
 > construye en **su página** (un `CTkFrame` en la fila 0, columna 0 de `content_frame`, con la columna
 > 0 de peso), que `clear_frame()` **esconde** en vez de destruir. La ficha sigue componiendo en
 > `content_frame` directamente y sigue siendo la única que reparte peso ahí, así que la obligación
@@ -620,7 +620,7 @@ medido es que `after(0)` **funciona** mientras nadie cierre (24 repintados/s sin
 
 **Invariante**: los callbacks de mpv **solo asignan atributos** (posición, duración, pausa) **o
 meten en una `queue.Queue`** (`start-file`, `playback-restart`, `end-file`, `eof`). El hilo de Tk los
-recoge con un sondeo cada `POLL_MS` = 100 ms (`VideoPlayer.__poll`, `video_player.py:868`). Si
+recoge con un sondeo cada `POLL_MS` = 100 ms (`VideoPlayer.__poll`, `video_player.py`). Si
 añades un observador, sigue ese patrón. Los callbacks hacia el dueño (`on_started`, `on_end`,
 `on_error`) ya llegan en el hilo de Tk.
 
@@ -643,7 +643,7 @@ añades un observador, sigue ese patrón. Los callbacks hacia el dueño (`on_sta
 al volver a la ficha o al cambiar de servidor, **y el episodio se marca como visto en la
 biblioteca**. Si se espera solo `reason == 0`, la tarjeta no sale nunca y no se marca nada.
 
-**Invariante** (`__handle_event`, `video_player.py:884`): el fin es `eof-reached`, con
+**Invariante** (`__handle_event`, `video_player.py`): el fin es `eof-reached`, con
 `end-file` / `reason 0` de respaldo, y **solo** si el medio había empezado (`playback-restart`). Un
 `end-file` que llega antes del `start-file` del medio nuevo es del anterior y se ignora
 (`__awaiting_start`). `reason 4` es error → navegador.
@@ -659,7 +659,7 @@ visto, con la semántica acumulativa ([trampa 7](#7-el-marcado-de-episodios-es-a
 **Síntoma** (si se quita la guarda): un episodio que se corta en el minuto 8 queda marcado como visto,
 **y con él todos los anteriores**.
 
-**Invariante**: `__reach_end()` (`video_player.py:913`) compara posición y duración. Si faltan más
+**Invariante**: `__reach_end()` (`video_player.py`) compara posición y duración. Si faltan más
 de `END_TOLERANCE_S` = 15 s, lo trata como error (`on_error` → navegador) y **no marca nada**.
 📖 Rama leída, **no ejecutada**: en las pruebas ningún servidor cortó.
 
@@ -799,10 +799,10 @@ CustomTkinter 5.2.2 redondea el alto **a par** al dibujar: uno de 1 px no pinta,
 
 **Síntoma**: una raya de 1 px hecha con `CTkFrame` no aparece, sin error. **El separador de
 `EpisodeRow` (`height=1`) no se vio nunca**: comprobado leyendo píxeles, y por eso se quitó en la fase
-3 ([regla R8](#r8-el-hover-se-ata-a-todos-los-hijos)).
+3 ([regla R8](#r8-el-hover-se-ata-a-todos-los-hijos-o-se-dibuja-sin-ellos)).
 
 **Cómo evitarlo**: rayas de 2 px. Si tiene que verse 1, se coloca con `place(..., y=1)` medio fuera de
-su marco, que la recorta. Es lo que hace la raya de `TabBar`.
+su marco, que la recorta. `TabBar` hace lo mismo dibujándola en su lienzo.
 
 ---
 
@@ -1085,7 +1085,7 @@ se congela sin error. `font=Theme.font(...)` siempre; se comprueba recorriendo `
 ### R21. Para recorrer un `CTkFrame`, `tkinter.Misc.winfo_children()`
 
 `CTkFrame.winfo_children()` oculta su `_canvas`, que es casi toda su superficie: atar eventos
-recorriéndolo deja el fondo sin clic. `_walk()` de `franchise_cards.py` y `TabBar.__bind_tab()` usan el
+recorriéndolo deja el fondo sin clic. `_walk()` de `franchise_cards.py` usa el
 de Tk; `PosterGrid.__clear_cells()` cuenta con lo contrario, para no destruir el lienzo. Se comprueba
 pulsando con el ratón real en el fondo: `event_generate` sobre el marco no lo detecta.
 
@@ -1130,8 +1130,8 @@ ventana. ⚠️ Es el factor de CustomTkinter, no un Windows al 125 % de verdad.
 ### R26. Nada que pinte mucho antes de entrar en el bucle de Tk
 
 El hilo de arranque nace en `__init__`, antes de `mainloop()`. Su `after()` espera al bucle **1 s como
-mucho** y luego lanza `main thread is not in main loop`: el hilo muere y **la pantalla de carga no se
-va nunca**. El `mainloop()` de CTk oculta la ventana, hace un `update()` y la vuelve a mostrar antes de
+mucho** y luego lanza `main thread is not in main loop`: si el hilo no insistiera (`STARTUP_ATTEMPTS`), moriría y **la
+ventana se quedaría tapada para siempre**. El `mainloop()` de CTk oculta la ventana, hace un `update()` y la vuelve a mostrar antes de
 entrar en el bucle, y ese `update()` ejecuta los `after(0, …)` pendientes.
 
 Por eso el arranque maximizado está en `MainWindow.deiconify()` y no en un `after(0, …)`, que pintaba la

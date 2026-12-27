@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
-| **Última revisión** | 2026-12-25: §1.3 y §5.4, «Te puede interesar» por tipo de obra; §1.11, las obras explícitas que su sitio no marca; antes, §7, «Inicio». 2026-12-24 (**versión 0.6.0**): leído entero al publicarlo. Las trampas que son de Tk pasan a [10](10-invariantes-y-trampas.md) (38-45), y lo que comparten las dos fichas, a [06 §8](06-gui-y-vistas.md) |
+| **Fecha** | 2026-12-27 |
+| **Última revisión** | 2026-12-27: contrastado con el código |
 | **Cubre** | `APIs/manga/`, `APIs/metadata/`, los `manga_*` de `APIs/common/`, `dataPersistence/` (los cuatro de manga), `gui/manga/` y sus componentes, `utils/site_client.py` y `utils/covers.py` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
-El manga es la aplicación de siempre con otra fuente de datos: comparte la barra, cinco de las seis vistas y las piezas de
+El manga es la aplicación de siempre con otra fuente de datos: comparte la barra, «Inicio», cinco de las otras seis vistas y las piezas de
 la ficha ([01 I13](01-arquitectura.md)). Aquí está **solo lo que es suyo**.
 
 | Si quieres… | Ve a |
@@ -171,13 +171,13 @@ hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar 
 1. Su miembro en `MangaProviderId`, en el puesto en que se prefiere. El `value` no se cambia nunca.
 2. `APIs/manga/<sitio>/<sitio>.py`, con los tres métodos obligatorios y su `SiteClient`. `chapters` va en la ficha solo si llega en la misma petición; si no, `get_chapters()`.
 3. `CAPABILITIES`: `LATEST` lo pone en el desplegable, `GENRES` en la búsqueda por género, `FORMATS` saca el desplegable de «Te puede interesar», `VOLUMES` y `PAGE_SIZES` son de §5.4 y §2b.6. Con `GENRES`, también `can_combine()`.
-4. Lo que no sea de fiar: `DECLARES_STATUS`, `DATES_ARE_REAL`, `CLEAN_WEBSITE`, `LARGE_CATALOGUE`.
+4. Lo que no sea de fiar: `DECLARES_STATUS`, `DATES_ARE_REAL`, `HOSTS_ITS_IMAGES`, `CLEAN_WEBSITE`, `LARGE_CATALOGUE`.
 5. Una línea en `MangaHub.__init__` y otra en `hiddenimports`.
 6. Probarlo con `arnes/proveedores2.py` (`guardado`, `fallos`, `pares` y `red`), y **mirar los títulos y las páginas**: los dos fallos de identidad que ha habido salieron así.
 
 ### 1.11 · Las explícitas que su sitio no marca
 
-🔴 **LeerCapitulo tiene cientos de obras pornográficas marcadas solo como `ecchi` o `smut`**, las mismas etiquetas que llevan obras corrientes. La regla la aprobó el usuario el 2026-12-25 y acierta sus 23 veredictos (`investigacion/adultos/`):
+🔴 **LeerCapitulo tiene cientos de obras pornográficas marcadas solo como `ecchi` o `smut`**, las mismas etiquetas que llevan obras corrientes. La regla la aprobó el usuario el 2026-12-25 y acierta sus 23 veredictos:
 
 > No se enseña lo que está en el catálogo `smut` o `ecchi` de LeerCapitulo si en AniList hay obras con **ese título exacto**, que no sean novela, y **todas** son `isAdult` y además **coreanas** o con el género **`Hentai`**. Si no la tiene, si no hay acuerdo o si aún no se ha preguntado, **se enseña**.
 
@@ -544,7 +544,7 @@ Primera entrada: la barra cambia ya y la página dice «Abriendo tu biblioteca d
 
 🔴 **Lo que llega tarde de un modo no se pinta en el otro**: quien vaya a abrir una ficha o a cambiar de vista desde un hilo mira antes `main_window.current_media`. Lo hace la recarga de estrenos; las fichas de anime lo llevan ya en la [regla R32](10-invariantes-y-trampas.md), que vale también para un cambio de vista. Lo que solo repinta su propia página conservada no hace falta que mire nada.
 
-🔴 **Las páginas de los dos modos se conservan** (D18). ✅ Medido con las doce vistas visitadas: 149 MB frente a los 118 de solo anime, sin crecer en 225 cambios. Soltarlas al cambiar dejaría 134, pero alternar pasaría de 249 a 422 ms y cada vista habría que rehacerla. Si algún día no caben, esa es la palanca.
+🔴 **Las páginas de los dos modos se conservan.** ✅ Medido con las doce vistas visitadas: 149 MB frente a los 118 de solo anime, sin crecer en 225 cambios. Soltarlas al cambiar dejaría 134, pero alternar pasaría de 249 a 422 ms y cada vista habría que rehacerla. Si algún día no caben, esa es la palanca.
 
 ### 4.5 · La portada
 
@@ -826,7 +826,7 @@ Al guardar una obra, o al abrir una guardada, `MediaBridge.identify()` la busca 
 
 ### 6.6 · Pasar de un medio a otro
 
-`MainWindow.enter_media()` cambia de medio **sin enseñar ninguna vista ni pedir la portada**; ninguna queda marcada en la barra. La portada de anime que falte se pide al ir a verla. Mientras llega la ficha, la página dice «Abriendo «X»…» y deja volver; si no se puede abrir, vuelve sola.
+`MainWindow.enter_media()` cambia de medio **sin enseñar ninguna vista ni pedir la portada**; ninguna queda marcada en la barra, salvo «Inicio» si se abre desde allí. La portada de anime que falte se pide al ir a verla. Mientras llega la ficha, la página dice «Abriendo «X»…» y deja volver; si no se puede abrir, vuelve sola.
 
 ### 6.7 · Peticiones y medidas
 
@@ -859,6 +859,7 @@ No está hecho. **Falta un dato**: en qué capítulo acaba cada temporada. Lo pu
 ### 6.10 · Probarlo
 
 `.claude/plan-manga/arnes/`: `puente13.py informe`, las reglas contra las respuestas guardadas. `gui_puente.py`, la app: `cruces`, `ida`, `vuelta`, `corregir` (y otra vez con `--sigue`, tras reiniciar), `caida`, `identidad`, `pereza`, `reparto` y `fugas`, sin red y a la vez; `real`, con ella.
+
 ---
 
 ## 7. «Inicio»: lo tuyo de los dos medios

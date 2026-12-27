@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
-| **Última revisión** | 2026-12-25 (**0.8.1**): §6, compilar desde una copia limpia. 2026-12-25 (**0.8.0**): §6, lo que se prueba de «Te puede interesar» y de «Buscar» en el `.exe`. 2026-12-25 (**0.7.0**): checklist del `.exe` y §1 con lo que pide «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §1 reescrita —una vista nueva se registra por `DestinationKey` y lee de su fuente—, §3 con las rutas nuevas y el camino de un sitio de manga, y §6 con el recuento de hoy y lo que hay que probar del manga en el `.exe` |
+| **Fecha** | 2026-12-27 |
+| **Última revisión** | 2026-12-27: contrastado con el código |
 | **Cubre** | recetas operativas sobre los módulos de `src/` + `MiBibliotecaAnime.spec` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -53,9 +53,9 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
       se adapta nunca.
 - [ ] La rejilla recalcula columnas al redimensionar y volver a entrar.
 - [ ] Cambiar a otra vista y volver **no** deja widgets huérfanos.
-- [ ] 🆕 Volver sin cambios **reutiliza** la página (no construye nada); cambiar lo que pinta desde
+- [ ] Volver sin cambios **reutiliza** la página (no construye nada); cambiar lo que pinta desde
       otro sitio y volver **la reconstruye**. Si no, a la firma le falta ese dato.
-- [ ] 🆕 Todo widget nuevo de CustomTkinter lleva `font=` ([regla R20](10-invariantes-y-trampas.md)).
+- [ ] Todo widget nuevo de CustomTkinter lleva `font=` ([regla R20](10-invariantes-y-trampas.md)).
 - [ ] La carpeta de pósters está en `.gitignore` si se genera en runtime.
 - [ ] `hiddenimports` actualizado.
 
@@ -76,7 +76,7 @@ Antes de escribir un widget en una vista, pregúntate si lo va a necesitar otra.
    y las preferencias.)
 4. **Declara `height=` explícito** en todo marco decorativo o que vaya a nacer vacío
    ([trampa 16](10-invariantes-y-trampas.md)).
-4b. 🆕 **Si el componente se adapta al ancho, tiene que poder medirlo.** Documenta en su docstring que
+4b. **Si el componente se adapta al ancho, tiene que poder medirlo.** Documenta en su docstring que
    la vista lo coloque con `sticky="ew"` y con `weight` en la columna del padre: sin eso mide su
    propio contenido y cualquier cuenta que haga sobre `winfo_width()` es un punto fijo
    ([regla R12](10-invariantes-y-trampas.md)). Reacciona en `<Configure>` **con `add="+"`**
@@ -175,6 +175,10 @@ aplica en un sitio y se olvida en el otro.
       después, 12 columnas intactas ([04 §3](04-modelo-de-datos.md)).
 - [ ] Si el campo se rellena solo a posteriori (como `provider_id`), **decidido y documentado quién
       lo rellena y cuándo**, y comprobado que **no pisa** un valor ya escrito.
+- [ ] Un anime antiguo se lee sin campos desplazados: título, sinopsis y géneros correctos.
+- [ ] Alta de un anime nuevo → la columna se rellena.
+- [ ] Round-trip del campo nuevo (escribir → leer → mismo valor).
+- [ ] La BD real del usuario **no** se tocó durante las pruebas.
 
 ---
 
@@ -197,10 +201,6 @@ aplica en un sitio y se olvida en el otro.
 
 ✅ Verificado con una tabla `CONFIG` sobre una copia de la BD real: se crea sin tocar `ANIMES`, y queda
 usable para `insert_sql` / `query_sql`.
-- [ ] Un anime antiguo se lee sin campos desplazados: título, sinopsis y géneros correctos.
-- [ ] Alta de un anime nuevo → la columna se rellena.
-- [ ] Round-trip del campo nuevo (escribir → leer → mismo valor).
-- [ ] La BD real del usuario **no** se tocó durante las pruebas.
 
 ---
 
@@ -263,7 +263,7 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
 
 | Fichero | Acción |
 |---|---|
-| `src/APIs/common/models.py` | 🆕 **miembro nuevo en `AnimeProviderId`** |
+| `src/APIs/common/models.py` | **miembro nuevo en `AnimeProviderId`** |
 | `src/APIs/anime/<sitio>/__init__.py` | crear **vacío** |
 | `src/APIs/anime/<sitio>/<sitio>.py` | crear (plantilla en [08 §7.3](08-convenciones-y-estilo.md)) |
 | `src/gui/main_window.py` | importar y registrar |
@@ -271,7 +271,7 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
 
 **Pasos**
 
-0. 🆕 **Añade el miembro a `AnimeProviderId`** (`models.py:16-24`). Desde el 2026-08-16 `PROVIDER_ID`
+0. **Añade el miembro a `AnimeProviderId`** (`models.py`). Desde el 2026-08-16 `PROVIDER_ID`
    es un enum, no una cadena, y su `value` es **lo que se persiste** en `ANIMES.provider_id` y en
    `USER_SETTINGS`:
 
@@ -303,11 +303,11 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
    necesita renderizado JS, busca el payload en el HTML crudo (`grep 'animes *= *{'`). Lo cuenta
    [05 §3b](05-proveedores-y-scraping.md): descartó una tarde de trabajo mal enfocado.
 2. Crea la clase con los **4 atributos obligatorios** ya en el esqueleto —`PROVIDER_ID`,
-   `PROVIDER_NAME`, 🆕 `PROVIDER_SHORT_NAME` (sus siglas, que la interfaz pone a lo que aporta; elige
+   `PROVIDER_NAME`, `PROVIDER_SHORT_NAME` (sus siglas, que la interfaz pone a lo que aporta; elige
    unas que no choquen con `AV1`, `JK` ni `FLV`) y `BASE_URL`—; sin ellos el módulo no importa
    (trampa 8).
 3. Implementa los **5 métodos**. Devuelve siempre tipos de `APIs.common.models`.
-   🆕 *(0.5.0)* En la ficha, rellena **`format`** y **`related`** si el sitio los da: `related` es una
+   *(0.5.0)* En la ficha, rellena **`format`** y **`related`** si el sitio los da: `related` es una
    lista de `RelatedAnime` (`[]` si no tiene) y lo que no sea precuela, secuela o versión alternativa
    va como `OTHER` ([05 §1 y §3](05-proveedores-y-scraping.md)).
    Si el sitio **no sabe** dar relaciones, déjalo en `None` y la ficha no enseñará la pestaña. Tres
@@ -316,7 +316,7 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
    géneros, para que «Te puede interesar» pueda volver al catálogo común; y pon
    **`RELATIONS_CARRY_FORMAT = True`** si sus relacionados traen formato.
 4. 🟡 **Fija la codificación** si el sitio no envía `charset` (regla R3). Copia el patrón ya
-   implantado en `animeav1.py:37-56`: un `_fetch()` de módulo por el que pasen **todas** las peticiones,
+   implantado en `animeav1.py`: un `_fetch()` de módulo por el que pasen **todas** las peticiones,
    en vez de repetir la línea en cada método.
 
    ```python
@@ -328,7 +328,7 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
        return response
    ```
 
-   🆕 *(2026-10-27)* Pide con **`thread_session()`** (`from utils.http_session import thread_session`):
+   *(2026-10-27)* Pide con **`thread_session()`** (`from utils.http_session import thread_session`):
    reutiliza la conexión cuando un mismo hilo pide varias fichas seguidas —la precarga y el refresco
    de episodios lo hacen— y no guarda cookies. Si el sitio **necesita** cookies entre dos peticiones,
    como el CSRF de JKAnime, abre una `requests.Session()` propia para esa operación
@@ -353,16 +353,17 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
    lanza ningún error, simplemente devuelve listas vacías ([09 §3d](09-verificacion-y-pruebas.md)).
 6. **Documenta el orden de `episodes`** que devuelve `get_anime_info` — afecta al corte `[:25]` de la
    ficha y a lo que se guarda en BD (trampas 3 y 6).
-7. Crea el `<Sitio>Singleton` (patrón en `animeav1.py:361-367`).
+7. Crea el `<Sitio>Singleton` (patrón en `animeav1.py`).
 8. Registra en `main_window.py`. **El orden importa**: define la secuencia de fallback.
 
    ```python
    self.anime_provider_mgr.register(AnimeAV1Singleton(), default=True)
+   self.anime_provider_mgr.register(JKAnimeSingleton())
    self.anime_provider_mgr.register(MiSitioSingleton())
    self.anime_provider_mgr.register(AnimeFLVSingleton())
    ```
 
-9. Añade `APIs.<sitio>.<sitio>` a `hiddenimports`.
+9. Añade `APIs.anime.<sitio>.<sitio>` a `hiddenimports`.
 
 **Checklist**
 
@@ -405,7 +406,7 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
 | Fichero | Acción |
 |---|---|
 | `src/APIs/common/models.py` | campo nuevo, **con default** |
-| `src/APIs/anime/animeav1/animeav1.py` + `animeflv.py` | rellenarlo (o dejarlo en el default) |
+| `src/APIs/anime/animeav1/animeav1.py`, `jkanime.py` y `animeflv.py` | rellenarlo (o dejarlo en el default) |
 | `src/dataPersistence/animesPersistence.py` | solo si debe persistirse → **haz también §2** |
 | las vistas que lo muestren | |
 
@@ -416,7 +417,7 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
    hizo con `format` y `related` en la 0.5.0.
 2. `AnimeInfo` se construye en los tres proveedores (búscalo con `git grep -n "AnimeInfo(" -- src/`:
    hoy, además, `jkanime.__get_anime_page` y `__parse_directory_entry`) y en la GUI a partir de filas
-   guardadas (`anime_window.py`, `pendingAnimes.py`). Comprueba también las **copias**:
+   guardadas (`open_saved_anime()` en `anime_window.py` y `start()` en `anime_source.py`). Comprueba también las **copias**:
    `dataclasses.replace()` y `deepcopy` conservan el campo; una construcción a mano, no.
 3. Si debe persistirse, **no basta con el modelo**: hay que tocar `AnimeField`, `AnimeRecord`,
    `to_db_dict`, `from_db_dict` y `from_anime_info` — sigue §2. La migración de la BD ya
@@ -429,7 +430,7 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
 **Checklist**
 
 - [ ] `AnimeInfo(id=…, title=…, poster=…)` sigue funcionando sin el campo nuevo.
-- [ ] Los dos proveedores construyen sin `TypeError`.
+- [ ] Los tres proveedores construyen sin `TypeError`.
 - [ ] Si se persiste: checklist de §2 completo.
 - [ ] La ficha de detalle no peta cuando el campo vale `None`.
 
@@ -484,7 +485,7 @@ la barra diagonal del icono «sin conexión».
 
 **Pasos**
 
-1. **Revisa `hiddenimports`.** ✅ **Al día el 2026-12-25**: **111** nombres, los 110 módulos de `src/` y `mpv`, que
+1. **Revisa `hiddenimports`.** ✅ **Al día el 2026-12-27**: **118** nombres, los 117 módulos de `src/` y `mpv`, que
    `video_player.py` importa dentro de `load_mpv()`. Auditados con AST en las dos direcciones: todos resuelven a un
    fichero real y ningún módulo queda sin declarar, salvo `app.py`, que es el script de entrada. 🔴 **Todo módulo nuevo se
    añade aquí**: `gui.manga` se importa dentro de una función, así que lo que falte no se nota al arrancar, sino al
@@ -492,7 +493,7 @@ la barra diagonal del icono «sin conexión».
 
 2. Sube `APP_VERSION` — determina el nombre de `dist/MiBibliotecaAnime_v<X>/`. La versión va escrita también en el
    `USER_AGENT` de `mangadex.py` y de `anilist.py`.
-2b. 🆕 **Pon `vendor/libmpv-2.dll` en su sitio** con `python tools/actualizar_libmpv.py --tag <etiqueta>
+2b. **Pon `vendor/libmpv-2.dll` en su sitio** con `python tools/actualizar_libmpv.py --tag <etiqueta>
    --apply` (o a mano, con el paso 4 del `README.md`: URL, nombre del `.7z` y sha256). La herramienta
    la descarga de la release de shinchiro, la **prueba** con python-mpv (un vídeo y un audio
    sintéticos), reconstruye la versión de cada biblioteca que lleva dentro y **regenera la sección de
@@ -530,7 +531,7 @@ la barra diagonal del icono «sin conexión».
    pyinstaller MiBibliotecaAnime.spec
    ```
 
-8. Para depurar: cambia `console=False` → `console=True` y verás los `print`. 🆕 Es la
+8. Para depurar: cambia `console=False` → `console=True` y verás los `print`. Es la
    única forma de ver por qué un servidor acaba en el navegador desde el `.exe`
    ([05 §9](05-proveedores-y-scraping.md)).
 
@@ -542,17 +543,17 @@ la barra diagonal del icono «sin conexión».
 - [ ] El **buscador** abre.
 - [ ] Los iconos se ven (→ `datas` correcto).
 - [ ] La ficha de detalle abre y los servidores cargan.
-- [ ] 🆕 **Un episodio se ve y se oye dentro de la app** (un `HLS` de AnimeAV1 y un `Desu` de
+- [ ] **Un episodio se ve y se oye dentro de la app** (un `HLS` de AnimeAV1 y un `Desu` de
       JKAnime), y un servidor con ↗ abre el navegador.
-- [ ] 🆕 `Get-Process -Module` del `.exe` lista `…\_internal\vendor\libmpv-2.dll`, con la DLL **fuera**
+- [ ] `Get-Process -Module` del `.exe` lista `…\_internal\vendor\libmpv-2.dll`, con la DLL **fuera**
       de `%PATH%`.
-- [ ] 🆕 **El modo manga abre**, se lee un capítulo de cada sitio y, en otra copia limpia, «Buscar el manga» funciona **sin
+- [ ] **El modo manga abre**, se lee un capítulo de cada sitio y, en otra copia limpia, «Buscar el manga» funciona **sin
       haber entrado nunca** en el modo.
-- [ ] 🆕 **«Te puede interesar»** en AnimeAV1, en JKAnime y en un manga: sale, pulsar una ficha cambia lo que hay y el
+- [ ] **«Te puede interesar»** en AnimeAV1, en JKAnime y en un manga: sale, pulsar una ficha cambia lo que hay y el
       desplegable también. En «Buscar» de AnimeAV1, la calificación y el alfabético siguen su orden en la página 2.
       `.claude/plan-manga/arnes/en_exe.sh` compila un `.exe` igual que se maneja solo y recorre todo esto; lo último es su parte `interesa`, sobre una copia de la
       biblioteca.
-- [ ] 🆕 *(0.8.1)* Con una ficha lenta por llegar, ir a otra vista: se queda la vista.
+- [ ] *(0.8.1)* Con una ficha lenta por llegar, ir a otra vista: se queda la vista.
 - [ ] Comprobado en una máquina **sin** el entorno de desarrollo.
 - [ ] `dist/MiBibliotecaAnime_v<X>/` **no** contiene ningún `.db` ni `.jpg`
       (`find dist/… -name "*.db" -o -name "*.jpg"` → 0).
@@ -563,16 +564,17 @@ la barra diagonal del icono «sin conexión».
 
 ## §7 — Diagnosticar «no salen los animes recientes»
 
-**Síntoma**: `messagebox` de aviso al arrancar y rejilla vacía.
+**Síntoma**: la portada sale vacía. Al arrancar no hay ningún aviso emergente: «Inicio» dice «Sin conexión.» y deja
+reintentar. El `messagebox` solo sale al **cambiar de proveedor**.
 
 1. Mira la consola: los `print` del manager dicen quién falló y por qué
    ([05 §5](05-proveedores-y-scraping.md)).
-2. Ejecuta el script de [09 §2](09-verificacion-y-pruebas.md) y compara con la línea base
-   (AnimeAV1 → 20, AnimeFLV → 24).
-3. Si **ambos** devuelven `[]` pero las URLs cargan en el navegador → cambió el HTML.
+2. Ejecuta el script de [09 §2](09-verificacion-y-pruebas.md) con **AnimeAV1 y JKAnime**, los dos operativos. Línea
+   base de AnimeAV1: 20. AnimeFLV ha cerrado: que falle es lo esperado.
+3. Si **los dos** devuelven `[]` pero las URLs cargan en el navegador → cambió el HTML.
    - AnimeAV1: el sospechoso es el **payload de hidratación** (`kit.start(app, element, {`), no los
      selectores.
-   - AnimeFLV: revisa los selectores de [05 §4](05-proveedores-y-scraping.md).
+   - JKAnime: depende de la superficie; tabla en [05 §3b](05-proveedores-y-scraping.md).
 4. Si solo falla uno, el fallback debería taparlo: comprueba que el otro esté registrado
    (`main_window.py`).
 

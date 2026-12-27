@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-26 · rama `feature/claude-md-ligero` |
-| **Última revisión** | 2026-12-26: sale de `.claude/CLAUDE.md`, con el mismo texto, para que no se cargue en cada sesión |
+| **Fecha** | 2026-12-27 |
+| **Última revisión** | 2026-12-27: contrastado con el código. Salió de `.claude/CLAUDE.md` para que no se cargue en cada sesión |
 | **Cubre** | `src/gui/`, salvo lo del manga ([14](14-manga.md)), y los pósters de `src/utils/utils.py` |
 
 Es el **resumen** de la capa; el detalle está en los documentos que enlaza. Lo general —protocolo, manga, concurrencia,
@@ -34,7 +34,7 @@ dos piezas que antes no existían:
   ventanas de Tk, y cada widget son de dos a cuatro: filas, celdas, estrellas, pestañas y destinos de la barra heredan de
   `PaintedFrame`. Y todo marco transparente lleva `corner_radius=0`, porque si no dibuja esquinas que no se ven
   ([reglas R33 y R34](10-invariantes-y-trampas.md)).
-  🆕 **Lo que se enciende, se desliza o crece pasa por `animator`** (`gui/animation.py`): el dato cambia al momento y lo que tarda
+  **Lo que se enciende, se desliza o crece pasa por `animator`** (`gui/animation.py`): el dato cambia al momento y lo que tarda
   es el dibujo. El fondo de una pieza dibujada se cambia con `_fade_to()`, no con `configure()` ([regla R35](10-invariantes-y-trampas.md)).
   🔴 **Todo widget de CustomTkinter lleva `font=`, aunque no tenga texto** (2026-10-28). Sin ella crea
   su propio `CTkFont` en un ciclo de referencias, y si el recolector lo libera en un hilo recién creado
@@ -211,7 +211,7 @@ emisión** mentía en la banda «Retomar», en las barras de «Viendo» y en la 
 **relee la fila** antes de escribir —si entretanto cambió de proveedor, el dato ya no es suyo— y
 **se salta las filas sin `provider_id`**. Detalle en [`docs/03 §11`](03-flujos-de-ejecucion.md).
 
-🆕 **El segundo servicio sin interfaz es `FranchiseService`** (`gui/franchise_service.py`, 0.5.0), en
+**El segundo servicio sin interfaz es `FranchiseService`** (`gui/franchise_service.py`, 0.5.0), en
 `MainWindow.franchise_service`. Los sitios solo dan relaciones **de un salto**, así que recorre la línea
 principal (precuela ← anime → secuela) **una petición por temporada**, en un hilo por llamada y con una caché de
 páginas para toda la sesión: Kusuriya desde la S1 son 2 GET, y desde la S3 después, 0. Las peticiones a un mismo
@@ -233,14 +233,14 @@ llegar, `claim_sheet()`; `note_navigation()` va en los gestos, nunca en `show_vi
 secundario revienta con `invalid command name ...!ctkcanvas` al destruir una vista que tenía un
 `<Configure>` encolado.
 
-**`AnimeWindowViewer`** (`gui/anime_window.py`, 2 769 líneas) no es una ventana: reemplaza el contenido
+**`AnimeWindowViewer`** (`gui/anime_window.py`) no es una ventana: reemplaza el contenido
 de `content_frame`. Desde la 0.6.0 **compone piezas** que comparte con la ficha de manga: la carátula de 248 × 372 con
 **los estados encima** (`StatusButtons`: un corazón y, al pie, la sección, que abre su lista), el título, el proveedor, la
 sinopsis y los géneros **alrededor de ella** (`SheetFlow`), la línea de temporadas, la barra de vistos, el panel **«El
 manga»** y las **pestañas**, la primera de las cuales es la lista de episodios (**los 25 primeros**, `[:25]`). Cómo se
 reparte y qué no hay que hacer, en [`docs/06 §8`](06-gui-y-vistas.md).
 
-🔴 **Abrir una ficha no sale más a la red que antes de la 0.5.0** (1 GET en AnimeAV1, GET + POST en JKAnime). La
+🔴 **Abrir una ficha no sale más a la red que antes de la 0.5.0** (1 GET en AnimeAV1; de una a tres peticiones en JKAnime, [`docs/05 §3b`](05-proveedores-y-scraping.md)). La
 línea «◀ Temporada anterior · Temporada siguiente ▶» y las pestañas se montan con lo que ya trae `anime_info`, y
 `TabBar` construye cada pestaña **la primera vez que se abre**:
 
@@ -260,8 +260,8 @@ línea «◀ Temporada anterior · Temporada siguiente ▶» y las pestañas se 
 
 Detalle en [`docs/06 §8`](06-gui-y-vistas.md) y [`docs/03 §16 y §17`](03-flujos-de-ejecucion.md).
 
-🔴 **La sinopsis se normaliza al pintar, no al raspar** (2026-09-02). `wraplength` se recalcula en
-cada `<Configure>` desde el rediseño, pero **no puede deshacer un `\n` que traiga el texto**: Tk lo
+🔴 **La sinopsis se normaliza al pintar, no al raspar** (2026-09-02). `wraplength` se recalcula cada
+vez que la columna cambia de ancho, pero **no puede deshacer un `\n` que traiga el texto**: Tk lo
 respeta siempre, así que la sinopsis conservaba los renglones del proveedor por ancha que fuera la
 ventana —13 de las 35 filas de la biblioteca— mientras el título de al lado sí se reajustaba.
 `wrap_synopsis()` convierte los saltos sueltos en espacio y **conserva los dobles**, que son párrafos
@@ -284,7 +284,7 @@ servidores en la impar de debajo, así que desplegarlos no empuja nada; el corte
 pantalla**; y el botón de orden dice **el orden que llega del proveedor**, que no es el mismo en
 todos. La ficha además **refresca los contadores** de la barra al cambiar un estado.
 
-🆕 **Las filas se dibujan** (`gui/components/episode_row.py`): un lienzo por fila en vez de 15 ventanas de Tk. Qué se pulsa se
+**Las filas se dibujan** (`gui/components/episode_row.py`): un lienzo por fila en vez de 15 ventanas de Tk. Qué se pulsa se
 decide por coordenadas, y `EpisodeRow.__hovered` es un atributo **de clase**, así que no puede haber dos encendidas.
 
 **El proveedor va en una línea**: quién sirve los datos que ves y, si lo está, «· En tu biblioteca». La segunda —**⚠ en

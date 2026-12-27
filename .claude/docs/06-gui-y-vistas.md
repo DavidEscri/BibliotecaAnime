@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-26 · rama `release/0.8.2` |
-| **Última revisión** | 2026-12-26 (animaciones): §0. 2026-12-26 (**0.8.2**): §8, `EpisodeRow` se dibuja. 2026-12-25 (**0.8.1**): §2, `await_sheet()` y compañía. 2026-12-25 (**0.8.0**): §8, las fichas de género y el desplegable de «Te puede interesar». 2026-12-25 (**0.7.0**): §2, el arranque nuevo y «Inicio»; §3, siete destinos. 2026-12-24 (**versión 0.6.0, el manga**): §0 con el mapa nuevo, §2 con los dos medios y los paneles, §3 con el selector, §4-§7 con las fuentes y `LibraryItem`, y §8 con la ficha hecha de piezas, los estados sobre la carátula, el reparto alrededor de ella y el panel «El manga». Lo que solo es del manga, en [14 §4 y §5](14-manga.md) |
-| **Cubre** | `src/gui/theme.py`, `src/gui/components/**` (incluido `video_player.py`), `src/gui/main_window.py`, `src/gui/anime_window.py`, `src/gui/sidebarButtons/**`, `src/utils/buttons/utilsButtons.py` |
+| **Fecha** | 2026-12-27 |
+| **Última revisión** | 2026-12-27: contrastado con el código |
+| **Cubre** | `src/gui/theme.py`, `src/gui/components/**` (incluido `video_player.py`), `src/gui/main_window.py`, `src/gui/anime_window.py`, `src/gui/start_view.py`, `src/gui/sidebarButtons/**`, `src/utils/buttons/utilsButtons.py` |
 
 Procedencia: ✅ verificado en ejecución (arranque real de la GUI) · 📖 leído en código · ⚠️ sin verificar.
 
@@ -35,6 +35,13 @@ gui/
 │   ├── order_menu.py        OrderMenu — el desplegable de orden de tres vistas y el de tipo de obra del manga
 │   ├── tab_bar.py           TabBar — pestañas de la ficha, con cuerpo perezoso (0.5.0)
 │   ├── franchise_cards.py   SeasonLink, SeasonCarousel, RelatedCard… — la franquicia en la ficha (0.5.0)
+│   ├── painted_frame.py     PaintedFrame — la base de lo que se dibuja en un lienzo (R33)
+│   ├── episode_row.py, poster_cell.py, text_line.py
+│   │                        la fila de un episodio, la celda de PosterGrid y una línea de texto: dibujadas (0.8.2)
+│   ├── row_cascade.py       RowCascade — la lista de AnimeRow, con solo las que se ven (0.8.2)
+│   ├── cover_motion.py      cómo crece y cómo aparece una carátula (0.8.2)
+│   ├── canvas_board.py, start_boards.py
+│   │                        un lienzo con tarjetas, y los tres bloques de «Inicio» (0.7.0)
 │   ├── video_player.py      VideoPlayer + PlayerControls — mpv incrustado, tarjetas de estado y barra (§12)
 │   ├── sheet_*.py, status_buttons.py, seen_bar.py, recommendations_tab.py, counterpart_panel.py
 │   │                        las piezas de una ficha: las usan la del anime y la del manga (0.6.0, §8)
@@ -51,8 +58,11 @@ gui/
 ├── episode_refresher.py     EpisodeRefresher — refresca episodios guardados, sin interfaz
 ├── franchise_service.py     FranchiseService — recorre la franquicia y completa formatos, sin interfaz (0.5.0)
 ├── main_window.py           el hub
-├── anime_window.py          AnimeWindowViewer + EpisodeRow + open_saved_anime()
-└── sidebarButtons/<vista>/  las 6 vistas, comunes a los dos medios salvo la portada
+├── genre_offers.py          los géneros que propone «Te puede interesar» (0.8.0)
+├── episode_news.py          EpisodeNews — hasta qué episodio conocías cada anime (0.7.0)
+├── start_view.py            StartView — «Inicio», la misma en los dos medios (0.7.0)
+├── anime_window.py          AnimeWindowViewer + open_saved_anime()
+└── sidebarButtons/<vista>/  las otras 6 vistas, comunes a los dos medios salvo la portada
 ```
 
 **La regla que sostiene todo lo demás**: una vista **compone**, no dibuja. Si necesita una variante
@@ -60,8 +70,8 @@ de un componente, se le añade un parámetro; **no se bifurca el fichero**. Se h
 la comparten «Viendo» y «Pendientes» con dos parámetros de diferencia, y `PosterGrid` sirve a las
 tres rejillas y, desde la 0.5.0, a «Te puede interesar» de la ficha (con `max_columns=4`).
 
-🆕 **Y desde la 0.6.0, una vista tampoco sabe de qué medio es** ([01 I13](01-arquitectura.md)). Recibe una fuente,
-que le da `LibraryItem` y las frases hechas; ningún componente importa la persistencia. Lo que cambia entre anime y
+**Y desde la 0.6.0, una vista tampoco sabe de qué medio es** ([01 I13](01-arquitectura.md)). Recibe una fuente,
+que le da `LibraryItem` y las frases hechas; ningún componente importa la biblioteca (`sidebar.py` sí lee las preferencias). Lo que cambia entre anime y
 manga llega por parámetro: `accent=`, `media=`, `texts`.
 
 ---
@@ -73,34 +83,34 @@ Dos clases sin estado:
 - **`Theme`** — los tokens de color, cada uno una tupla `(claro, oscuro)`, más los roles
   tipográficos. Pasar la tupla a CustomTkinter es lo que hace que **el cambio de tema no requiera
   recorrer widgets**: lo resuelve la librería.
-- **`Metrics`** — las medidas de `DISENO.md` §3: anchos de barra, tamaños de póster, altos de fila,
+- **`Metrics`** — las medidas: anchos de barra, tamaños de póster, altos de fila,
   radios.
 
 Cuatro cosas que no son obvias:
 
 | | |
 |---|---|
-| `Theme.font(size, bold, mono)` | Las fuentes **no** son constantes de módulo: un `CTkFont` necesita que ya exista la raíz de Tk, así que a nivel de módulo el import reventaría. Se cachean por `(tamaño, negrita, mono)` |
-| `Theme.ellipsize(texto, fuente, ancho, líneas)` | 🔴 `wraplength` **no** limita a dos líneas, y un `CTkLabel` **no** se recorta a su `height`: envuelve todo lo que haga falta y crece. Todo título de ancho fijo pasa por aquí ([trampa 17](10-invariantes-y-trampas.md)). 🆕 Con Windows escalado mide con la fuente que se va a pintar, que se redondea a píxeles enteros |
-| `Metrics.to_logical(widget, píxeles)` 🆕 | 🔴 `winfo_width()` y `event.width` dan píxeles **físicos**, y todo lo de `Metrics` es **lógico**. Quien mida algo para compararlo con una medida o para usarlo de `wraplength` lo convierte aquí. Al 100 % no hace nada ([regla R25](10-invariantes-y-trampas.md)) |
-| `Metrics.POSTER_CACHE_SIZE` | Está **duplicado a mano** en `utils/utils.py:28`, con un comentario que nombra a su pareja. `utils/` no puede importar de `gui/` ([01 §2](01-arquitectura.md)) |
+| `Theme.font(size, bold, mono, heavy, underline)` | Las fuentes **no** son constantes de módulo: un `CTkFont` necesita que ya exista la raíz de Tk, así que a nivel de módulo el import reventaría. Se cachean por esos cinco valores |
+| `Theme.ellipsize(texto, fuente, ancho, líneas)` | 🔴 `wraplength` **no** limita a dos líneas, y un `CTkLabel` **no** se recorta a su `height`: envuelve todo lo que haga falta y crece. Todo título de ancho fijo pasa por aquí ([trampa 17](10-invariantes-y-trampas.md)). Con Windows escalado mide con la fuente que se va a pintar, que se redondea a píxeles enteros |
+| `Metrics.to_logical(widget, píxeles)` | 🔴 `winfo_width()` y `event.width` dan píxeles **físicos**, y todo lo de `Metrics` es **lógico**. Quien mida algo para compararlo con una medida o para usarlo de `wraplength` lo convierte aquí. Al 100 % no hace nada ([regla R25](10-invariantes-y-trampas.md)) |
+| `Metrics.POSTER_CACHE_SIZE` | Está **duplicado a mano** en `utils/utils.py`, con un comentario que nombra a su pareja. `utils/` no puede importar de `gui/` ([01 §2](01-arquitectura.md)) |
 
 ✅ Verificado el 2026-08-21 y de nuevo al cerrar cada fase del reproductor (último, 2026-10-20):
 `git grep -nE "#[0-9A-Fa-f]{6}" -- src/` devuelve **solo** `src/gui/theme.py`. Ni un color literal en
 el resto del árbol.
 
-🆕 **`TXT_3` se aclara a `("#5F6875", "#8A93A1")`** (2026-12-23, decisión del usuario; era
+**`TXT_3` se aclara a `("#5F6875", "#8A93A1")`** (2026-12-23, decisión del usuario; era
 `("#7C8593", "#6F7885")`). El texto terciario pasa de 3,1-4,2:1 a **4,7-6,1:1** sobre `BG`, `PANEL`,
 `CARD` y `CARD_HOVER`, por encima del 4,5:1 recomendado. ⚠️ A cambio queda más cerca de `TXT_2` (1,24:1
 entre los dos en claro, 1,39:1 en oscuro): se distinguen porque `TXT_3` va además en otro tamaño o en
 mayúsculas. **Ningún estado puede depender solo de la diferencia entre esos dos grises.**
 
-🆕 **Los del manga** (0.6.0): `MANGA_ACCENT`, `MANGA_ACCENT_SOFT` y `MANGA_ACCENT_INK` —tinta sobre papel: el manga va
+**Los del manga** (0.6.0): `MANGA_ACCENT`, `MANGA_ACCENT_SOFT` y `MANGA_ACCENT_INK` —tinta sobre papel: el manga va
 en blanco y negro—, y `NAV_*` para la barra. Los tres colores de un medio viajan juntos en un `Accent`. Medidas nuevas:
 `MEDIA_*`, `HERO_*`, `RELEASE_*`, `READER_*` y `SHEET_*`. `Metrics.strut()` da ancho a una columna con un marco
 invisible, porque `minsize` no lo escala CustomTkinter.
 
-🆕 **`VIDEO_BG = ("#000000", "#000000")`** (2026-09-24) es el único token que pidió el reproductor:
+**`VIDEO_BG = ("#000000", "#000000")`** (2026-09-24) es el único token que pidió el reproductor:
 el fondo de la superficie y de sus tarjetas, **igual en los dos temas**, porque las bandas negras las
 pinta mpv y no cambian con la apariencia. Lo demás son medidas en `Metrics` (`PLAYER_INFO_W` = 330,
 `PLAYER_VIDEO_H` = 453, `PLAYER_BAR_H` = 56, `PLAYER_FLOAT_BAR_H` = 64, `PLAYER_BUTTON` = 38,
@@ -117,27 +127,27 @@ vista muta directamente.
 
 | Atributo | Qué es |
 |---|---|
-| `content_frame` | Un **único** `CTkScrollableFrame`. 🆕 *(0.5.0)* Dentro vive **una página por vista** (§5) y la ficha. `clear_frame()` **esconde** las páginas, **destruye** la ficha y antes cierra el reproductor, si lo hay |
-| `player_frame` 🆕 | El panel del reproductor: **hermano** de `content_frame`, no hijo. Nace oculto; con él a la vista ocupa la fila 0 y `content_frame` baja a la fila 1 (§12) |
-| `reader_frame` 🆕 *(0.6.0)* | El panel del lector de manga: **tapa** la vista entera, que se esconde sin destruirse |
-| `current_media` 🆕 *(0.6.0)* | El medio que se enseña. 🔴 Quien pinte algo que llega de un hilo lo mira antes |
-| `await_sheet()` · `claim_sheet()` · `note_navigation()` 🆕 *(0.8.1)* | La ficha que está por llegar: se pide, se reclama y se deja de querer con el siguiente gesto ([regla R32](10-invariantes-y-trampas.md)) |
+| `content_frame` | Un **único** `CTkScrollableFrame`. *(0.5.0)* Dentro vive **una página por vista** (§5) y la ficha. `clear_frame()` **esconde** las páginas, **destruye** la ficha y antes cierra el reproductor, si lo hay |
+| `player_frame` | El panel del reproductor: **hermano** de `content_frame`, no hijo. Nace oculto; con él a la vista ocupa la fila 0 y `content_frame` baja a la fila 1 (§12) |
+| el panel del lector *(0.6.0)*, privado: se abre con `show_reader_frame()` | El panel del lector de manga: **tapa** la vista entera, que se esconde sin destruirse |
+| `current_media` *(0.6.0)* | El medio que se enseña. 🔴 Quien pinte algo que llega de un hilo lo mira antes |
+| `await_sheet()` · `claim_sheet()` · `note_navigation()` *(0.8.1)* | La ficha que está por llegar: se pide, se reclama y se deja de querer con el siguiente gesto ([regla R32](10-invariantes-y-trampas.md)) |
 | `sidebar_frame` | La instancia de `Sidebar`. `None` hasta `load_sidebar_buttons()` |
 | `recent_animes`, `favourite_animes`, `watching_animes`, `pending_animes`, `finished_animes` | Listas cacheadas. **Solo se llenan al arrancar**; quien cambie un estado tiene que releerlas antes de `refresh_sidebar_counts()` ([trampa 18](10-invariantes-y-trampas.md)) |
 | `animes_persistence`, `user_persistence`, `anime_provider_mgr` | Los tres singletons |
-| `start_view` · `episode_news` 🆕 *(0.7.0)* | «Inicio», **la misma vista en los dos medios**, y hasta qué episodio se conocía cada anime ([14 §7](14-manga.md)) |
-| `episode_refresher`, `franchise_service` 🆕 | Los dos servicios sin interfaz: refresco de episodios guardados y recorrido de la franquicia ([03 §11 y §15](03-flujos-de-ejecucion.md)) |
+| `start_view` · `episode_news` *(0.7.0)* | «Inicio», **la misma vista en los dos medios**, y hasta qué episodio se conocía cada anime ([14 §7](14-manga.md)) |
+| `episode_refresher`, `franchise_service` | Los dos servicios sin interfaz: refresco de episodios guardados y recorrido de la franquicia ([03 §11 y §15](03-flujos-de-ejecucion.md)) |
 | `last_search_instance` | La última búsqueda, para que volver a «Buscar» la encuentre igual |
 
 **API pública que usan las vistas** (además de la que ya había):
 
 | Método | Para qué |
 |---|---|
-| `show_view(vista, firma)` 🆕 *(0.5.0)* | Enseña la página de la vista; `None` si la reutiliza, o la página vacía donde construir (§5) |
+| `show_view(vista, firma)` *(0.5.0)* | Enseña la página de la vista; `None` si la reutiliza, o la página vacía donde construir (§5) |
 | `navigate_to(DestinationKey)` | Abre otra vista **del medio en uso** y deja la barra marcándola. Por clave y no por etiqueta: «Favoritos» existe en los dos medios. Es lo que usan los botones de los estados vacíos |
-| `set_mode(media)` · `enter_media(media, …)` 🆕 | Cambiar de medio por su portada (no por «Inicio»), o para abrir una ficha ([03 §19](03-flujos-de-ejecucion.md)) |
-| `is_view_shown(vista)` · `keep_view_signature(vista, firma)` 🆕 | Si esa página es la que se ve; anotar que se ha repintado sola, para que siga valiendo al volver |
-| `retry_recent_animes()` 🆕 | Vuelve a pedir los estrenos. Lo llama el botón «Reintentar» de la portada |
+| `set_mode(media)` · `enter_media(media, …)` | Cambiar de medio por su portada (no por «Inicio»), o para abrir una ficha ([03 §19](03-flujos-de-ejecucion.md)) |
+| `is_view_shown(vista)` · `keep_view_signature(vista, firma)` | Si esa página es la que se ve; anotar que se ha repintado sola, para que siga valiendo al volver |
+| `retry_recent_animes()` | Vuelve a pedir los estrenos. Lo llama el botón «Reintentar» de la portada |
 | `refresh_sidebar_counts()` | Repinta los contadores desde las listas cacheadas |
 | `set_active_sidebar_destination(destino)` | Marca el activo cuando la navegación no viene de un clic |
 | `provider_for_saved_anime(provider_id)` | El orden de prioridad de [13 §8](13-selector-de-proveedor.md) |
@@ -146,14 +156,14 @@ vista muta directamente.
 
 ### Arranque
 
-🆕 **La ventana nace a 1440 × 910 centrada, o maximizada si no cabe** (2026-12-23).
+**La ventana nace a 1440 × 910 centrada, o maximizada si no cabe** (2026-12-23).
 `__config_main_window()` compara ese tamaño, ya escalado, con el área de trabajo de la pantalla
 principal menos la barra de título. En un 1920 × 1080 cabe al 100 % y no al 125 % (serían
 1800 × 1137). Si no cabe, deja como tamaño «restaurado» el mayor que sí quepa, y `deiconify()` la
 maximiza la primera vez que se muestra, de modo que se pinta una sola vez
 ([regla R26](10-invariantes-y-trampas.md)).
 
-🆕 *(0.7.0)* **Sin pantalla de carga ni GIF.** Se ve «Inicio», pintado con lo guardado, y la red se pide después:
+*(0.7.0)* **Sin pantalla de carga ni GIF.** Se ve «Inicio», pintado con lo guardado, y la red se pide después:
 
 1. `__init__` registra los proveedores y abre `UserPersistence` **de forma síncrona**: el desplegable tiene que nacer con el
    valor guardado y el pin aplicado antes de la primera petición.
@@ -173,16 +183,15 @@ llegó a dejar la pantalla de carga puesta para siempre.
 ## 3. `Sidebar` — la barra lateral
 
 Sustituye a los seis `CTkButton` que se pintaban solos. Contiene cabecera con el botón de plegado,
-los seis destinos, el bloque de proveedor (desplegable + pin) y el de apariencia.
+los siete destinos —«Inicio» y las seis vistas—, el bloque de proveedor (desplegable + pin) y el de apariencia.
 
 **Dos anchos**: 224 px desplegada, 84 px plegada (`Metrics.SIDEBAR_W` /
 `SIDEBAR_COLLAPSED_W`). El estado se **persiste** en `DB_user.db` (`sidebar_collapsed`, ver
 [13 §4](13-selector-de-proveedor.md)).
 
-Cada destino es un `_NavItem`, que **no hereda de ningún widget**: agrupa cuatro piezas (barra de
-acento de 2 px, icono, etiqueta y contador) que tienen que reaccionar juntas al hover y al clic,
-porque en Tk `<Enter>` y `<Button-1>` **no burbujean** desde los hijos. Cada ítem construye sus dos
-representaciones —desplegada y plegada— y enseña la que toque.
+Cada destino es un `_NavItem`, un `PaintedFrame` **sin hijos** ([regla R33](10-invariantes-y-trampas.md)): dibuja en su
+lienzo la barra de acento de 2 px, el icono, la etiqueta y el contador, así que el hover y el clic son de una sola pieza.
+`show_at(fila, plegado)` lo dibuja desplegado o plegado.
 
 🔴 **Tres trampas de layout que costaron caro** y valen para cualquier componente nuevo:
 
@@ -197,10 +206,10 @@ representaciones —desplegada y plegada— y enseña la que toque.
    con el primero, la rejilla de `MainWindow` le roba píxeles cuando el contenido pide más ancho del
    que cabe (medido: 219 en vez de 224).
 
-**El orden de los destinos es el de `DestinationKey`**: Inicio 🆕, que es común a los dos medios · Nuevos · Favoritos · Viendo · Pendientes · Finalizados · Buscar.
+**El orden de los destinos es el de `DestinationKey`**: Inicio, que es común a los dos medios · Nuevos · Favoritos · Viendo · Pendientes · Finalizados · Buscar.
 **Las etiquetas las da la fuente** de cada medio (`MediaTexts`): en el manga, «Viendo» es «Leyendo».
 
-🆕 **El selector de medio está en el título** (0.6.0): el medio en uso en grande y el otro debajo, para pulsarlo.
+**El selector de medio está en el título** (0.6.0): el medio en uso en grande y el otro debajo, para pulsarlo.
 `Sidebar.set_context(MediaContext)` cambia destinos, contadores, proveedores y acento **sin rehacer la barra**; cada
 ítem guarda sus iconos por medio. `set_active(None)` no marca ninguno: es lo que se ve al abrir una ficha del otro
 medio.
@@ -240,11 +249,11 @@ dejó fuera del plan: el rediseño es solo interfaz y esto vive en `utils/`.
 
 ## 5. Ciclo de vida de una vista
 
-🆕 **Cambió el 2026-10-28 (B13): las vistas ya no se rehacen en cada visita.**
+**Cambió el 2026-10-28 (B13): las vistas ya no se rehacen en cada visita.**
 
 ```
 sidebar → _NavItem.__handle_click → Sidebar.__on_item_click
-   → set_active(destino) → destino.sidebar_command()
+   → main_window.note_navigation() → set_active(destino) → destino.sidebar_command()
         → leer lo de siempre (BD, estrenos…) y calcular la firma
         → page = main_window.show_view(self, firma)
              # clear_frame(): esconde las páginas, destruye la ficha, cierra el reproductor
@@ -277,7 +286,8 @@ sidebar → _NavItem.__handle_click → Sidebar.__on_item_click
    0 estrecha. **Toda vista que reparta peso tiene que deshacerlo**; la ficha lo hace en su salida
    ([trampa 19](10-invariantes-y-trampas.md)). Las páginas solo usan la columna 0.
 2. **El `time.sleep(0.1)` tras `clear_frame()` desapareció.** Solo estaba para que `winfo_width()` no
-   valiera 1 al calcular columnas; con rejillas de número fijo no se mide nada. **No lo reintroduzcas.**
+   valiera 1 al calcular columnas; hoy `show_view()` mide la página recién creada y `PosterGrid` recalcula al cambiar
+   de ancho ([regla R12](10-invariantes-y-trampas.md)). **No lo reintroduzcas.**
 
 ---
 
@@ -287,15 +297,15 @@ sidebar → _NavItem.__handle_click → Sidebar.__on_item_click
 Título (`T_VIEW`) + subtítulo (`T_SUB`, `TXT_3`) a la izquierda; `controls_frame` a la derecha, donde
 cada vista mete lo suyo. Alto fijo 80 con `minsize`. `controls_frame` nace con `height=1` por la
 trampa 16.
-**No repite contadores**: viven en la barra lateral (`DISENO.md` §6).
+**No repite contadores**: viven en la barra lateral.
 **«Buscar» es la única vista sin `ViewHeader`**: su campo de 620 px *es* la cabecera.
 
 ### `PosterGrid` / `PosterItem`
-Rejilla que **ajusta sus columnas al ancho disponible**. Una celda es un **`CTkFrame` propio que ocupa
-UNA fila** de la rejilla, con el póster, el título (a dos líneas, vía `ellipsize`), un pie opcional y
+Rejilla que **ajusta sus columnas al ancho disponible**. Una celda es un **`PosterCell`, un `PaintedFrame` que ocupa
+UNA fila** de la rejilla y dibuja en su lienzo el póster, el sello, el título (a dos líneas, vía `ellipsize`), un pie opcional y
 un hueco libre opcional (`extra_builder`). Así añadir o quitar una línea no toca ningún índice.
 
-🆕 **Cómo decide cuántas columnas** (2026-09-02): `columns_that_fit()` divide su ancho —medido y
+**Cómo decide cuántas columnas** (2026-09-02): `columns_that_fit()` divide su ancho —medido y
 pasado a escala 1 con `Metrics.to_logical()`— entre `póster + GRID_GAP_X`. El parámetro `columns` dejó de fijar el número y ahora es solo la **referencia
 del diseño**: se usa mientras la rejilla todavía no se puede medir, y de ella sale el tamaño de página
 inicial de la vista.
@@ -313,26 +323,25 @@ cambiaría de valor ([regla R12](10-invariantes-y-trampas.md)).
   últimos ítems que recibió. Existe porque en las vistas paginadas el ancho no cambia solo cómo se
   coloca la página: cambia **qué animes entran en ella**, y pintar en los dos sitios sería pintar dos
   veces.
-- ⚠️ **Repintar cuesta ~350 ms para 16 celdas, en el hilo de la interfaz** (cada una abre su JPG y lo
-  reescala con PIL). Por eso `<Configure>` descarta todo lo que no cambie el número de columnas —el
+- ⚠️ **Repintar va en el hilo de la interfaz**, y cada celda abre su JPG y lo reescala con PIL: ~350 ms para 16,
+  medidos cuando la celda aún eran widgets sueltos. Por eso `<Configure>` descarta todo lo que no cambie el número de columnas —el
   reparto del sobrante lo hace Tk gratis— y lo que queda pasa por `RELAYOUT_DELAY_MS`, que junta un
   arrastre del borde en un solo repintado. Entrar en una vista pinta de inmediato.
 - El `<Configure>` va con **`add="+"`** ([regla R11](10-invariantes-y-trampas.md)), y `clear()` es
   seguro porque `winfo_children()` de un `CTkFrame` **no** incluye su canvas interno —CustomTkinter lo
   filtra—, que es donde vive esa atadura.
 
-- **Sello superpuesto** (`badge` + `badge_status`; 🆕 la rejilla dibuja el glifo, la vista solo dice el estado), colocado con `place()` arriba a la izquierda. Es
+- **Sello superpuesto** (`badge` + `badge_status`; la rejilla pone el glifo, la vista solo dice el estado), dibujado arriba a la izquierda de la carátula. Es
   **siempre** el del diseño: `BADGE_BG` opaco y `BADGE_INK`, con el color del estado solo en el
   glifo. No se puede elegir otro par — va sobre la carátula, no sobre el fondo de la app, y los pares
   pastel de `StatusPill` no se leen sobre un póster claro.
 - El widget que devuelve `extra_builder` **no hereda el clic de la celda** (los eventos de Tk no
   burbujean), que es justo lo que hace que pulsar una estrella no abra la ficha.
-- Los pósters se cargan con `load_rounded_image()`: **CustomTkinter no redondea la `image` de un
+- Los pósters se cargan con `cover_or_placeholder()` (`media_icons.py`), que da el relleno si no hay fichero: **CustomTkinter no redondea la `image` de un
   widget** por mucho `corner_radius` que tenga; el recorte hay que traerlo hecho desde PIL.
-- 🆕 *(0.5.0)* **`max_columns`**: tope de columnas aunque quepan más, con el sobrante repartido. «Te
+- *(0.5.0)* **`max_columns`**: tope de columnas aunque quepan más, con el sobrante repartido. «Te
   puede interesar» usa 4 de 216 × 324. **`set_poster(key, imagen)`**: un póster que llega después
-  (de un hilo), guardado en PIL para que sobreviva al repintado por cambio de columnas. La etiqueta
-  del póster lleva `font=` aunque no tenga texto ([regla R20](10-invariantes-y-trampas.md)).
+  (de un hilo), guardado en PIL para que sobreviva al repintado por cambio de columnas.
 
 ### `Pager`
 Dos modos, sin subclase:
@@ -344,7 +353,7 @@ Dos modos, sin subclase:
 
 Se esconde solo si no hay nada que paginar.
 
-🆕 **`set_page_size(n)`** (2026-09-02): el tamaño de página dejó de ser una constante porque depende
+**`set_page_size(n)`** (2026-09-02): el tamaño de página dejó de ser una constante porque depende
 de cuántas columnas quepan. Conserva **el primer elemento que se estaba viendo**, no el número de
 página — al pasar de 12 a 16 por página, la 2 se convierte legítimamente en la 1, y el anime que
 abría la página sigue en pantalla. En el modo del proveedor guarda el valor y no toca la página: allí
@@ -363,18 +372,15 @@ nada ([trampa 20](10-invariantes-y-trampas.md)).
 píldora se creara al entrar el ratón, la fila cambiaría de ancho bajo el cursor.
 
 ⚠️ **`AnimeRow` no sufre la [regla R8](10-invariantes-y-trampas.md) por cómo está montada, no por
-suerte**: su separador va **fuera** del cuerpo que se resalta (`anime_row.py` lo mete en la
-fila, no en `__body`) y el **hover** se ata a **todos los descendientes** de `__body`. No queda ningún
+suerte**: el cuerpo que se resalta (`_RowBody`) es un solo lienzo, el separador lo dibuja la fila, **fuera** de él, y lo
+único que lleva encima, la píldora, ata también el **hover**, en su marco y en el botón. No queda ningún
 hijo sin atar dentro del rectángulo que se comprueba. Si algún día se mete un widget dentro de
 `__body` sin atarlo, vuelve el fallo.
 
-🔴 **El clic, en cambio, salta la píldora entera — con su canvas y su etiqueta dentro**
-(`anime_row.py`, resuelto el 2026-09-01). Hasta entonces se saltaba **solo el botón**, y como
-un `CTkButton` es un marco con hijos y `bind()` **sustituye** en vez de sumar, la fila estaba pisando
-el `_clicked` que CustomTkinter monta en esos hijos: **la píldora nunca ejecutó su propio `command`**.
-Pulsarla corría el `on_click` de la fila. Los dos abrían la ficha del mismo anime, así que no se notó
-—salvo que **«Empezar» no movía nada a «Viendo»**— hasta que dejaron de hacer lo mismo
-([regla R11](10-invariantes-y-trampas.md)). Dos reglas de ahí en adelante:
+🔴 **El clic, en cambio, es solo del cuerpo: a la píldora no se le ata nada más que el hover** (`anime_row.py`). Cuando la
+fila eran widgets, su recorrido saltaba solo el botón, no sus hijos, y como `bind()` **sustituye** en vez de sumar les
+pisaba el `_clicked` de CustomTkinter: **la píldora nunca ejecutó su propio `command`**, y «Empezar» no movía nada a
+«Viendo» ([regla R11](10-invariantes-y-trampas.md)). Dos reglas de ahí en adelante:
 
 - para excluir un widget de un recorrido recursivo, **exclúyele el subárbol**, no el widget;
 - lo que se ate encima de un widget de CustomTkinter va con **`add="+"`** — por eso el hover sí llega
@@ -385,10 +391,10 @@ Los 290 px de la derecha en «Viendo» y la banda «Retomar donde lo dejaste» d
 Los 290 son **248 + 21 × 2**: 248 es el ancho al que se guarda el póster, así que se pinta a tamaño
 natural, y **toda línea de la tarjeta se mide contra 248**.
 `resume_progress(record)`, en `gui/anime_source.py`, es el **único** sitio donde se calcula por dónde ibas en un anime; ordena los episodios
-antes de mirar nada, porque `AnimeRecord.episodes` **viene invertido** de la BD ([regla R1](10-invariantes-y-trampas.md)).
+antes de mirar nada, porque `AnimeRecord.episodes` **viene invertido** de la BD ([trampa 3](10-invariantes-y-trampas.md)).
 La banda **no se pinta si no hay nada que retomar**: ni etiqueta ni hueco.
 
-🆕 **La banda se puede refrescar en caliente** (2026-09-01). `ResumeCard.update_item(item)` vuelca
+**La banda se puede refrescar en caliente** (2026-09-01). `ResumeCard.update_item(item)` vuelca
 una fila recién leída en el pie y en la barra —no recrea la tarjeta, que solo serviría para releer el
 póster del disco y hacer parpadear la banda entera—, y `ResumeBand.update_item(item)` busca a
 quién le toca **por su clave**, no por posición, porque entre que se piden los datos y llegan la
@@ -404,8 +410,8 @@ estrella se pulsaría sobre otro anime.
 ### `StatusPill`
 Texto, colores y **glifo** de los cuatro estados, en un solo sitio. Se usa como widget o sin él
 (`text()`, `colors()`, `icon()`).
-`other_status(record, besides=…)` responde «además de estar donde está, **¿qué más es** este anime?».
-`icon(status, size, color, gap)`:
+`other_status(statuses)` responde «aparte de favorita, **¿qué más es** esta obra?»: el estado excluyente que tenga, o `None`.
+`icon(status, size, color, gap, media)`:
 - **sin `color`**, se tiñe con la variante **oscura** del estado en los dos temas — es lo que necesita
   un sello, que va sobre `BADGE_BG`;
 - **con `color`**, se dibuja dos veces, una por tema;
@@ -457,15 +463,15 @@ lupa— con PIL. **Cero PNG nuevos**, así que la deuda **B11** no crece.
 
 ### `TabBar` 🆕 *(2026-10-28)*
 
-Las pestañas de la ficha. `add_tab(key, texto, builder, count=None)` registra una pestaña; su cuerpo
+Las pestañas de la ficha. `add_tab(key, texto, builder, count=None, before=None)` registra una pestaña; su cuerpo
 **no se construye** hasta la primera vez que se abre, cuando `TabBar` llama a `builder(body, tools)`:
 `body` es el cuerpo de la pestaña y `tools`, la zona de la derecha de la barra que solo se ve con ella
-activa (allí van el orden y el buscador de Episodios). `select(key)`, `selected()`, `has_tab(key)` y
-`on_change(key)`. Se coloca con `sticky="ew"`.
+activa (allí van el orden y el buscador de Episodios). `select(key)`, `selected` (propiedad), `has_tab(key)`,
+`set_count(key, count)` y `on_change(key)`. Se coloca con `sticky="ew"`.
 
-- La raya inferior es de **2 px colocada medio fuera** de su marco para verse de 1: un `CTkFrame` de
-  1 px no pinta ([trampa 31](10-invariantes-y-trampas.md)). Cada pestaña pinta su tramo, porque un
-  marco transparente encima de una raya común la taparía.
+- La fila de pestañas es **un solo lienzo** (`_Bar`, un `PaintedFrame`); las herramientas son widgets, en su columna 1. La
+  raya se dibuja de **2 px, medio fuera**, para verse de 1: con 1 px no pinta ([trampa 31](10-invariantes-y-trampas.md)).
+  La de la pestaña activa se desliza de una a otra ([regla R35](10-invariantes-y-trampas.md)).
 - Sin contenedor de cuerpos ni marcos intermedios: cada widget cuesta ~3,5 ms al abrir la ficha
   ([trampa 32](10-invariantes-y-trampas.md)).
 - Tipografía `Theme.T_TAB` (14, negrita), el único token que añadió la 0.5.0. Sin colores nuevos.
@@ -490,7 +496,7 @@ oscuro. Las etiquetas de póster llevan `font=` aunque no tengan texto ([regla R
 
 ## 7. Las 6 vistas
 
-Todas heredan de `SidebarButton`, se instancian en `load_sidebar_buttons()` y componen. Lo que las
+«Inicio» (`StartView`) es la séptima, y va aparte: [14 §7](14-manga.md). Todas heredan de `SidebarButton`, se instancian en `load_sidebar_buttons()` y componen. Lo que las
 distingue:
 
 | Vista | Disposición | Paginador | Buscador | Estrena |
@@ -502,9 +508,9 @@ distingue:
 | **Finalizados** | rejilla de **6 a 1440** | sí, **columnas × 2** | local | el sello «vistos / totales» |
 | **Buscar** | campo de 620 px + `GenreChips` + rejilla de **6 a 1440** | sí, **del proveedor** | — | el sello «ya lo tienes» |
 
-**Rejilla donde se mira, cascada donde se decide** (`DISENO.md` §6).
+**Rejilla donde se mira, cascada donde se decide.**
 
-🆕 **Las columnas ya no son un número fijo: salen del ancho** (2026-09-02). Los 6 y 5 de la tabla son
+**Las columnas ya no son un número fijo: salen del ancho** (2026-09-02). Los 6 y 5 de la tabla son
 lo que da la cuenta a 1440, que es el tamaño con el que se diseñó; maximizado a 1920 son **8 y 7**, y
 con Windows al 125 %, donde esa pantalla mide 1536, **6 y 5** (con la barra plegada, 7 y 6).
 Y con ellas se mueve el tamaño de página, porque la regla del diseño —«dos filas llenas, nunca una
@@ -515,7 +521,7 @@ declara `ROWS_PER_PAGE = 2` y el resto lo calcula `PosterGrid`. A 1440 salen los
 fila puede quedar coja y no hay nada que repaginar. Por eso es la única que **no** pasa
 `on_columns_changed` y deja que la rejilla se recoloque sola.
 
-🆕 **La portada, «Viendo» y «Pendientes» refrescan sus episodios guardados sin esperar a nadie**
+**La portada, «Viendo» y «Pendientes» refrescan sus episodios guardados sin esperar a nadie**
 (2026-10-27; hasta entonces, solo la banda de la portada). Las tres piden a
 `main_window.episode_refresher` que compruebe sus filas al entrar (`refresh(..., urgent=True)`) y se
 suscriben en su `__init__` (`subscribe()`), siempre a través de su fuente: cuando una fila cambia en la BD, el aviso llega en el hilo
@@ -530,7 +536,7 @@ que el usuario lo haya pedido ([03 §11](03-flujos-de-ejecucion.md), [regla R9](
 construirse**: tras un refresco, la fila capturada tendría el recuento viejo y «Seguir por el N»
 abriría el episodio equivocado.
 
-🆕 **«Viendo» y «Pendientes» ya no llevan al anime, llevan al episodio** (2026-09-01). Sus tres
+**«Viendo» y «Pendientes» ya no llevan al anime, llevan al episodio** (2026-09-01). Sus tres
 acciones dicen un episodio concreto en su propio texto —«Episodio N →», «Seguir por el N» y
 «Empezar»— y ahora lo cumplen: la ficha se abre con esa fila desplegada y sus servidores a la vista.
 El número sale del mismo `resume_progress()` que escribió el texto. **«Empezar» además fuerza el
@@ -545,7 +551,7 @@ ataduras a mano, así que nunca le pisó el `command` ([regla R11](10-invariante
 Tres cosas comunes a las **cuatro vistas de biblioteca**:
 
 - Su clic delega en `source.open()`, que en el anime es **`open_saved_anime()`**, que elige el proveedor, saca la petición del hilo de
-  Tkinter y —🆕 desde el 2026-09-01— acepta `focus_episode=` y `force_ascending=`.
+  Tkinter y —desde el 2026-09-01— acepta `focus_episode=` y `force_ascending=`.
 - Su buscador es **local** (`SavedSearch`): compara títulos guardados, funciona sin conexión, y
   la búsqueda web se **suma** encima sin quitar resultados nunca ([regla R6](10-invariantes-y-trampas.md)).
 - **Enseñan siempre el proveedor de la fila**, porque puede no ser el seleccionado.
@@ -563,7 +569,7 @@ y **solo pinta la última**.
 
 ## 8. `AnimeWindowViewer` — sigue sin ser una ventana
 
-📖 `gui/anime_window.py` (**2 769** líneas). Reemplaza el contenido de `content_frame`. Desde la 0.6.0 **compone piezas**
+📖 `gui/anime_window.py`. Reemplaza el contenido de `content_frame`. Desde la 0.6.0 **compone piezas**
 de `gui/components/`, las mismas que la ficha de manga (`gui/manga/manga_window.py`).
 
 **Disposición**: «← Volver a …» si se viene de otra ficha; la carátula de 248 × 372 con los estados encima; título,
@@ -617,12 +623,12 @@ interruptor «Visto».
 **Las filas van en las posiciones PARES de la rejilla y los servidores en la impar de debajo**:
 desplegarlos no empuja nada, y la fila impar mide cero mientras está vacía.
 
-🆕 La fila está en `gui/components/episode_row.py` y es un `PaintedFrame`: **no tiene hijos**, dibuja sus textos y su
+La fila está en `gui/components/episode_row.py` y es un `PaintedFrame`: **no tiene hijos**, dibuja sus textos y su
 interruptor en un lienzo ([regla R33](10-invariantes-y-trampas.md)). El clic se reparte por coordenadas: la pista y «Visto»
 marcan, el hueco entre los dos no hace nada y el resto despliega los servidores. `EpisodeRow.__hovered` —atributo **de clase**—
 guarda la fila resaltada, y la que se enciende apaga a la anterior.
 
-🆕 **La ficha se puede abrir por un episodio** (2026-09-01). `focus_episode=N` la deja con esa fila
+**La ficha se puede abrir por un episodio** (2026-09-01). `focus_episode=N` la deja con esa fila
 desplegada, sus servidores a la vista y la ventana desplazada hasta ella; `force_ascending=True`
 ordena la lista de menor a mayor pase lo que pase. Lo usan las tres acciones que prometen un episodio
 en su texto — «Episodio N →», «Seguir por el N» y «Empezar» — y **solo ellas**: sin esos parámetros la
@@ -690,8 +696,8 @@ que se abren:
   de la línea salen de las páginas que recorre el servicio. Un hilo por tanda: disco → memoria de
   sesión (120 PIL, ~17 MB como mucho) → red.
 
-**«Te puede interesar»** (`RecommendationsTab`, también en el manga), rehecha el 2026-12-25 sobre la variante A de
-`plan-generos/MAQUETA.html`, elegida por el usuario:
+**«Te puede interesar»** (`RecommendationsTab`, también en el manga), rehecha el 2026-12-25 sobre una maqueta que
+eligió el usuario:
 
 - **«Porque te gusta»** y los géneros de la obra como fichas (`GenreChips` con `can_combine=`), los más característicos delante:
   seis, menos si no caben en una fila, y «Más (N)». A la derecha, **debajo de la raya**, el desplegable: tipo de obra en el
@@ -706,7 +712,7 @@ que se abren:
 - 🔴 Al llegar una respuesta no se mueve nada. Mientras AniList contesta hay tres fichas vacías; si tarda más de 2,5 s se empieza con
   los géneros del sitio, y lo que llegue después sirve para la próxima vez.
 
-🆕 **Toda ficha se abre arriba del todo**, venga de donde venga ([regla R27](10-invariantes-y-trampas.md)).
+**Toda ficha se abre arriba del todo**, venga de donde venga ([regla R27](10-invariantes-y-trampas.md)).
 
 **Abrir un relacionado o una recomendación** reemplaza la ficha y deja **«← Volver a <título>»** arriba
 (P2). Si está guardado, se abre **su fila** con `open_saved_anime(..., history=…)` (trampa 13); si no,
@@ -738,14 +744,14 @@ las segundas, vía `__persistence_anime_info()`.
 Omitirlo hace que un solo clic en un estado cree una fila duplicada.
 
 ### Ancho y envuelto
-Lo hace `SheetText` (`gui/components/sheet_text.py`). El `wraplength` de la sinopsis se resuelve **recalculando en `<Configure>`**, con umbral de 8 px: de
-ahí salen el envuelto del título, el de la sinopsis y el reenvuelto de los géneros. Ya no hay ningún
-número calculado a mano sobre el ancho del `content_frame` .
-🆕 **La sinopsis usa todo el ancho de la columna** (2026-09-02). Tenía tope de 74 caracteres
+Lo hace `SheetText` (`gui/components/sheet_text.py`) cuando `SheetFlow` le da un ancho nuevo, que es al cambiar el de la
+columna: de ahí salen el envuelto del título, el de la sinopsis y el reparto de los géneros. Ya no hay ningún
+número calculado a mano sobre el ancho del `content_frame`.
+**La sinopsis usa todo el ancho de la columna** (2026-09-02). Tenía tope de 74 caracteres
 (`.syn`: `max-width:74ch`), que se quitó porque a pantalla completa dejaba media ficha vacía.
 
 🔴 **Y recalcular el `wraplength` no basta**: si el texto trae un `\n`, Tk lo respeta pase lo que
-pase. La sinopsis de AnimeAV1 los trae —van escapados en su payload y `animeav1.py:206` los convierte
+pase. La sinopsis de AnimeAV1 los trae —van escapados en su payload y `animeav1.py` los convierte
 en saltos de verdad—, así que se quedaba con los renglones del proveedor por ancha que fuera la
 ventana, **mientras el título de al lado sí se reajustaba**. Lo arregla `wrap_synopsis()` al construir
 la etiqueta: los saltos sueltos pasan a espacio y **los dobles se conservan**, porque son párrafos que
@@ -777,7 +783,7 @@ Reglas que hay que respetar para que siga siendo una línea:
 4. Un `CTkImage` con `light_image` y `dark_image` distintos resuelve el tema solo. `load_dual_image()`
    lo construye.
 
-⚠️ **Los iconos de la barra lateral y los dos GIF de carga son de origen desconocido** y
+⚠️ **Los iconos de la barra lateral son de origen desconocido** y
 probablemente incompatibles con la GPL: es la deuda **B11** ([12 §4](12-deuda-tecnica-y-roadmap.md)).
 Todo lo dibujado por el rediseño —el pin, las estrellas, los glifos de estado, los dos iconos de
 estado vacío— **es nuestro**, hecho con PIL en tiempo de ejecución.
@@ -791,7 +797,7 @@ código comentado que los invocaba; si se quieren pares de verdad, hay que **red
 
 ## 10. Concurrencia — lo que no ha cambiado
 
-🆕 **Y lo que sí** (2026-10-20): ya **ningún** sitio de la GUI sale a la red desde el hilo de Tkinter —el
+**Y lo que sí** (2026-10-20): ya **ningún** sitio de la GUI sale a la red desde el hilo de Tkinter —el
 último, la petición de servidores de la ficha, salió el 2026-09-24—, y hay un hilo que no es nuestro:
 el de **eventos de mpv**. Desde él **ni siquiera `after()`** es seguro; el reproductor lo resuelve
 con una cola y un sondeo ([trampa 23](10-invariantes-y-trampas.md), §12).
@@ -814,10 +820,10 @@ abandona el marco **desde un hijo sin `bind`**, el canvas no recibe ningún `<Le
 queda encendido para siempre ([regla R8](10-invariantes-y-trampas.md)). La regla que sale de ahí:
 **el hover se ata a todos los hijos**, aunque el clic no.
 
-🆕 **Y desde la 0.5.0, dos más** (2026-10-28): la ficha lanza hilos al abrir sus pestañas (el
+**Y desde la 0.5.0, dos más** (2026-10-28): la ficha lanza hilos al abrir sus pestañas (el
 recorrido de la franquicia, los formatos, los pósters, la búsqueda de «Te puede interesar» y la
 apertura de un relacionado no guardado), todos con `after(0, …)` y descartando lo que llegue con la
-ficha ya fuera de pantalla. 🆕 Desde la 0.5.3, todo hilo que se lance desde el de Tk va con `start_thread()`
+ficha ya fuera de pantalla. Desde la 0.5.3, todo hilo que se lance desde el de Tk va con `start_thread()`
 ([regla R28](10-invariantes-y-trampas.md)). Y **un widget de CustomTkinter sin `font=` puede congelar la aplicación**
 al destruirse justo antes de lanzar un hilo ([regla R20](10-invariantes-y-trampas.md)): todo widget
 nuevo lleva `font=`, aunque no tenga texto.
@@ -845,10 +851,9 @@ Receta detallada en [11 §1](11-playbooks.md).
 ## 12. El reproductor acoplado 🆕 *(2026-10-20)*
 
 📖 `gui/components/video_player.py`, el bloque «Reproductor acoplado» de
-`anime_window.py`  y `main_window.py`. ✅ Recorrido en pantalla en las
-fases 3, 4 y 5 del plan del reproductor. El aspecto
-lo fija `DISENO-VISUAL.html`; el flujo, con el hilo de
-cada paso, está en [03 §13](03-flujos-de-ejecucion.md).
+`anime_window.py` y `main_window.py`. ✅ Recorrido en pantalla. El aspecto lo fijó la maqueta que aprobó el
+usuario (cómo verla, en la cabecera de este documento); el flujo, con el hilo de cada paso, está en
+[03 §13](03-flujos-de-ejecucion.md).
 
 ### La disposición: encima de la ficha, no en su lugar
 
@@ -909,10 +914,10 @@ para las tarjetas ([trampa 26](10-invariantes-y-trampas.md)). Debajo, la barra (
 | `toggle_pause()`, `seek_relative(s)`, `seek_fraction(f)` | Con el episodio terminado, play **repite** (recarga el medio). `seek_relative` va con `relative+exact`: sin `exact`, «+10 s» cae en el fotograma clave y salta de +12 a +14,7 s |
 | `set_volume(v)`, `toggle_mute()` | Se recuerdan **entre episodios, en la sesión** (atributos de clase), no en BD |
 | `set_navigation(prev, next)`, `go_previous()`, `go_next()` | Encienden y disparan anterior / siguiente en **las dos** barras |
-| `show_loading(título, subtítulo)` | Tarjeta de «Cargando» con el aro girando, **encima** de la superficie. 🆕 La ficha la pone dos veces la primera vez de cada sesión: **«Cargando las librerías del reproductor»** mientras su hilo hace `load_mpv()`, y después **«Cargando el episodio N»** (`PLAYER_LIBRARY_LOADING` en `anime_window.py`, [regla R24](10-invariantes-y-trampas.md)) |
+| `show_loading(título, subtítulo)` | Tarjeta de «Cargando» con el aro girando, **encima** de la superficie. La ficha la pone dos veces la primera vez de cada sesión: **«Cargando las librerías del reproductor»** mientras su hilo hace `load_mpv()`, y después **«Cargando el episodio N»** (`PLAYER_LIBRARY_LOADING` en `anime_window.py`, [regla R24](10-invariantes-y-trampas.md)) |
 | `show_message(título, cuerpo, botones, icon=, subtitle=, check_note=, closable=)` | Tarjeta en caja (`CARD`, 450 px) **en lugar** de la superficie. `check_note` es la franja «✓ Marcado como visto · N de M»; `closable` pone la ✕ que retira solo la tarjeta |
 | `hide_card()`, `is_card_visible()` | |
-| `relayout()` | Alto del vídeo = **16:9 del ancho, sin pasar de media ventana** (mínimo 180). A 1440 × 910 da los 806 × 453 del diseño. Lo llama su `<Configure>` y el hub vía `relayout_player()`, porque un cambio solo de alto no le llega. 🆕 El del hub va atado **a la raíz** con un filtro en Tcl que solo deja pasar los `<Configure>` de la propia ventana (`__bind_window_configure`, 2026-10-27, B17); **no lo ates a otro widget**, o se pierde justo ese caso |
+| `relayout()` | Alto del vídeo = **16:9 del ancho, sin pasar de media ventana** (mínimo 180). A 1440 × 910 da los 806 × 453 del diseño. Lo llama su `<Configure>` y el hub vía `relayout_player()`, porque un cambio solo de alto no le llega. El del hub va atado **a la raíz** con un filtro en Tcl que solo deja pasar los `<Configure>` de la propia ventana (`__bind_window_configure`, 2026-10-27, B17); **no lo ates a otro widget**, o se pierde justo ese caso |
 | `set_fullscreen(bool)`, `is_fullscreen()` | Cambia la barra fija por la flotante, o al revés. **La disposición la cambia antes el dueño** |
 
 **Opciones de mpv** (`__ensure_mpv`), cada una por algo:

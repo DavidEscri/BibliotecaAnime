@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-26 · rama `feature/claude-md-ligero` |
-| **Última revisión** | 2026-12-26: sale de `.claude/CLAUDE.md`, con el mismo texto, para que no se cargue en cada sesión |
+| **Fecha** | 2026-12-27 |
+| **Última revisión** | 2026-12-27: contrastado con el código. Salió de `.claude/CLAUDE.md` para que no se cargue en cada sesión |
 | **Cubre** | `src/APIs/`, salvo lo del manga ([14](14-manga.md)) |
 
 Es el **resumen** de la capa; el detalle está en los documentos que enlaza. Lo general —protocolo, manga, concurrencia,
@@ -17,7 +17,7 @@ El código de la GUI **nunca** habla con un sitio concreto. Todo pasa por tres p
 
 | Fichero | Rol |
 |---|---|
-| `APIs/common/models.py` | **Única fuente de verdad** de los tipos de dominio: `AnimeInfo`, `EpisodeInfo`, `ServerInfo`, `ProviderInfo` (dataclasses) y `AnimeProviderId`, `AnimeGenreFilter`, `AnimeOrderFilter` (enums). Ningún proveedor redefine estos tipos. |
+| `APIs/common/models.py` | **Única fuente de verdad** de los tipos de dominio: `AnimeInfo`, `EpisodeInfo`, `ServerInfo`, `ProviderInfo`, `RelatedAnime` (dataclasses) y `AnimeProviderId`, `AnimeGenreFilter`, `AnimeOrderFilter`, `AnimeFormat`, `AnimeRelationType` (enums). Ningún proveedor redefine estos tipos. |
 | `APIs/common/animeProviderMgr.py` | `AnimeProvider` (ABC con el contrato) + `AnimeProviderManager` (registro, selección y *fallback*). |
 | `APIs/common/provider_base.py` | `ProviderBase` y `ProviderRegistry`: identidad, registro y parecido de títulos, **comunes con el manga** (0.6.0). |
 | `APIs/anime/<sitio>/` | Las implementaciones: `animeav1`, `jkanime` y `animeflv`. |
@@ -30,9 +30,9 @@ definir `PROVIDER_ID`, `PROVIDER_NAME`, **`PROVIDER_SHORT_NAME`** (siglas, desde
 `Tuple[List[AnimeInfo], int]` (resultados, última página). `provider_info()` ya viene implementado: construye un
 `ProviderInfo` desde esos cuatro atributos, y es lo que puebla el desplegable de la sidebar.
 
-🆕 **Relaciones y formato** (0.5.0). La ficha de AnimeAV1 y JKAnime trae `AnimeInfo.format` y
+**Relaciones y formato** (0.5.0). La ficha de AnimeAV1 y JKAnime trae `AnimeInfo.format` y
 `AnimeInfo.related` (`List[RelatedAnime]`, con `AnimeRelationType` y `AnimeFormat` en `models.py`): **`[]` = no
-tiene relacionados, `None` = el proveedor no sabe** (AnimeFLV y todos los listados). Solo hay **cuatro** tipos
+tiene relacionados, `None` = el proveedor no sabe** (AnimeFLV, la ficha nueva de JKAnime y todos los listados). Solo hay **cuatro** tipos
 —precuela, secuela, versión alternativa y `OTHER`—, y cada proveedor traduce el resto; «Historia principal» y
 «Predecesor» **no** son precuelas ([`docs/05 §3`](05-proveedores-y-scraping.md)). 🔴 **No se persisten**. Dos
 métodos **no abstractos** nuevos: `get_anime_relations()` (por defecto, `get_anime_info`; JKAnime lo sobrescribe sin el
@@ -98,7 +98,7 @@ caso real de JKAnime, en [`docs/11 §3`](11-playbooks.md).
 | Proveedor | Técnica |
 |---|---|
 | AnimeFLV | selectores CSS clásicos |
-| **AnimeAV1** | **SvelteKit**: `animeav1.py` extrae con regex el payload de hidratación del `<script>` que contiene `kit.start(app, element, {`, y usa el DOM solo como *fallback* |
+| **AnimeAV1** | **SvelteKit**: `animeav1.py` extrae con regex el payload de hidratación del `<script>` que contiene `kit.start(app, element, {`, y el DOM es solo el *fallback*, salvo para el póster y los géneros, que salen siempre de él |
 | **JKAnime** | **las dos a la vez**, según la superficie: CSS en portada, búsqueda y ficha; **payload JS incrustado** en el directorio; **JSON con CSRF** en los episodios |
 
 Si AnimeAV1 empieza a devolver campos vacíos, el sospechoso es ese payload, no los selectores. En JKAnime la regla
