@@ -22,7 +22,6 @@ from PIL import Image
 
 from APIs.common.manga_models import MangaGenre, MangaInfo, MangaOrder, PublicationStatus
 from APIs.common.manga_provider_mgr import Answer, Outcome
-from APIs.common.manga_rules import Match
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
 from dataPersistence.manga_records import ChapterProgress, MangaRecord
@@ -520,13 +519,19 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
     def with_library(self, items: Sequence[CatalogItem]) -> List[CatalogItem]:
         index = self.__hub.library()
         completed: List[CatalogItem] = []
-        #: Sitios por los que ya ha salido cada obra guardada.
+        #: Sitios por los que ya ha salido cada obra guardada, y las que han salido por uno de sus vínculos.
         shown_from: Dict[int, set] = {}
+        shown_linked = set()
         for item in items:
             work: FoundWork = item.payload
             if self.__hub.adult_filter.hides(work.infos):
                 continue
-            record = next((record for record, match in map(index.find, work.infos) if match is Match.SAME), None)
+            record = index.find_any(work.infos)
+            if record is not None and any(index.by_link(info.provider_id, info.id) is record for info in work.infos):
+                # Un sitio puede tenerla dos veces, y estar enlazadas las dos.
+                if record.id in shown_linked:
+                    continue
+                shown_linked.add(record.id)
             if record is not None:
                 # Dos sitios la llaman de otra manera, pero la biblioteca sabe que es la misma: basta una vez.
                 sites, earlier = {info.provider_id for info in work.infos}, shown_from.setdefault(record.id, set())

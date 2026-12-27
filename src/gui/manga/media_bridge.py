@@ -215,7 +215,7 @@ class MediaBridge:
     def pick_manga(self, anime: AnimeRef, work: FoundWork) -> None:
         """El usuario elige a mano, entre lo que han dado los sitios, cuál es el manga de un anime."""
         info, index = work.infos[0], self.__hub.library()
-        record = next((record for record, match in map(index.find, work.infos) if match is Match.SAME), None)
+        record = index.find_any(work.infos)
         anilist_id = (next((one.external_ids.anilist for one in work.infos if one.external_ids.anilist), None)
                       or (record.external_ids.anilist if record is not None else None))
         self.__persistence.save_media_links([MediaLink(

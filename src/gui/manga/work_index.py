@@ -11,7 +11,7 @@ usar desde cualquier hilo.
 """
 
 from collections import Counter
-from typing import Dict, Iterable, List, Optional, Set, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from APIs.common.manga_models import MangaInfo, MangaProviderId
 from APIs.common.manga_rules import Match, same_work
@@ -87,6 +87,19 @@ class WorkIndex:
             if match is Match.DOUBTFUL and doubtful is None:
                 doubtful = record
         return doubtful, Match.DOUBTFUL if doubtful is not None else Match.OTHER
+
+    def find_any(self, infos: Sequence[MangaInfo]) -> Optional[MangaRecord]:
+        """Busca qué obra guardada es una dada por varios sitios.
+
+        Un vínculo puede ser de otra que se llama casi igual: si entre los sitios está el que sirve la ficha guardada, manda él.
+
+        :return: La obra, o None si no está guardada o es dudoso.
+        """
+        for record in (record for record, match in map(self.find, infos) if match is Match.SAME):
+            main = next((info for info in infos if info.provider_id is record.main_provider_id), None)
+            if main is None or self.by_link(main.provider_id, main.id) is record or same_work(main, record.to_manga_info())[0] is Match.SAME:
+                return record
+        return None
 
     def counts(self) -> Counter:
         """:return: Cuántas obras hay en cada sección."""

@@ -121,6 +121,8 @@ En los demás: ManhwaWeb y AnimeBBG los apartan ellos; HeavenManga lo dice en la
 
 🔴 **Un título que mezcla alfabetos no se compara por sus letras latinas.** `normalize_title()` pierde las demás, y «ONE PIECE学園» (*One Piece Academy*) sería *One Piece*. ✅ 492 obras de cinco sitios cruzadas: 185 parejas, ninguna falsa a la vista, y 2 dudas.
 
+🔴 **Si dos títulos solo se distinguen por sus admiraciones o interrogaciones, es `DOUBTFUL`** (`title_signs()`, 2026-12-27), salvo que coincidan los autores. ✅ De 2 301 parejas entre sitios pasa en el 2 %: casi todas son la misma, pero *100 DAYS* y *100 Days!!*, o *Bastard* y *Bastard!!*, no, y se juntaban solas: en «Buscar» y en la biblioteca, que enlazó una con la otra.
+
 🔴 **`title_similarity()` no vale entre un anime y su manga**: da 0 a cualquier segunda temporada ([regla R19](10-invariantes-y-trampas.md)).
 
 ⚠️ Al reabrir una obra solo valen los votos **posteriores a ese día** (`Verdict.reopened_at`): los sitios tardan en enterarse de que ha seguido.
@@ -143,6 +145,7 @@ En los demás: ManhwaWeb y AnimeBBG los apartan ellos; HeavenManga lo dice en la
 | ManhwaWeb disfraza títulos | «Solo L3vel1ng», «Torre de Di0s» | Los alternativos llevan el bueno, pero solo en la ficha |
 | 🔴 HeavenManga mezcla novelas, y solo lo dice su ficha | *Los Diarios de la Boticaria* salía con 185 capítulos: era la novela | `NotShownError` si el tipo es «Novela» |
 | HeavenManga enlaza imágenes de servidores que ya no existen | 7 de 19 capítulos, todos en tres dominios | `_DEAD_HOSTS`: contesta vacío y se pasa al siguiente sitio sin esperar |
+| HeavenManga pone un aviso de edad delante de algunas fichas | Se leía «Verificación de edad» como título | El de `.post-title`. ✅ El aviso es fiable (0 de 18 corrientes, 7 de 10 marcadas), pero solo está en la ficha: no se usa. Su género «Adulto» no lo es: lleva 27 obras que ManhwaWeb da por corrientes |
 | HeavenManga lista capítulos en inglés | `1202-en` | Se quitan. ✅ En One Piece no se pierde ningún número |
 | La búsqueda de HeavenManga envuelve todos los resultados en el primero | El primero sale repetido | Saltar el bloque que contiene a otros |
 | MangaDex anuncia en español obras a las que ha retirado los capítulos | Sale la ficha, sin ninguno | Es lo que hay: aporta ids, tomos y relacionados |
@@ -199,7 +202,8 @@ hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar 
 - Se guarda en `PROVIDER_STATE` cada 10 respuestas y al cerrar, también el «no está». Eso solo se vuelve a preguntar a los 30 días, y si se tiene delante.
 - 🔴 **Si ManhwaWeb o MangaDex la marcan como para adultos, se oculta**, diga lo que diga AniList y venga del sitio que venga, aunque LeerCapitulo no sospechara de ella (`marked_adults()`, 2026-12-27). De MangaDex cuenta solo `pornographic`. Hasta ese día mandaba AniList y de ManhwaWeb solo valían los manhwa, y el usuario encontró dos explícitas a la vista: *100 DAYS* y *El Alquimista de Fuego…*. ✅ No choca con ninguna de las que mandó dejar.
 - Una obra que da el propio sitio que marca, sin marca, es otra que se llama igual: se enseña.
-- 🔴 **«100 Days!!» no es «100 DAYS»**: comparar títulos no mira los signos. Para las copias y para los demás sitios se exigen las mismas admiraciones e interrogaciones (`_signs()`); a una sospechosa la confirman igual aunque falte una.
+- 🔴 **«100 Days!!» no es «100 DAYS»** (§1.5). Para las copias y los demás sitios vale `same_work()`; a una sospechosa la confirman igual aunque falte un signo.
+- Un título marcado de seis palabras o más se reconoce también dentro de otro más largo (`LONG_TITLE`): HeavenManga tiene el del alquimista otra vez, con un añadido delante y detrás.
 - 🔴 **El *boys' love* coreano va aparte** (2026-12-27): LeerCapitulo no le pone ni `smut` ni `ecchi`, así que no se miraba. Son sospechosos sus 1 364 manhwa `boys-love`, más los `yaoi`, y **decide MangaDex antes que AniList, en los dos sentidos**: `erotica` y `pornographic` se quitan, `safe` y `suggestive` se enseñan. Si no lo tiene, o hay dos que se llaman igual y no coinciden, la regla de siempre. ✅ Cumple los 21 veredictos del usuario; AniList sola fallaba uno, *Ventham*. MangaDex decide unas 450; el resto espera a AniList, que conoce la mitad. ⚠️ Sin mirar: el *boys' love* que no es manhwa.
 - 🔴 En lo demás `erotica` sigue sin contar: la llevan obras como Berserk (§1.4).
 - Tres fallos seguidos lo paran 10 minutos. Mientras, todo se enseña.
@@ -619,6 +623,8 @@ Entrar antes de que esté: la barra cambia ya y la página dice «Abriendo tu bi
 ### 4.7 · Reconocer una obra
 
 `WorkIndex.find(info)` busca por vínculo, por id externo y por título, con los títulos de la obra y los de todos sus vínculos, y respeta `rejected_links`. Para sellar listas basta el título exacto; 🔴 **antes de guardar hay que llamarla con `thorough=True`**, que compara con toda la biblioteca y también avisa de las dudas.
+
+`find_any()` es la de un resultado juntado de varios sitios: si entre ellos está el que sirve la ficha guardada, manda él, porque un vínculo puede ser de otra obra. Una guardada que un sitio tiene dos veces, enlazadas las dos, sale una vez en «Buscar».
 
 `MangaHub.library()` relee la BD y devuelve el índice: el mismo objeto si nada ha cambiado, y si ha cambiado repinta los contadores. `last_library` es la última lectura, sin volver a leer.
 

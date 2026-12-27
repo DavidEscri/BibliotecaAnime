@@ -38,11 +38,6 @@ from utils.threads import start_thread
 _Key = Tuple[MangaProviderId, str]
 
 
-def _signs(title: str) -> List[str]:
-    """:return: Las admiraciones e interrogaciones de un título, que comparar títulos no mira: «100 Days!!» no es «100 DAYS»."""
-    return sorted(char for char in title if char in "!?")
-
-
 class AdultFilter:
     """Sabe qué obras no hay que enseñar, y lo va averiguando. Preguntarle no sale a la red."""
 
@@ -55,6 +50,8 @@ class AdultFilter:
     RETRY_AFTER_S: float = 10 * 60
     #: Espera entre dos miradas a si AniList tiene sitio.
     ROOM_POLL_S: float = 0.5
+    #: Palabras desde las que un título es bastante largo para reconocerlo dentro de otro.
+    LONG_TITLE: int = 6
     #: Obras que se recuerdan de las últimas pantallas, para preguntar antes por ellas.
     ON_SCREEN_LIMIT: int = 400
 
@@ -79,6 +76,8 @@ class AdultFilter:
         #: Las que algún sitio marca como para adultos, por cada uno de sus títulos.
         self.__marked: Dict[str, List[MangaInfo]] = {}
         self.__marking_sites: Set[MangaProviderId] = set()
+        #: Los títulos largos de esas, en palabras, por las LONG_TITLE primeras.
+        self.__long_marked: Dict[Tuple[str, ...], List[List[str]]] = {}
         #: Los manhwa «boys' love» que otro sitio tiene clasificados, por título: los que son para adultos y los que no.
         self.__rated: Dict[bool, Dict[str, List[MangaInfo]]] = {True: {}, False: {}}
         #: De todas esas, las que pasan en un centro de estudios.
@@ -141,11 +140,8 @@ class AdultFilter:
             muchas se llaman casi igual.
         :return: True si es alguna de las que hay.
         """
-        normalize = ProviderRegistry.normalize_title
-        return any(same_work(info, other)[0] is Match.SAME
-                   and (not same_signs or any(normalize(one) == normalize(title) and _signs(one) == _signs(title)
-                                              for one in (other.title, *(other.alt_titles or []))))
-                   for title in (info.title, *(info.alt_titles or [])) for other in by_title.get(normalize(title), ()))
+        return any(same_work(info, other, mind_signs=same_signs)[0] is Match.SAME for title in (info.title, *(info.alt_titles or []))
+                   for other in by_title.get(ProviderRegistry.normalize_title(title), ()))
 
     @staticmethod
     def __index(works: Iterable[MangaInfo]) -> Dict[str, List[MangaInfo]]:
@@ -166,7 +162,13 @@ class AdultFilter:
     def __is_marked(self, infos: Sequence[MangaInfo]) -> bool:
         """:return: True si la marca un sitio de los que marcan. No, si viene de uno de ellos sin marca: entonces es otra que se llama igual."""
         return (not any(info.provider_id in self.__marking_sites for info in infos)
-                and any(self.__is_in(self.__marked, info, same_signs=True) for info in infos))
+                and any(self.__is_in(self.__marked, info, same_signs=True) or self.__extends_marked(info.title) for info in infos))
+
+    def __extends_marked(self, title: str) -> bool:
+        """:return: True si un título lleva dentro, entero, uno largo de los marcados: es la misma con un añadido, o una secuela."""
+        words = ProviderRegistry.normalize_title(title).split()
+        return any(words[start:start + len(marked)] == marked for start in range(len(words) - self.LONG_TITLE + 1)
+                   for marked in self.__long_marked.get(tuple(words[start:start + self.LONG_TITLE]), ()))
 
     def __sites_of(self, infos: Sequence[MangaInfo]) -> List[_Key]:
         """:return: Dónde está una obra: los sitios que se dan y, si alguna sospechosa es ella, también esa."""
@@ -214,7 +216,7 @@ class AdultFilter:
             return [key]
         # Si de ella no se sabe aún nada, vale lo que se sepa de su copia.
         same_title = self.__by_title.get(ProviderRegistry.normalize_title(info.title), [])
-        copies = [other for other in same_title if other in suspects and other != key and _signs(suspects[other].title) == _signs(info.title)
+        copies = [other for other in same_title if other in suspects and other != key
                   and same_work(info, MangaInfo(other[1], suspects[other].title, ""))[0] is Match.SAME]
         return [key, *copies] if key in suspects else copies
 
@@ -369,7 +371,11 @@ class AdultFilter:
         marked = [MangaInfo("", titles[0], "", alt_titles=list(titles[1:]), provider_id=provider_id)
                   for provider_id in self.__provider_mgr.list_providers()
                   for titles, _ in self.__provider_mgr.get(provider_id).marked_adults() if titles]
-        self.__marked, self.__marking_sites = self.__index(marked), {info.provider_id for info in marked}
+        long_marked: Dict[Tuple[str, ...], List[List[str]]] = {}
+        for words in (title.split() for title in self.__index(marked)):
+            if len(words) >= self.LONG_TITLE:
+                long_marked.setdefault(tuple(words[:self.LONG_TITLE]), []).append(words)
+        self.__marked, self.__marking_sites, self.__long_marked = self.__index(marked), {info.provider_id for info in marked}, long_marked
         self.__read_schools()
 
     def __read_schools(self) -> None:

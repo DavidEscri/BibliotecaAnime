@@ -377,7 +377,7 @@ class MangaHub:
         :param read: Abre además ese capítulo en el lector en cuanto se sepa quién lo tiene.
         """
         index = self.library()
-        record = next((record for record, match in map(index.find, infos) if match is Match.SAME), None)
+        record = index.find_any(infos)
         if record is None and self.adult_filter.hides(infos):
             print("Esa obra no se enseña ahora")
             return
