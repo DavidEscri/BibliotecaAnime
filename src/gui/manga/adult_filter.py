@@ -191,11 +191,13 @@ class AdultFilter:
         :param suspects: Las conocidas al empezar a mirar: otro hilo puede cambiarlas entre medias.
         """
         key = info.provider_id, info.id
-        if key in suspects:
+        if key in suspects and suspects[key].is_adult is not None:
             return [key]
+        # Si de ella no se sabe aún nada, vale lo que se sepa de su copia.
         same_title = self.__by_title.get(ProviderRegistry.normalize_title(info.title), [])
-        return [other for other in same_title if other in suspects
-                and same_work(info, MangaInfo(other[1], suspects[other].title, ""))[0] is Match.SAME]
+        copies = [other for other in same_title if other in suspects and other != key
+                  and same_work(info, MangaInfo(other[1], suspects[other].title, ""))[0] is Match.SAME]
+        return [key, *copies] if key in suspects else copies
 
     # ------------------------------------------------------------------
     # Averiguarlo
