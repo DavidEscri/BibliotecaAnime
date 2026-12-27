@@ -61,6 +61,9 @@ class _HomeState:
 class MangaHomeView(SidebarButton):
     """«Nuevos capítulos»: la primera vista del modo manga."""
 
+    #: Carátulas de cada día que se bajan antes de haber entrado: las filas que se ven, a tres por fila.
+    FIRST_COVERS: int = 3 * ReleaseSection.ROWS
+
     def __init__(self, hub):
         """
         :param hub: MangaHub.
@@ -268,10 +271,14 @@ class MangaHomeView(SidebarButton):
 
     def __on_feed(self, feed: Feed) -> None:
         self.__hub.main_window.refresh_sidebar_counts()
-        if feed.provider_id is self.__hub.provider_mgr.get_default_provider_id() and self.__is_on_screen():
+        if feed.provider_id is not self.__hub.provider_mgr.get_default_provider_id():
+            return
+        if self.__is_on_screen():
             self.__repaint()
-            self.__check_adults()
             self.__refresh_library()
+        elif self.__painted is None:
+            # Se ha adelantado: que al entrar por primera vez estén también las carátulas que se ven sin bajar.
+            self.__download_covers([card.key for day in self.__read_state().days for card in day.cards[:self.FIRST_COVERS]])
 
     def __check_adults(self) -> None:
         """Pide que se averigüe qué obras de la portada no hay que enseñar."""

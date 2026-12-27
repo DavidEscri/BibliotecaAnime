@@ -210,11 +210,28 @@ class Suspect:
     """Obra que su sitio insinúa que es para adultos sin decirlo.
 
     is_adult es lo que se ha averiguado fuera, o None si no se sabe. checked_at es el día en
-    que se preguntó, en AAAA-MM-DD; None si aún no se ha hecho.
+    que se preguntó, en AAAA-MM-DD; None si aún no se ha hecho. is_among_adults es si se sabe que
+    sus personajes lo son, y None si no se ha preguntado: solo importa si in_school. is_boys_love,
+    si es un manhwa de ese género: de esos hay otro sitio que dice cuáles son para adultos.
     """
     title: str
     is_adult: Optional[bool] = None
     checked_at: Optional[str] = None
+    is_among_adults: Optional[bool] = None
+    is_boys_love: bool = False
+    in_school: bool = False
+
+
+@dataclass(frozen=True)
+class BarredWork:
+    """Obra que no se enseña nunca, con lo que hace falta para reconocerla en otro sitio.
+
+    is_adult es None si su sitio no dice claramente que sea para adultos y no se ha averiguado:
+    mientras tanto no se enseña. Con False se ha sabido que no lo es, y sí se puede enseñar.
+    """
+    titles: Tuple[str, ...]
+    anilist_id: Optional[int] = None
+    is_adult: Optional[bool] = True
 
 
 @dataclass

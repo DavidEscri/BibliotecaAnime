@@ -106,6 +106,8 @@ class MainWindow(ctk.CTk):
     #: Lo que se deja a Tk para dibujar «Inicio» antes de salir a la red: atiende lo que llega de un hilo antes que
     #: a dibujar, y una respuesta rápida retrasaría la primera pantalla.
     HOME_REQUEST_DELAY_MS = 60
+    #: Lo que se espera desde que se ve «Inicio» para preparar el manga: que antes esté servido lo que se está mirando.
+    MANGA_AHEAD_DELAY_MS = 5000
     #: Veces que insiste el hilo de arranque en entregar lo leído. Cada una espera hasta 1 s a que empiece el bucle de Tk.
     STARTUP_ATTEMPTS = 30
     #: Lo que se deja a Tk para dibujar lo que Windows le ha pedido repintar, antes de retratar la ventana.
@@ -161,7 +163,7 @@ class MainWindow(ctk.CTk):
         #: Medio de la barra. Se arranca en el último que se usó.
         self.__media: MediaType = self.__starting_media()
         self.__contexts: Dict[MediaType, MediaContext] = {}
-        #: Todo lo del manga. No existe hasta que se entra en ese modo.
+        #: Todo lo del manga. No existe hasta que se entra en ese modo o se prepara por adelantado.
         self.__manga: Any = None
         #: Vista de manga que se ha pulsado mientras se preparaba.
         self.__wanted_manga_view: DestinationKey = DestinationKey.HOME
@@ -1335,7 +1337,7 @@ class MainWindow(ctk.CTk):
 
         def _open() -> None:
             self.load_animes()
-            # A quien no tiene ningún manga no se le carga nada de ese modo.
+            # A quien no tiene ningún manga se le prepara después, con «Inicio» ya a la vista.
             needs_manga = self.__media is MediaType.MANGA or (MANGA_ENABLED and has_mangas())
             hub = self.__open_manga() if needs_manga else None
             for _ in range(self.STARTUP_ATTEMPTS):
@@ -1371,6 +1373,17 @@ class MainWindow(ctk.CTk):
         elif hub is not None and not hub.persistence.available:
             self.__warn_manga_unavailable()
         self.after_idle(self.after, self.HOME_REQUEST_DELAY_MS, self.__request_home)
+        if MANGA_ENABLED:
+            self.after(self.MANGA_AHEAD_DELAY_MS, self.__with_manga, self.__prepare_manga_ahead)
+
+    @staticmethod
+    def __prepare_manga_ahead(hub: Any) -> None:
+        """Deja el manga listo en segundo plano, se vaya a entrar en él o no: la primera vez tarda.
+
+        :param hub: MangaHub, o None si no se ha podido abrir. Entonces se dirá si se entra.
+        """
+        if hub is not None:
+            hub.prepare_ahead()
 
     def __request_home(self) -> None:
         """Pide la portada del medio en uso, con «Inicio» ya pintado. Lo que siga a su respuesta lo lanza ella."""

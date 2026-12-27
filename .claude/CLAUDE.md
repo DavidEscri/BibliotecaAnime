@@ -138,8 +138,8 @@ pyinstaller MiBibliotecaAnime.spec   # generar dist/MiBibliotecaAnime_v<APP_VERS
 Todo lo propio del manga está en [`docs/14`](docs/14-manga.md), que empieza por una tabla «Si quieres…». Lo que hay que
 saber antes de tocar nada:
 
-- 🔴 **Quien no entre en el modo manga no paga nada**: ni un `import`, ni `DB_Mangas.db`, ni una petición. Las puertas son
-  `MainWindow.__open_manga()` y `fill_manga_panel()`; el `import` va dentro de una función. `BIBLIOTECA_MANGA=0` apaga el
+- 🔴 **El manga no estorba al arranque**: se prepara solo, en segundo plano, 5 s después de verse «Inicio», también para quien no
+  entre nunca (decidido el 2026-12-27; antes no pagaba nada). La puerta es `MainWindow.__open_manga()`; el `import` va dentro de una función. `BIBLIOTECA_MANGA=0` apaga el
   modo entero, para comprobar que el anime no nota nada.
 - **Seis sitios, y sin *fallback***: LeerCapitulo, ManhwaWeb, HeavenManga, MangaDex, InManga y AnimeBBG, en ese orden de
   preferencia. Una obra se busca **en todos y se junta**; `MangaProviderManager.ask()` pregunta a uno y distingue «no hay»
@@ -150,7 +150,8 @@ saber antes de tocar nada:
   `title_similarity()`**, que da 0 a toda segunda temporada: se va por el id de MyAnimeList y las relaciones de AniList
   (`bridge_rules.py`).
 - 🔴 **Las obras para adultos están ocultas por defecto** y se enseñan desde «Ajustes», solo de LeerCapitulo y MangaDex.
-  **Las que sexualizan a menores no se enseñan nunca**, y un sitio que no permita distinguirlas no da nada para adultos. Qué
+  **Las que sexualizan a menores no se enseñan nunca**, y un sitio que no permita distinguirlas no da nada para adultos.
+  Lo que LeerCapitulo o MangaDex ponen ahí se quita en los seis. Qué
   cuenta como +18 y quién lo decide, en [`docs/14 §1.11 y §1.12`](docs/14-manga.md).
 - 🔴 **Nada de saltarse protecciones**: un sitio que ponga un reto se retira. Un 403 o un 429 lo deja en pausa 30 minutos.
 - **La ficha** (`manga_window.py`) usa las piezas de la del anime; quién es la obra y qué se escribe lo decide `Work`
@@ -164,7 +165,7 @@ saber antes de tocar nada:
   ([regla R30](docs/10-invariantes-y-trampas.md)).
 - 🔴 **Lo que llega de un hilo no se pinta en el otro medio**: se mira `main_window.current_media`
   ([regla R29](docs/10-invariantes-y-trampas.md)).
-- **Qué sale de la máquina**: a AniList, el título o el id de una obra —también de un anime, al abrir «Te puede interesar»— y las sospechosas que no se han abierto; a MangaDex, cómo fue la descarga de cada página que
+- **Qué sale de la máquina**: a AniList, el título o el id de una obra —también de un anime, al abrir «Te puede interesar»— y las sospechosas que no se han abierto, aunque no se entre en el manga; a MangaDex, cómo fue la descarga de cada página que
   sirva su red, porque lo piden sus condiciones. Está contado en `LEEME.txt`: si cambia, se cambia allí.
 
 Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`docs/14 §1.10, §1.7 y §2b.6`](docs/14-manga.md).

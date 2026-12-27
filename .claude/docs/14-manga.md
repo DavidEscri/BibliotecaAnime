@@ -99,6 +99,7 @@ de un capítulo es su número normalizado (§1.5); una *tira*, un capítulo que 
 - `export_state()` y `restore_state()` la conservan entre sesiones, en `PROVIDER_STATE` (§3.2).
 - Si sale vacía, **falla**: es preferible quedarse sin portada a enseñarlas.
 - **Dos métodos**: `prepare()` pide lo imprescindible antes de pintar, y `keep_up()`, lo que puede llegar después o se ha quedado viejo, por partes. `is_ready()` dice si falta lo primero.
+- `keep_up()` pide además, detrás de la portada y también con lo +18 oculto, qué no se enseña nunca: así, enseñarlo solo cuesta volver a pedir la portada.
 - **Si se enseña lo que es para adultos, lo imprescindible es otra cosa**: solo qué no se puede ver nunca. ✅ Son 6 peticiones y unos 6 s: los dos géneros, y `adult` y `hentai` cruzados con los dos temas, que el sitio sabe filtrar a la vez. Da las mismas 33 obras que recorrer los catálogos enteros (31 peticiones, 35 s). Cuáles de las demás son +18 solo hace falta para marcarlas, y llega con la portada ya pintada.
 - `mature` y `smut` no cuentan: el primero lo llevan Berserk y 20th Century Boys; el segundo, romances corrientes.
 - Lo que el sitio no marca **se enseña**, aunque el título haga sospechar, salvo lo que averigüe §1.11.
@@ -181,21 +182,28 @@ hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar 
 
 🔴 **LeerCapitulo tiene cientos de obras pornográficas marcadas solo como `ecchi` o `smut`**, las mismas etiquetas que llevan obras corrientes. La regla la aprobó el usuario el 2026-12-25 y acierta sus 23 veredictos:
 
-> No se enseña lo que está en el catálogo `smut` o `ecchi` de LeerCapitulo si en AniList hay obras con **ese título exacto**, que no sean novela, y **todas** son `isAdult` y además **coreanas** o con el género **`Hentai`**. Si no la tiene, si no hay acuerdo o si aún no se ha preguntado, **se enseña**.
+> No se enseña lo que está en el catálogo `smut` o `ecchi` de LeerCapitulo si en AniList hay obras con **ese título exacto**, que no sean novela, y **todas** son `isAdult` y además **coreanas** o con el género **`Hentai`**. Si AniList no la tiene, decide ManhwaWeb: tampoco se enseña si allí es un **manhwa** marcado como para adultos (2026-12-27). Si nadie la tiene, si no hay acuerdo o si aún no se ha preguntado, **se enseña**.
 
 | Pieza | Qué hace |
 |---|---|
 | `LeerCapitulo.refresh_suspects()` · `suspects()` · `settle_suspect()` | Da las sospechosas y recuerda lo averiguado. Un catálogo por llamada, cada 7 días. ✅ 1896 obras en 75 peticiones: 743 manhwa (28) y 1153 manga (47). Los manhua no se miran |
 | `APIs/metadata/adult_rules.py` | La regla, **pura**: `judge()` y `titles_to_ask()` |
 | `AniListClient.ratings()` · `has_room()` | Pregunta por un título. 🔴 **El puente manda**: quien no tiene prisa espera mientras haya otra pregunta en marcha o queden 8 peticiones o menos en el minuto |
+| `MangaDex.refresh_rated()` · `rated_boys_love()` | Los manhwa *boys' love* con su clasificación. ✅ 2 344 obras en 25 peticiones y 20 s, cada 7 días. Va antes que las sospechosas, o se preguntaría a AniList por ellas |
+| `ManhwaWeb.refresh_marked()` · `marked_adults()` | Los títulos de los manhwa que marca como para adultos. ✅ 1 053 obras en 36 peticiones y 41 s, cada 7 días |
 | `gui/manga/adult_filter.py` | `AdultFilter`, sin interfaz: un hilo que va averiguando, y `hides()`, que no sale a la red |
 
-- **Orden**: lo que se tiene delante, los catálogos de uno en uno, y el resto. Si por el título del listado no aparece, se pide su ficha y se prueba con el original y con uno en letras latinas.
-- **Empieza al ver la portada del manga o al buscar**, no al abrir la aplicación. ✅ Sin entrar en el manga, ni una petición.
+- **Orden**: lo que no se enseña nunca (§1.12), lo que se tiene delante, los catálogos de uno en uno, y el resto. Si por el título del listado no aparece, se pide su ficha y se prueba con el original y con uno en letras latinas.
+- **Empieza al llegar la portada del manga**, también la que se adelanta al arrancar (§4.3), o al buscar.
 - ✅ **Lo que cuesta la primera vez**: lo coreano de la portada desaparece a los 40 s y lo japonés, a los 2 min. El resto va a unas 17 obras por minuto: ⚠️ calculado, unas 2 h con la aplicación abierta, que se reparten entre sesiones, y unas 900 fichas de LeerCapitulo.
 - Se guarda en `PROVIDER_STATE` cada 10 respuestas y al cerrar, también el «no está». Eso solo se vuelve a preguntar a los 30 días, y si se tiene delante.
+- 🔴 **AniList manda sobre ManhwaWeb**: 14 de las que descarta están marcadas allí, *100 DAYS* entre ellas, y se enseñan. ✅ Contrastado antes de aplicarlo: ninguna de las que el usuario mandó dejar está marcada en ManhwaWeb, y de las 65 que además tiene MangaDex, ninguna es allí `safe` ni `suggestive` a secas. Decide 65 de las 476 que AniList no conocía.
+- 🔴 **El *boys' love* coreano va aparte** (2026-12-27): LeerCapitulo no le pone ni `smut` ni `ecchi`, así que no se miraba. Son sospechosos sus 1 364 manhwa `boys-love`, más los `yaoi`, y **decide MangaDex antes que AniList, en los dos sentidos**: `erotica` y `pornographic` se quitan, `safe` y `suggestive` se enseñan. Si no lo tiene, o hay dos que se llaman igual y no coinciden, la regla de siempre. ✅ Cumple los 21 veredictos del usuario; AniList sola fallaba uno, *Ventham*. MangaDex decide unas 450; el resto espera a AniList, que conoce la mitad. ⚠️ Sin mirar: el *boys' love* que no es manhwa.
+- 🔴 En lo demás `erotica` sigue sin contar: la llevan obras como Berserk (§1.4).
+- 🔴 **De ManhwaWeb solo valen los manhwa**: en el resto marca también comedias *ecchi* corrientes. ✅ Con todo decidiría cinco más, y una era un manga que el usuario estaba leyendo.
 - Tres fallos seguidos lo paran 10 minutos. Mientras, todo se enseña.
 - 🔴 **Estas se filtran al pintar, no en el proveedor ni en `MangaCatalog`**: `Feed` viene entera, porque el refresco de la biblioteca deduce de ella qué no ha cambiado, y `find_in_site()` tiene que encontrar una guardada que cambie de id. Por eso no lanza `AdultContentError`: **la que se guardó con ello oculto se abre, se refresca y se lee igual**, aunque no salga en la portada ni en «Buscar».
+- **Las copias de LeerCapitulo también** (2026-12-27): repite obras con otro id, casi siempre sin `smut` ni `ecchi`, y se tapaba una y se veía la otra. Vale el título, con `same_work()`; una copia que ya es sospechosa se queda con lo que se haya averiguado de ella. ✅ Buscadas las 464 confirmadas: 34 parejas, comparadas ficha a ficha, y ninguna falsa.
 - **En los demás sitios** se quita la que `same_work()` da por la misma, y un resultado juntado de varios se quita entero. ⚠️ Una que allí se llame de otra manera se sigue viendo.
 - Se comprueba con `arnes/gui_filtro.py` (sin red), `arnes/filtro_real.py` (con red; deja la lista de lo que quita) e `investigacion/adultos/comprobar_filtro.py` (la regla contra los veredictos).
 
@@ -204,6 +212,9 @@ hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar 
 Está **oculto por defecto**. Se enseña en «Ajustes» —la primera vez pregunta la edad (`is_of_age`)— y mientras se ve hay una señal «+18» en el pie de la barra, que lo oculta con un clic. La elección se guarda (`shows_adults`).
 
 - 🔴 **Lo que sexualiza a menores no se enseña nunca**, con ningún ajuste: los géneros `lolicon` y `shotacon` (`NEVER_GENRES`), y los temas `loli` y `shota` (`NEVER_THEMES`) en una obra para adultos o, en MangaDex, `erotica`. ✅ En LeerCapitulo son 33 de las 369. Esos temas **solos** no bastan: los llevan obras corrientes (§1.4).
+- 🔴 **Lo que un sitio pone ahí no se enseña en ninguno**: los demás no lo distinguen, y hasta el 2026-12-27 se colaba por ellos, con el ajuste puesto y quitado. `barred()` da las de LeerCapitulo y las de MangaDex, y `AdultFilter` las reconoce por el título con `same_work()`, también en otra ficha del mismo sitio. ✅ De los catálogos recorridos ese día quita 28 obras en LeerCapitulo, 11 en InManga, 4 en ManhwaWeb y 2 en AnimeBBG.
+- 🔴 **Sexo explícito con alumnos de instituto no se enseña nunca** (2026-12-27): son menores. Lo escolar que no es explícito se ve siempre, y lo explícito de universidad, al activarlo. Se mira en las confirmadas (§1.11) con el tema `school-life` de LeerCapitulo o, en el *boys' love*, el *School Life* de MangaDex. Esas etiquetas no distinguen instituto de universidad: lo dice AniList (`is_among_adults()`: `College` o `Primarily Adult Cast`, y nada de instituto ni de menores), una pregunta por obra. **Si no consta, no se enseña**. En MangaDex, las `pornographic` con *School Life* no salen: allí no hay cómo distinguirlas. ⚠️ No se aplica a lo que LeerCapitulo marca `adult` por su cuenta: 75 obras, muchas no explícitas.
+- 🔴 **De las `erotica` de MangaDex decide AniList**: ✅ de 155 que conoce, 115 no son `isAdult`, y varias son muy conocidas. Mientras no conteste, o si no la tiene, **no se enseña**. Dentro de MangaDex no cambia nada: allí se quitan todas.
 - 🔴 **Solo dan contenido para adultos los sitios que permiten distinguirlo**: LeerCapitulo y MangaDex (`SEPARATES_ADULTS`). ✅ Mirado el 2026-12-27: ManhwaWeb y AnimeBBG no tienen ninguna etiqueta para ello, HeavenManga tiene `loli` pero no la otra, e InManga no dice nada. Siguen cerrados.
 - **Ocultarlo es inmediato y enseñarlo no.** Con ello oculto ni se pide ni se guarda en memoria; al enseñarlo se vuelve a pedir la portada. Al ocultarlo basta con volver a pintar: ✅ 140 ms con la red de verdad.
 
@@ -215,6 +226,7 @@ Está **oculto por defecto**. Se enseña en «Ajustes» —la primera vez pregun
 |---|---|
 | `MangaProviderManager.set_includes_adults()` | El único sitio que dice qué se pide. `__may_pass()` lo repasa **al llegar** la respuesta: una que venía de camino al ocultarlo no pasa |
 | `MangaInfo.is_adult` · `by_name_only` | Para adultos · `erotica` de MangaDex: se encuentra por su nombre y no sale en listados |
+| `refresh_barred()` · `barred()` · `settle_barred()` | La lista común, en `PROVIDER_STATE`. ✅ 14 peticiones y 16 s, una vez por semana: 6 a LeerCapitulo, 4 a MangaDex y 4 a AniList, de 50 en 50 obras |
 | `AdultFilter.hides()` | La única puerta al pintar. Suma lo que marca el sitio, lo confirmado por AniList (§1.11) y lo guardado que está oculto |
 | `MANGAS.is_adult` | 🔴 **Solo la lleva lo que se guardó estando a la vista.** Lo guardado con ello oculto no desaparece nunca |
 | `MangaHub.library()` | No devuelve las ocultas: para las vistas, los contadores, «Inicio» y el refresco, no existen. No se borra nada |
@@ -222,7 +234,7 @@ Está **oculto por defecto**. Se enseña en «Ajustes» —la primera vez pregun
 
 - **«Buscar» no dice que haya algo oculto**, pero tampoco que ningún sitio lo tenga: «No ha aparecido…».
 - 🔴 Quien guarde títulos de obras fuera de la biblioteca (un historial, un aviso) tiene que poder olvidarlos: `SheetVisit.is_adult` está por eso.
-- Se comprueba con `arnes/gui_adultos.py`: `manga`, `otra` (con `ARNES_SIGUE=1` y la misma salida), `primera`, `prisa` y `anime`.
+- Se comprueba con `arnes/gui_adultos.py`: `manga`, `otra` (con `ARNES_SIGUE=1` y la misma salida), `primera`, `prisa`, `nunca` y `anime`.
 
 ---
 
@@ -558,13 +570,25 @@ $env:BIBLIOTECA_MANGA = "0"; python src/app.py
 | `utils/covers.py` | `CoverStore`: carátulas en disco |
 | `gui/components/continue_panel.py`, `release_section.py`, `media_icons.py` | La obra grande y las de al lado; las novedades de un día en un lienzo; los iconos |
 
-### 4.3 · Quien no entra no paga nada
+### 4.3 · Se prepara solo, se entre o no
 
 🔴 **`MainWindow.__open_manga()` es el único `import` de `gui.manga` en todo el código**, y va en un hilo. Se llega a él al
-arrancar **si ya hay alguna obra guardada** (§7.2), al entrar en el modo o al pulsar «Buscar el manga» en la ficha de un anime. Hasta entonces no se importa ningún módulo de manga, no existen `DB_Mangas.db` ni `resources/images/manga/` y no se pide nada. ✅ Comprobado con `sys.modules` y contando peticiones, tras recorrer las seis vistas de
-anime: encendido y sin entrar son 14 ventanas de Tk más (el selector) y la misma memoria.
+arrancar si ya hay alguna obra guardada (§7.2), al entrar en el modo, al pulsar «Buscar el manga» en la ficha de un anime o, para todos,
+**5 s después de ver «Inicio»** (`MANGA_AHEAD_DELAY_MS`).
 
-Primera entrada: la barra cambia ya y la página dice «Abriendo tu biblioteca de manga…» → en un hilo, `MangaHub(main_window)` → de vuelta en Tk, `build_context()` y la vista que se haya pulsado entretanto → la portada pinta **lo tuyo** → se pide lo del sitio.
+Hasta el 2026-12-27 quien no entraba no pagaba nada. El usuario decidió cambiarlo para que entrar sea inmediato la primera vez. `MangaHub.prepare_ahead()`:
+
+1. Lo imprescindible de LeerCapitulo, su portada y las seis primeras carátulas de cada día (`MangaHomeView.FIRST_COVERS`).
+2. Lo que no se enseña nunca (§1.12) y, detrás, las sospechosas (§1.11): sigue mientras la aplicación esté abierta, y otro día por donde iba.
+
+- ✅ **Con red y sin haberlo abierto nunca**: la portada está a los 25 s de arrancar y todo lo que no se enseña nunca, a los 44. Entrar entonces son 0,4 s, y no unos 20; enseñar lo +18, 1,6 s. Si se entra a medias, se espera solo lo que falte.
+- ✅ El arranque no cambia (0,6 s hasta «Inicio») y el mayor hueco del bucle mientras se prepara es de 34 ms.
+- 🔴 **Lo paga también quien solo ve anime**: ✅ 54 peticiones pequeñas en el primer minuto y 6 MB; ⚠️ calculado, el resto de las listas (147 a LeerCapitulo, 36 a ManhwaWeb y 25 a MangaDex) y unas 3 h de preguntas a AniList, repartidas entre sesiones. Está dicho en `LEEME.txt` y en el `README.md`.
+- No cambia nada de lo que se ve, y sin conexión lo intenta una vez y lo deja.
+- `BIBLIOTECA_MANGA=0` sigue sin cargar, crear ni pedir nada.
+- Se comprueba con `arnes/gui_adelanto.py`: `nunca`, `mangas`, `apagado` y `sinred`, a la vez; `tiempos`, solo, y `real`, con red. 🔴 En las demás pruebas está apagado (`app_manga.montar(adelanta=…)`): se cruzaría con lo que miden.
+
+Entrar antes de que esté: la barra cambia ya y la página dice «Abriendo tu biblioteca de manga…» → en un hilo, `MangaHub(main_window)` → de vuelta en Tk, `build_context()` y la vista que se haya pulsado entretanto → la portada pinta **lo tuyo** → se pide lo del sitio.
 
 ### 4.4 · Cambiar de medio
 
@@ -623,7 +647,7 @@ Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403
 | Búsqueda | 1 por sitio | Igual, dentro del cerrojo de la búsqueda, para que lleguen en orden |
 | Carátulas | 1 que reparte entre 4 | Igual |
 | Refresco | 1 por sitio (`ProviderQueue`) | `after(0, …)` |
-| Obras explícitas (§1.11) | 1, mientras quede algo que averiguar | `MangaHub.post()`, solo si hay que quitar algo que se tiene delante |
+| Qué no enseñar (§1.11 y §1.12) | 1, mientras quede algo que averiguar | `MangaHub.post()`, solo si hay que quitar algo que se tiene delante |
 | Guardar una preferencia: el último modo (`MainWindow`) y las de `MangaHub.remember()` | 1 por escritura, **sin** `daemon` | No |
 
 Escriben en la BD desde un hilo solo `save_latest()` y `save_provider_state()`, que no leen antes de escribir. Todo lo demás, desde Tk.
@@ -911,7 +935,7 @@ Lo primero que se ve al arrancar, para todos. Es **una vista para los dos medios
 
 🔴 **«Inicio» no espera a la red.** `MainWindow.__open_libraries()` lee lo guardado en un hilo → `__on_libraries_open()` coloca la barra y pinta → `__request_home()` pide la portada del medio en uso → su respuesta llega a `StartView.set_connection()` → si han contestado, `check_news()` de cada biblioteca.
 
-- **El manga se abre al arrancar solo si hay alguna obra** (`has_mangas()`, que mira la BD en modo de solo lectura) o si es el medio en uso. Cuesta ~0,2 s. 🔴 Quien no lee manga no importa, no crea y no pide nada; en su sitio ve una invitación.
+- **El manga se abre antes de pintar solo si hay alguna obra** (`has_mangas()`, que mira la BD en modo de solo lectura) o si es el medio en uso. Cuesta ~0,2 s. A los demás se les prepara después (§4.3) y ven una invitación.
 - Ya no hay pantalla de carga con GIF: si tarda más de 0,4 s, dice «Abriendo tu biblioteca…».
 - La portada del anime se ve al ir a ella; si aún no ha llegado, «Pidiendo los estrenos…».
 
@@ -942,7 +966,7 @@ La firma de la vista es lo **pintado**, no lo leído: si no coinciden, al volver
 
 | ✅ Quién | Al arrancar |
 |---|---|
-| Solo anime | Las de la 0.6.0, las mismas |
+| Solo anime | Las de la 0.6.0 y, a los 5 s, las del manga (§4.3) |
 | Los dos medios | Las de su medio y, detrás, lo que se sigue **del otro**, que antes se miraba al entrar en él: una por anime, o una portada y 12 obras como mucho |
 
 Lo de siempre: 30 minutos sin repetir, y el manga lo recuerda entre sesiones (`checked_at`).

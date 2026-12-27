@@ -39,11 +39,12 @@ sequenceDiagram
     opt han contestado
         SV->>SV: check_news() de cada biblioteca: §11 y [14 §4.8]
     end
+    MW->>MW: a los 5 s, abre el manga si no lo estaba y prepare_ahead()
 ```
 
 **Notas**
 
-- 🔴 **Quien no tiene ningún manga guardado no carga nada de ese modo**: `has_mangas()` mira la BD en modo de solo lectura.
+- **A quien no tiene ningún manga guardado, ese modo se le prepara después**: a los 5 s de ver «Inicio», `hub.prepare_ahead()` ([14 §4.3](14-manga.md)). `has_mangas()` mira la BD en modo de solo lectura.
 - Se arranca en el último medio que se usó (`last_media_mode`), con la misma vista en los dos.
 - 🔴 `__request_home()` va **después** del primer dibujado: Tk atiende lo que llega de un hilo antes que a dibujar.
 - Lo que tapa la ventana lleva `fg_color=Theme.BG` ([regla R7](10-invariantes-y-trampas.md)) y se destruye, no se esconde.

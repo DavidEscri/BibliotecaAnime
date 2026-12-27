@@ -94,12 +94,18 @@ Además:
     manga de un anime o el anime de un manga, y al guardar un manga en tu
     biblioteca o abrir uno guardado, para reconocerlo y saber si ha terminado.
     No se le dice quién eres ni qué has visto o leído.
-    Si usas el manga, se le pregunta además, en segundo plano, por unas 2000
-    obras que tú no has abierto: las que LeerCapitulo insinúa que son para
-    adultos. Así se sabe cuáles son explícitas, para ocultarlas. Se hace la
-    primera vez que usas el manga, repartido en varios ratos, y después solo con
-    las nuevas. El contenido para adultos está oculto si no lo cambias en
-    «Ajustes», y si lo cambias o no, no sale de tu equipo.
+    Se le pregunta además, en segundo plano, por unas 3000 obras que tú no has
+    abierto: las que LeerCapitulo insinúa que son para adultos. Así se sabe
+    cuáles son explícitas, para ocultarlas. El contenido para adultos está
+    oculto si no lo cambias en «Ajustes», y si lo cambias o no, no sale de tu
+    equipo.
+  - La parte del manga se prepara sola al poco de abrir el programa, aunque no
+    entres nunca en ella, para que esté lista si lo haces. Se piden la portada
+    y las listas de obras para adultos de LeerCapitulo, las de ManhwaWeb y
+    MangaDex, y lo que se acaba de decir a AniList. Son textos cortos,
+    espaciados, y se reparten en varios ratos; después, solo lo nuevo. Si prefieres que no se
+    haga nada de eso, define la variable de entorno BIBLIOTECA_MANGA con el
+    valor 0: el programa se queda solo con el anime.
   - Si usas el manga, MangaDex pide a los programas que usan su red de
     servidores que le cuenten cómo ha ido cada página: su dirección, si ha
     llegado, cuánto pesaba y cuánto ha tardado. Solo se envía al leer capítulos

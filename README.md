@@ -222,10 +222,12 @@ su contenido. Comprueba que el uso que le das es legal donde vives y, si una obr
 - **Correspondencia entre anime y manga, y géneros que caracterizan a una obra**: [AniList](https://anilist.co).
 
 **Qué sale de tu equipo.** Las visitas a esos sitios, como con cualquier navegador. AniList recibe el título o el
-identificador de una obra, de anime o de manga, al abrir su pestaña «Te puede interesar» y al buscar su manga o su anime. Si usas
-el manga, además, los de las obras que guardas y los de unas 2000 que LeerCapitulo insinúa que son para adultos, para ocultar
-las que lo son, que solo se ven si lo eliges en «Ajustes»; y MangaDex, cómo ha ido la descarga de cada página que sirve su red,
-porque lo piden sus condiciones. Nunca tu biblioteca ni lo que has visto o leído.
+identificador de una obra, de anime o de manga, al abrir su pestaña «Te puede interesar» y al buscar su manga o su anime; los de los
+mangas que guardas; y, en segundo plano, los de unas 3000 obras que LeerCapitulo insinúa que son para adultos, para ocultar las que lo son,
+que solo se ven si lo eliges en «Ajustes». La parte del manga se prepara sola al poco de abrir la aplicación, aunque no entres en ella:
+la portada y las listas de obras para adultos de LeerCapitulo, y las de ManhwaWeb y MangaDex. Con la variable de entorno `BIBLIOTECA_MANGA=0`
+no se hace nada de eso. Si lees manga, MangaDex recibe además cómo ha ido la descarga de cada página que sirve su red, porque lo piden sus
+condiciones. Nunca tu biblioteca ni lo que has visto o leído.
 
 ## Licencia
 

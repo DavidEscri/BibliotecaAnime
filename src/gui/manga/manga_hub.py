@@ -105,6 +105,7 @@ class MangaHub:
         self.adult_filter.is_hidden_work = self.hides_work
         self.catalog.on_learned = self.adult_filter.changed
         if self.provider_mgr.includes_adults:
+            # Ya, y no con lo demás: antes de que el refresco de lo guardado le quite el turno.
             self.catalog.prepare_ahead()
         self.adult_filter.subscribe(self.__repaint_counts)
         self.refresher: ChapterRefresher = ChapterRefresher(self)
@@ -161,6 +162,15 @@ class MangaHub:
             self.main_window.after(0, callback, *args)
         except RuntimeError:
             pass
+
+    def prepare_ahead(self) -> None:
+        """Adelanta lo que haría falta al entrar en el manga y sigue averiguando qué no hay que enseñar. Vuelve en el acto."""
+        self.catalog.prepare_ahead()
+        self.catalog.load_feed()
+        feed = self.catalog.feed()
+        if feed.status is not FeedStatus.LOADING:
+            # Ya había llegado, y no va a volver a avisar.
+            self.__check_adults(feed)
 
     def close(self) -> None:
         """Cierra la biblioteca de manga. Hay que llamarla al cerrar la ventana."""
@@ -272,7 +282,13 @@ class MangaHub:
             return None
         return f"{self.provider_mgr.get_provider_name(feed.provider_id)} no contesta."
 
-    def __on_feed(self, _feed: Feed) -> None:
+    def __check_adults(self, feed: Feed) -> None:
+        """Pide que se averigüe qué no hay que enseñar, empezando por una portada. Si ha fallado, por lo demás."""
+        self.adult_filter.check([*feed.items, *feed.earlier])
+
+    def __on_feed(self, feed: Feed) -> None:
+        # Aquí, y no en la portada: vale también para la que llega sin que nadie la mire, y siempre detrás de ella.
+        self.__check_adults(feed)
         if self.__is_waiting_to_check:
             self.__is_waiting_to_check = False
             self.refresher.refresh(self.__followed())

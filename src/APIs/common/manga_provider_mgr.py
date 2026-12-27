@@ -17,9 +17,9 @@ import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Dict, FrozenSet, List, Optional
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
-from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaFormat, MangaGenre, MangaInfo,
+from APIs.common.manga_models import (BarredWork, Capability, ChapterInfo, ChapterPages, MangaFormat, MangaGenre, MangaInfo,
                                       MangaOrder, MangaProviderId, RelatedManga, SearchPage, Suspect)
 from APIs.common.manga_rules import number_single_chapter
 from APIs.common.provider_base import ProviderBase, ProviderRegistry
@@ -206,6 +206,56 @@ class MangaProvider(ProviderBase, ABC):
         """:return: True si ya se sabe que esa obra del sitio no se puede enseñar en ningún caso. No sale a la red."""
         return False
 
+    def refresh_barred(self) -> bool:
+        """Pone al día sus obras que no se enseñan nunca, si falta la lista o es vieja. Por defecto, nada.
+
+        :return: True si ha cambiado.
+        """
+        return False
+
+    def barred(self) -> Dict[str, BarredWork]:
+        """Las obras que el sitio pone entre lo que no se enseña nunca. No sale a la red.
+
+        Sirven para reconocerlas en los demás sitios, que casi nunca lo dicen.
+
+        :return: Las obras por su id.
+        """
+        return {}
+
+    def settle_barred(self, manga_id: str, is_adult: Optional[bool]) -> None:
+        """Anota lo que se ha averiguado de una de barred() que no era segura.
+
+        :param is_adult: None si se ha preguntado y no se ha podido saber.
+        """
+
+    def refresh_marked(self) -> bool:
+        """Pone al día la lista de las obras que el sitio marca como para adultos, si falta o es vieja. Por defecto, nada.
+
+        :return: True si ha cambiado.
+        """
+        return False
+
+    def marked_adults(self) -> List[Tuple[str, ...]]:
+        """Los títulos de cada obra que el sitio marca como para adultos y en las que es de fiar. No sale a la red.
+
+        Sirven para decidir las sospechosas de otro sitio; las suyas ya no las da.
+        """
+        return []
+
+    def refresh_rated(self) -> bool:
+        """Pone al día la clasificación de los manhwa «boys' love», si falta o es vieja. Por defecto, nada.
+
+        :return: True si ha cambiado.
+        """
+        return False
+
+    def rated_boys_love(self) -> List[Tuple[Tuple[str, ...], bool, bool]]:
+        """Los manhwa «boys' love» que tiene clasificados: sus títulos, si es para adultos y si pasa en un centro de estudios.
+
+        No sale a la red. Van aparte porque aquí el sitio es de fiar en los dos sentidos, y en lo demás no.
+        """
+        return []
+
     def refresh_suspects(self) -> bool:
         """Pone al día una parte de sus obras sospechosas, si falta o es vieja. Por defecto, nada.
 
@@ -225,6 +275,9 @@ class MangaProvider(ProviderBase, ABC):
 
         :param is_adult: None si se ha preguntado y no se ha podido saber.
         """
+
+    def settle_cast(self, manga_id: str, is_among_adults: bool) -> None:
+        """Anota si se sabe que los personajes de una sospechosa son adultos."""
 
     def export_state(self) -> Optional[dict]:
         """:return: Lo aprendido con prepare() y de las sospechosas, en tipos de JSON, para guardarlo entre sesiones; None si no hay nada."""

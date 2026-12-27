@@ -978,7 +978,7 @@ script, **qué no mide** y si está validado. ⚠️ `.claude/plan-manga/` no va
 | El orden de «Buscar» en AnimeAV1, **con red** | `gui_orden.py` |
 | El `.exe`, manejado por dentro y **con red** | `en_exe.sh`: `anime`, `manga` y `vuelve` en carpeta limpia, e `interesa` y `arreglos` sobre una copia de la biblioteca |
 | Las animaciones, sin red | `gui_animaciones.py`: `mueve` y `fugas`, a la vez; `tiempos`, solo. Si quedan bien, hay que mirarlo |
-| «Inicio», el filtro +18, enseñar y ocultar lo +18, y las carátulas, sin red | `gui_inicio.sh`, `gui_filtro.py`, `gui_adultos.py` y `gui_caratulas.py` |
+| «Inicio», el manga preparado al arrancar, el filtro +18, enseñar y ocultar lo +18, y las carátulas, sin red | `gui_inicio.sh`, `gui_adelanto.py`, `gui_filtro.py`, `gui_adultos.py` y `gui_caratulas.py` |
 | Fichas que llegan tarde, sin red | `gui_tarde.sh` (~70 s): retiene cada respuesta y la suelta cuando dice el guion |
 | Todo el manga de una vez | `todo_manga.sh` (~6 min) |
 | Lo mismo contra los sitios de verdad | el modo `real` de cada uno. **Es el que encontró los fallos de identidad** |
@@ -1076,7 +1076,7 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de ocho.
 - [ ] Se abre en **«Inicio»**, en ~1 s, con lo guardado y sin esperar a la red.
 - [ ] Con la red en marcha, **nada cambia de sitio**: solo textos y sellos.
 - [ ] Un clic en una tarjeta retoma: el episodio que toca, o el manga por su página.
-- [ ] Sin ningún manga guardado: ni `DB_Mangas.db` ni una petición a esos sitios, y una invitación en su lugar.
+- [ ] Sin ningún manga guardado: una invitación en su lugar, y nada a esos sitios hasta 5 s después.
 - [ ] **El fondo es uno solo** mientras se abre ([regla R7](10-invariantes-y-trampas.md)). A ojo se falla: muestrear píxeles;
       `#14161A` en oscuro y `#F4F5F7` en claro.
 - [ ] 🔴 **Sin conexión**: «Inicio» sale entero, dice que no la hay y deja reintentar.
@@ -1377,7 +1377,7 @@ si el anime está guardado: terminar un episodio escribe ([§6i](#6i-verificar-e
 
 ### 7.14 Manga *(2026-12-24, versión 0.6.0)*
 
-- [ ] 🔴 **Sin entrar en el modo manga, nada cambia**: ni una petición a sitios de manga, ni `DB_Mangas.db`.
+- [ ] Sin entrar en el modo manga, nada cambia a la vista. Al entrar por primera vez, medio minuto después de arrancar, la portada ya está.
 - [ ] El otro medio, debajo del título de la barra, cambia de modo. Se vuelve a la portada de cada uno, y se arranca en
       el último. La primera vez de todas, la portada tarda unos 20 s ([14 §1.4](14-manga.md)).
 - [ ] La portada: arriba, por dónde ibas; abajo, lo nuevo por días. «Seguir leyendo» abre **en la página**.

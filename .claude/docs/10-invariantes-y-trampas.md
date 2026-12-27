@@ -1171,7 +1171,7 @@ otro (trampa 11) y cada ficha enseñaría la carátula ajena.
 ### R31. AniList es de los dos medios, y su módulo no importa nada del manga
 
 `APIs/metadata/anilist.py`, `identity_rules.py`, `genre_rules.py` y `gui/genre_offers.py` los carga también quien solo usa el
-anime. Un `import` de `manga_models` o `manga_rules` en cualquiera de ellos le haría pagar el modo manga entero sin entrar en él, sin
+anime. Un `import` de `manga_models` o `manga_rules` en cualquiera de ellos cargaría el modo manga antes de pintar «Inicio», sin
 ningún error a la vista. Lo que comparten vive en sitio neutral: `PublicationStatus` en `models.py`, `has_native_letters()` en
 `provider_base.py`. Y **el cliente es uno solo**, `MainWindow.anilist`: el límite de unas 30 peticiones por minuto es de toda la
 aplicación, y con dos cada uno contaría solo las suyas. Se comprueba con `gui_generos.py anime` y `gui_manga.py pereza`.

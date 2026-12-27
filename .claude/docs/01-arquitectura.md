@@ -175,8 +175,8 @@ self.anime_provider_mgr.register(AnimeFLVSingleton())
 > ✅ **JKAnime va en medio a propósito**: detrás queda AnimeFLV, que ha cerrado. Cambiar este orden cambia a
 > quién se recurre cuando el predeterminado falla.
 
-**Import dentro de una función, a propósito** 📖: `MainWindow` importa `gui.manga.manga_hub` al entrar en el
-modo manga (I12). PyInstaller puede no verlo: por eso todo módulo va en `hiddenimports`.
+**Import dentro de una función, a propósito** 📖: `MainWindow` importa `gui.manga.manga_hub` en un hilo,
+al entrar en el modo manga o al prepararlo (I12). PyInstaller puede no verlo: por eso todo módulo va en `hiddenimports`.
 
 **Por qué `http_session` vive en `utils/` y no en `APIs/common/`** (2026-10-27): la usan AnimeAV1
 y las descargas de pósters de `utils.py`, y `utils/utils.py` tiene prohibido importar de `APIs/**`.
@@ -256,10 +256,11 @@ cuanto guarda un anime desde ese proveedor. Cambiarlo después convierte esas fi
 desconocido». Es, igual que el de
 `MangaProviderId`, una constante **de facto inmutable**.
 
-### I12 — Quien no entra en el manga no paga nada *(2026-12-23)*
-✅ `MainWindow.__open_manga()` y `fill_manga_panel()` son las únicas puertas a `gui.manga`. Hasta que se
-cruza una no se importa ningún módulo de manga, no existen `DB_Mangas.db` ni `resources/images/manga/` y
-no se pide nada. Detalle en [14 §4.3](14-manga.md).
+### I12 — El manga no estorba al arranque *(2026-12-23; cambiado el 2026-12-27)*
+📖 `MainWindow.__open_manga()` es la única puerta a `gui.manga`. Se cruza **antes** de pintar «Inicio» solo si hay algún manga guardado o es el
+medio en uso; para todos los demás, 5 s después y en segundo plano. Hasta entonces no se importa ningún módulo de manga ni se pide nada, y con
+`BIBLIOTECA_MANGA=0`, nunca. Antes, quien no entraba no pagaba nada: el usuario lo cambió para que entrar sea inmediato. Detalle en
+[14 §4.3](14-manga.md).
 
 ### I13 — Las vistas no saben de qué medio son *(2026-12-23)*
 📖 «Inicio» y cinco de las otras seis vistas son **las mismas** en el anime y en el manga. Reciben una `LibrarySource` o una
