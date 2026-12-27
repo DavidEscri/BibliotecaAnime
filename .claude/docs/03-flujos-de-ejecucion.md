@@ -128,6 +128,7 @@ sequenceDiagram
     MW->>MW: número = await_sheet(clave)#59; cursor="watch"
     MW->>MW: anime_record = get_anime_by_anime_id(anime_id)
     MW->>MW: provider_id, hay_desviación = provider_for_saved_anime(record.provider_id)
+    Note over MW: sin desviación y con la ficha recién traída por el refresco<br/>(cached_info(), §11), se abre con ella y no se pide nada
     MW->>MW: update_idletasks()
     MW->>T: start_thread(_load_and_show)
     alt hay desviación (el desplegable difiere de la referencia)
@@ -497,7 +498,7 @@ sequenceDiagram
         AW->>AW: __confirm_and_migrate(self.anime_info, target)
         Note over AW: 0 peticiones: los datos ya están en pantalla
     else X es el seleccionado en la sidebar
-        AW->>AW: cursor="watch"
+        AW->>AW: await_sheet(clave)#59; cursor="watch"
         AW->>T: start_thread(_resolve)
         T->>MGR: resolve_anime_in_provider(referencia, target)
         MGR-->>T: AnimeInfo | None
@@ -528,7 +529,13 @@ sequenceDiagram
         T->>FS: __move_posters(...) → renombrar, o descargar si no había
     end
     T->>AW: after(0, _done, migrated)
-    AW->>AW: AnimeWindowViewer(mw, anime_info, target).display_anime_info()
+    alt no se pudo
+        AW->>U: showerror «No se pudo actualizar», aunque se haya ido de la ficha
+    else sigue en la ficha: claim_sheet(número)
+        AW->>AW: AnimeWindowViewer(mw, anime_info, target).display_anime_info()
+    else ha ido a otro sitio
+        AW->>AW: reload_shown_view(): la vista puede enseñar la fila vieja
+    end
 ```
 
 **Tres decisiones que se ven en el diagrama y conviene no revertir**:
@@ -560,7 +567,7 @@ arreglaba la banda «Retomar», con su propio hilo (`__refresh_resume_episodes`,
 
 | Quién | Cuándo | Qué filas | Prioridad |
 |---|---|---|---|
-| `StartView.set_connection()`, por `check_news()` | al contestar la primera portada, sea del medio que sea | «Viendo» + «Pendientes» | normal |
+| `StartView.set_connection()`, por `check_news()` | al contestar la primera portada, sea del medio que sea, y después cada vez que se entra en «Inicio» (`show_frame()`) | «Viendo» + «Pendientes» | normal |
 | `RecentAnimeButton` | al entrar | las ≤3 de la banda | `urgent=True` |
 | `WatchingAnimeButton` | al entrar | todo «Viendo» | `urgent=True` |
 | `PendingAnimeButton` | al entrar | todo «Pendientes», en el orden de pantalla | `urgent=True` |
@@ -588,7 +595,7 @@ sequenceDiagram
             Note over T: no se escribe nada.<br/>2 fallos seguidos → X caído 30 min, se vacía su cola
         else con episodios
             T->>T: guarda la ficha para cached_info()
-            T->>R: after(0, __apply, id, X, episodes)
+            T->>R: after(0, __apply, tarea, ficha)
         end
     end
     Note over T: cola vacía → el hilo termina
@@ -871,7 +878,7 @@ terminado.
   marco que se oculta a los 5 s junto con el cursor ([trampa 29](10-invariantes-y-trampas.md)).
   `Esc`, Espacio, ← y → van con `bind_all` y solo mientras dura; el clic sobre el vídeo pausa o
   reanuda ([trampa 27](10-invariantes-y-trampas.md)).
-- **Cerrar el reproductor** pasa siempre por `MainWindow.close_player()`, que llama al
+- **Cerrar el reproductor** pasa siempre por `MainWindow.close_panel()` (`close_player()` es lo mismo), que llama al
   `close_player()` del dueño. Lo disparan «← Volver a la ficha», «Seguir en el navegador», **cambiar
   de vista** (`clear_frame()` lo llama primero) y **cerrar la ventana** (`WM_DELETE_WINDOW`). Así mpv
   nunca se queda sonando debajo de otra vista. ✅ Tras cerrar solo queda `MainThread`.
@@ -1057,7 +1064,7 @@ sequenceDiagram
 **Quién es la obra**: el manga, por el id guardado o por `pick_manga()`; el anime, por el `malId` de AnimeAV1 o por
 `pick_certain_anime()`, que ante dos iguales **no elige** (`pick_anime()`, la del puente, se queda con la más popular).
 
-- **Qué se cruza** lo dice `can_combine()`: ManhwaWeb y MangaDex, todos; LeerCapitulo, género + tema + demografía; JKAnime, género +
+- **Qué se cruza** lo dice `can_combine()`: ManhwaWeb y MangaDex, todos los que quieras y como mucho una demografía; LeerCapitulo, género + tema + demografía; JKAnime, género +
   demografía; AnimeAV1 y AnimeBBG, uno. Al pulsar uno que no cabe se va lo que estorba, no todo.
 - **Peticiones**: una a AniList, y ninguna si ya se sabe; una búsqueda, dos si tras apartar no llegan a cuatro, y hasta tres si la pareja
   da muy poco. Cinco clics seguidos son una. Volver a algo ya buscado, ninguna.

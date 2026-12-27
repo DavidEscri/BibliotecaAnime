@@ -319,7 +319,7 @@ duplicadas en la biblioteca real del usuario**:
 | Atributo | Qué es | Puede diferir del otro |
 |---|---|---|
 | `self.anime_info.id` / `self.provider_id` | identidad de **visualización**: quién sirvió esta ficha | **sí** |
-| `self.persistence_anime_id` / `persistence_provider_id` / `persistence_poster_url` | identidad de **persistencia**: la fila guardada | **no, nunca cambia mientras la ficha está en pantalla** |
+| `self.persistence_anime_id` / `persistence_provider_id` / `persistence_poster_url` | identidad de **persistencia**: la fila guardada. ⚠️ La URL del póster es la excepción: hoy sale de la ficha, no de la fila (**C17**, [12 §4](12-deuda-tecnica-y-roadmap.md)) | **no, nunca cambia mientras la ficha está en pantalla** |
 
 `AnimeInfo.id` es el slug del sitio, no un identificador universal: el mismo anime es `one-piece` en
 AnimeAV1 y `one-piece-tv` en AnimeFLV.
@@ -494,7 +494,8 @@ filas—, la vista siguiente pintaba todo apretado en una columna 0 estrecha, co
 la pantalla en blanco.
 
 **Invariante**: toda vista que reparta peso entre varias columnas o filas **tiene que devolverlo a
-cero al salir**. Hoy solo la ficha reparte; si otra lo hace, hereda la obligación.
+cero al salir**. Hoy no reparte ninguna: las dos fichas van enteras en la columna 0, y `SheetHeader` pone a cero al entrar las
+columnas 1-3 y las filas 1-5. Quien vuelva a repartir hereda la obligación.
 
 > **Segunda mitad, 2026-09-02**: lo mismo pasa **dentro** de un componente. Desde que
 > `PosterGrid` calcula sus columnas del ancho, le da `weight=1` y un grupo `uniform` a cada una — y
@@ -506,9 +507,8 @@ cero al salir**. Hoy solo la ficha reparte; si otra lo hace, hereda la obligaci�
 
 > **Desde el 2026-10-28 (fase 5 de la 0.5.0) las vistas no componen en `content_frame`**: cada una
 > construye en **su página** (un `CTkFrame` en la fila 0, columna 0 de `content_frame`, con la columna
-> 0 de peso), que `clear_frame()` **esconde** en vez de destruir. La ficha sigue componiendo en
-> `content_frame` directamente y sigue siendo la única que reparte peso ahí, así que la obligación
-> sigue siendo suya; su reparto no toca la columna 0 de las páginas.
+> 0 de peso), que `clear_frame()` **esconde** en vez de destruir. Las fichas siguen componiendo en
+> `content_frame` directamente, así que son quienes pueden dejar pesos ahí; no toquen la columna 0, que es la de las páginas.
 
 ---
 
@@ -1072,8 +1072,8 @@ llama a `deletecommand()` después de `unbind_all()`, como `VideoPlayer.set_full
 
 Dos temporadas se parecen más que cualquier umbral («… 3rd Season» / «… 2nd Season»: 0,939).
 `AnimeProviderManager.title_similarity()` da 0 si no coinciden los números del título («2nd»,
-«Season 2» y «II» cuentan igual). La usan `find_saved_duplicate()`, `match_animes_from_search()` y
-`resolve_anime_in_provider()`; `filter_items_by_title()` no, a propósito, porque eso es buscar.
+«Season 2» y «II» cuentan igual). La usan `find_saved_duplicate()`, `match_animes_from_search()`,
+`resolve_anime_in_provider()`, `FranchiseService`, `identity_rules.py` y el puente con el manga; `filter_items_by_title()` no, a propósito, porque eso es buscar.
 Nunca un `SequenceMatcher` suelto.
 
 ### R20. Todo widget de CustomTkinter lleva `font=`, aunque no tenga texto

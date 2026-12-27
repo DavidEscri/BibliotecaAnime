@@ -435,7 +435,11 @@ Stop-Process -Id <id>
 
 ✅ **Verificado el 2026-07-28**: la ventana abre con título «Mi Biblioteca de Anime» —hoy «Mi
 Biblioteca»—, el arranque
-completa, no hay traceback, y **`DB_Animes.db` no cambia de `LastWriteTime`** (el arranque solo lee).
+completa y no hay traceback.
+
+🔴 **Así se lanza sobre las bibliotecas reales, y el arranque ya no se limita a leer**: desde la 0.7.0, en cuanto contesta
+una portada se refrescan «Viendo» y «Pendientes», y a la fila que tenga capítulos nuevos se le escribe la columna `episodes`
+([03 §11](03-flujos-de-ejecucion.md)). Para una prueba que no pueda tocarlas, la copia de [§6j](#6j-medir-fugas-de-memoria-widgets-e-imágenes-2026-10-21).
 
 ---
 
@@ -510,9 +514,10 @@ los cuatro estados, título y póster.
 mirarlo: `band.grid_slaves(row=1, column=i)[0]` da la tarjeta, y dentro, el pie y la barra.
 ✅ `update_item()` —entonces `update_record()`— con una fila de un episodio más → el pie pasa de «… de 10» a «… de 11» y la barra
 de 0,90 a 0,8182; con un `anime_id` que no está en la banda devuelve `False` y **no toca ninguna
-tarjeta**.
+tarjeta**. ⚠️ Hoy la tarjeta es un `PaintedFrame` sin hijos ([regla R33](10-invariantes-y-trampas.md)): el pie y la barra ya
+no son widgets, y se leen de `tarjeta.item.progress` o de los ítems de su lienzo.
 
-Tres detalles que costaron un intento cada uno:
+Cuatro detalles que costaron un intento cada uno:
 
 - ⚠️ **`USER_SETTINGS` no tiene columnas `key` / `value`**, sino `setting_key` / `setting_value`.
 - ⚠️ **`EpisodeInfo` es `(id, anime)`**, no `(id, anime_id)`.
@@ -815,8 +820,8 @@ lo pinte.
   **Parece un cuelgue de la app y no lo es.** El truco de «`Alt` + `SetForegroundWindow`» solo se usa
   si el primer plano **no** es nuestro.
 - **Un `messagebox` modal deshabilita la ventana**, y con `-topmost` queda tapado: **los clics no llegan a nada**. El
-  arnés lo suprime (`main_window.messagebox.showwarning`). Hoy no sale al arrancar, sino al cambiar de proveedor sin que
-  conteste, o si no se puede abrir la biblioteca de manga.
+  arnés lo suprime (`main_window.messagebox.showwarning`). Hoy no sale al arrancar, sino al cambiar de proveedor o pulsar
+  «Reintentar» en la portada sin que conteste, o si no se puede abrir la biblioteca de manga.
 - **`faulthandler.enable()` en Windows vuelca también excepciones ya manejadas**: `terminate()` de mpv
   lanza y captura excepciones de LuaJIT (`0xe24c4a02`) que parecen cuelgues sin serlo; el proceso
   sigue y sale con 0. Para diagnosticar un cuelgue de verdad, `faulthandler.dump_traceback_later()`,
@@ -980,7 +985,8 @@ script, **qué no mide** y si está validado. ⚠️ `.claude/plan-manga/` no va
 | La aplicación en el modo manga, sin red | `gui_manga.py`, `gui_ficha_manga.py`, `gui_lector.py`, `gui_sitios.py`, `gui_puente.py`, `gui_estado.py`, `gui_paginas.py`, `gui_tipos.py` |
 | «Te puede interesar» por género, en los dos medios, sin red | `gui_generos.py` |
 | El orden de «Buscar» en AnimeAV1, **con red** | `gui_orden.py` |
-| El `.exe`, manejado por dentro y **con red** | `en_exe.sh`: `anime`, `manga` y `vuelve` en carpeta limpia, e `interesa` sobre una copia de la biblioteca |
+| El `.exe`, manejado por dentro y **con red** | `en_exe.sh`: `anime`, `manga` y `vuelve` en carpeta limpia, e `interesa` y `arreglos` sobre una copia de la biblioteca |
+| Las animaciones, sin red | `gui_animaciones.py`: `mueve` y `fugas`, a la vez; `tiempos`, solo. Si quedan bien, hay que mirarlo |
 | «Inicio», el filtro +18 y las carátulas, sin red | `gui_inicio.sh`, `gui_filtro.py` y `gui_caratulas.py` |
 | Fichas que llegan tarde, sin red | `gui_tarde.sh` (~70 s): retiene cada respuesta y la suelta cuando dice el guion |
 | Todo el manga de una vez | `todo_manga.sh` (~6 min) |
@@ -1323,7 +1329,8 @@ del scratchpad **antes** de construir `MainWindow`.
 - [ ] `SELECT COUNT(*) FROM ANIMES` antes y después de toda la sesión → el mismo número, salvo lo que
       hayas añadido a propósito.
 - [ ] `SELECT COUNT(*) FROM ANIMES WHERE provider_id IS NULL` → cuenta que **solo baja**, nunca sube.
-- [ ] `sha256` de `DB_Animes.db` idéntico si la sesión era de solo mirar.
+- [ ] `sha256` de `DB_Animes.db` idéntico si la sesión era de solo mirar **y no ha salido ningún capítulo**: el refresco escribe
+      `episodes`, y lo dice por consola («*X* pasa de N a M episodios»).
 - [ ] `git grep -nE "#[0-9A-Fa-f]{6}" -- src/` devuelve **solo** `src/gui/theme.py`.
 
 ### 7.13 Reproductor 🆕 *(2026-10-20)*
@@ -1407,7 +1414,7 @@ git status    # debe mostrar SOLO lo que tenías antes de empezar
 ```
 
 - Ningún script de prueba dentro del repo.
-- `resources/DB/DB_Animes.db` con el `LastWriteTime` original.
+- `resources/DB/DB_Animes.db` y `DB_Mangas.db` con el `sha256` de antes, si no has lanzado la app sobre ellas.
 - ⚠️ Si has ejecutado la app, `resources/images/recent_animes/` **habrá cambiado** (se re-cachean
   pósters). Está en `.gitignore`, así que no ensucia `git status`.
 - ⚠️ Si has ejecutado la app, `resources/DB/DB_user.db` **existirá** (se crea en el primer arranque).

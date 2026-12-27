@@ -105,6 +105,7 @@ graph TD
     AW --> ANI
     AW --> VP
     MW --> SRV
+    MW --> ANI
     AW --> SRV
     SRV --> MGR
     AW -.->|webbrowser.open| BR
@@ -135,8 +136,8 @@ graph TD
 
 | Desde | Puede importar | **Nunca debe importar** |
 |---|---|---|
-| `gui/**` | `APIs.common.*`, `APIs.metadata.*`, `dataPersistence.*`, `utils.*` | `APIs.anime.*` **salvo `main_window.py`** · `APIs.manga.*` **salvo `gui/manga/manga_hub.py`** · `gui.manga.*` **salvo `main_window.py`, y dentro de una función** (I12) |
-| `gui/sidebarButtons/**` | `gui.media_source`, `gui.library_item`, `gui.media_mode`, `gui.theme`, `gui.components.*`, `library_status`, `utils.buttons`, `userPersistence` para los códigos de orden | `animesPersistence`, `mangasPersistence`, los gestores de proveedores: reciben una **fuente** (I13) |
+| `gui/**` | `APIs.common.*`, `APIs.metadata.*`, `dataPersistence.*`, `utils.*` | `APIs.anime.*` **salvo `main_window.py`** · `APIs.manga.*` **salvo `gui/manga/manga_hub.py`** · `APIs.resolvers` **salvo `anime_window.py` y `video_player.py`** · `gui.manga.*` **salvo `main_window.py`, y dentro de una función** (I12) |
+| `gui/sidebarButtons/**` | `gui.media_source`, `gui.library_item`, `gui.media_mode`, `gui.theme`, `gui.components.*`, `library_status`, `utils.buttons`, `userPersistence` para los códigos de orden, y `ProviderRegistry.normalize_title()` (`favouriteAnimes.py`) | `animesPersistence`, `mangasPersistence`, los gestores de proveedores: reciben una **fuente** (I13) |
 | `gui/components/**` | `gui.theme`, `gui.animation`, `gui.library_item`, `gui.media_mode`, `gui.media_source`, `gui.sheet_history`, `library_status`, `APIs.common.models` y `manga_models`, `utils.*`. Solo `sidebar.py`, `userPersistence`; solo `video_player.py`, `APIs.resolvers.base` | `animesPersistence`, `mangasPersistence`, los gestores. Reciben `LibraryItem` y `accent=` |
 | `gui/components/page_pipeline.py` | `utils.http_session`, `utils.threads`, `manga_models`, `PIL`, `requests` | `tkinter` y `gui.*`: ningún hilo suyo puede llamar a la interfaz |
 | `gui/anime_source.py` · `gui/manga/manga_source.py` | Persistencia y gestor **de su medio** | Los del otro. Los únicos que cruzan son `gui/manga/media_bridge.py` y `bridge_sides.py` |
@@ -146,7 +147,7 @@ graph TD
 | `APIs/metadata/` | `APIs.common.*`, `utils.site_client`, `requests` | `gui/**`, `dataPersistence/**`, los sitios |
 | `APIs/resolvers/` | solo stdlib + `requests` + **ella misma** | `APIs.<sitio>.*`, `APIs.common.*`, `gui/**`, `dataPersistence/**`, `utils.*` |
 | `dataPersistence/` | `APIs.common.models`, `manga_models`, `manga_rules`, `utils.db.sqlite`, `utils.utils` | `gui/**`, los sitios |
-| `utils/db/sqlite.py` | solo stdlib (`os`, `sqlite3`) | todo lo demás |
+| `utils/db/sqlite.py` | solo stdlib | todo lo demás |
 | `utils/utils.py` | stdlib + `PIL` + `customtkinter` + `utils.http_session` | `gui/**`, `APIs/**`, `dataPersistence/**` |
 | `utils/http_session.py` · `utils/threads.py` | solo stdlib, y `requests` el primero | todo lo demás |
 | `utils/site_client.py` | `utils.http_session`, `requests` | todo lo demás |
@@ -156,9 +157,8 @@ graph TD
 **Quién importa `APIs.resolvers`** 📖: solo `gui/anime_window.py` (`registry` y `MediaSource`) y
 `gui/components/video_player.py` (`MediaSource`, como tipo). Ni el manager ni los proveedores. El UA
 de navegador está **duplicado a propósito** en `resolvers/base.py` respecto a `jkanime.py`: importarlo
-de allí ataría la capa a un proveedor concreto. ✅ Comprobado el 2026-10-20 con
-`git grep -n "APIs.resolvers" -- src/`: fuera de la propia capa, solo esas dos líneas de la GUI (al
-cerrar la fase 1 aún no había ninguna; las dos llegaron con la fase 3).
+de allí ataría la capa a un proveedor concreto. ✅ Comprobado el 2026-12-27 con
+`git grep -n "APIs.resolvers" -- src/`: fuera de la propia capa, solo esos dos ficheros de la GUI.
 
 **Las dos excepciones legítimas** 📖: `gui/main_window.py` importa los **tres** proveedores de anime y
 `gui/manga/manga_hub.py`, los **seis** de manga, para registrarlos. Ningún otro módulo de `gui/` debe
@@ -191,7 +191,8 @@ Es un módulo aparte, y no una función más de `utils.py`, para que el proveedo
 ### I1 — El código de GUI nunca habla con un sitio concreto
 📖 Todo lo que se pide a un sitio de anime pasa por `AnimeProviderManager`, que las vistas ni conocen: se lo
 piden a su fuente (I13). Los wrappers del manager tienen la misma firma que `AnimeProvider` más `provider_id=` y `strict=`
-(`APIs/common/animeProviderMgr.py`).
+(`APIs/common/animeProviderMgr.py`), salvo `get_anime_relations()` y `genre_filters()`, que no hacen *fallback* y no llevan
+`strict=`.
 
 ### I2 — `APIs/common/models.py` es la única fuente de verdad de los tipos de dominio
 📖 `models.py`. Ningún proveedor redefine `AnimeInfo`, `EpisodeInfo` ni `ServerInfo`. Si un sitio
@@ -244,11 +245,11 @@ fallo en `on_error`.
 
 ### I9 — El proveedor es un tipo, no una cadena 🆕 *(2026-08-16)*
 📖 `AnimeProviderId` (`models.py`) es el tipo del proveedor en **todas** las firmas del manager,
-en `AnimeInfo.provider_id` y en la columna `ANIMES.provider_id`. Solo se degrada a texto en **dos
-fronteras**, ambas de persistencia: `USER_SETTINGS.default_anime_provider` y la propia columna
-([04 §0](04-modelo-de-datos.md)).
+en `AnimeInfo.provider_id` y en la columna `ANIMES.provider_id`. Solo se degrada a texto en **tres
+fronteras**, todas de persistencia: `USER_SETTINGS.default_anime_provider`, la propia columna y, desde la 0.6.0,
+`MEDIA_LINKS.anime_provider_id`, de `DB_Mangas.db` ([04 §0](04-modelo-de-datos.md)).
 
-**Las dos vueltas toleran basura**: un valor que ya no corresponde a ningún miembro se ignora con un
+**Las vueltas toleran basura**: un valor que ya no corresponde a ningún miembro se ignora con un
 aviso y se sigue funcionando. Un proveedor retirado del código no puede impedir arrancar ni leer la
 biblioteca.
 

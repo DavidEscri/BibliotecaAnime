@@ -152,7 +152,7 @@ En los demás: ManhwaWeb y AnimeBBG los apartan ellos; HeavenManga lo dice en la
 ### 1.7 · Si un sitio deja de funcionar
 
 1. Mirar la consola: `[leercapitulo] Fallo en 'get_manga_info': …`. «No contesta» es la red; «no tiene la forma esperada» o «algo que no se entiende», un cambio en su web; «rechaza la petición», un veto: **no insistir**.
-2. **Si ha cambiado de dominio**, está en un solo punto: `BASE_URL` (y `API_URL` en ManhwaWeb). LeerCapitulo lo ha hecho tres veces.
+2. **Si ha cambiado de dominio**, está en un solo punto: `BASE_URL` (y `API_URL` en ManhwaWeb y MangaDex). LeerCapitulo lo ha hecho tres veces.
 3. Si ha cambiado de forma, comparar una página de hoy con lo que busca su módulo.
 4. 🔴 **Si pone un reto, se retira.** No se resuelve ni se suplanta a un navegador.
 5. **Si ha cambiado los ids**, no hay que hacer nada: §1.8.
@@ -442,7 +442,7 @@ Columnas de `MANGAS` que no se explican solas:
 | `auto_finish_declined` | Con qué número se pulsó «Deshacer» | `undo_auto_finish()` |
 | `publication_status`, `final_chapter`, `publication_reopened_at` | El veredicto de `publication_verdict()`. Lo que declara cada sitio está en su vínculo | `save_union()` |
 | `not_found_in` | Dónde se buscó y no estaba, con la fecha | `mark_not_found()` |
-| `rejected_links` | Lo que el usuario dijo que no es esta obra | `remove_link()` |
+| `rejected_links` | Lo que el usuario dijo que no es esta obra | `remove_link()`, `reject_link()` |
 | `resume_hidden` | Quitada de «Retomar». Vuelve sola al leer | `set_resume_hidden()` |
 | `volumes` | El tomo de cada capítulo: `{"10": [[48,49]]}`. Se pide una vez por obra, al abrir su ficha, si está en MangaDex. Es parcial | `save_volumes()` |
 | `anilist_status`, `anilist_checked_at` | Si AniList la da por acabada: un voto más del veredicto. Se mira como mucho cada 7 días, al abrir su ficha | `save_anilist_status()` |
@@ -571,7 +571,7 @@ Primera entrada: la barra cambia ya y la página dice «Abriendo tu biblioteca d
 
 ### 4.8 · El refresco de capítulos
 
-Al entrar en la portada, «Leyendo» o «Pendientes». «Finalizados», no.
+Al entrar en la portada, «Leyendo» o «Pendientes», y desde «Inicio» (`check_news()`, §7.2). «Finalizados», no.
 
 - Un vínculo por obra, **el más adelantado**, y como mucho 12 peticiones por pasada, empezando por lo que lleva más sin mirarse. Lo mirado hace menos de 30 minutos no se pide, tampoco tras reiniciar (`checked_at`).
 - **Antes se mira la portada, que ya está pagada**: lo que no sale en ella y se miró después de su novedad más antigua sigue igual. A quien abre la app dos veces al día le ahorra casi todo.
@@ -596,7 +596,7 @@ Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403
 | Carátulas | 1 que reparte entre 4 | Igual |
 | Refresco | 1 por sitio (`ProviderQueue`) | `after(0, …)` |
 | Obras explícitas (§1.11) | 1, mientras quede algo que averiguar | `MangaHub.post()`, solo si hay que quitar algo que se tiene delante |
-| Guardar el último modo | 1, **sin** `daemon` | No |
+| Guardar una preferencia: el último modo (`MainWindow`) y las de `MangaHub.remember()` | 1 por escritura, **sin** `daemon` | No |
 
 Escriben en la BD desde un hilo solo `save_latest()` y `save_provider_state()`, que no leen antes de escribir. Todo lo demás, desde Tk.
 
@@ -644,8 +644,8 @@ Se abre siempre por `MangaHub`:
 
 | Entrada | Para qué |
 |---|---|
-| `open_work(work_id, chapter=, ascending=, read=)` | Algo de la biblioteca. Pinta lo guardado en el acto, con red o sin ella |
-| `open_found(infos, chapter=, read=)` | Algo que ha dado un sitio. Si ya está guardado, abre **su fila** |
+| `open_work(work_id, chapter=, ascending=, history=, read=, tab=)` | Algo de la biblioteca. Pinta lo guardado en el acto, con red o sin ella |
+| `open_found(infos, chapter=, read=, history=, tab=)` | Algo que ha dado un sitio. Si ya está guardado, abre **su fila** |
 
 Con `read=True`, cualquiera de las dos abre además ese capítulo en el lector. Lo hacen los botones que dicen por dónde seguir («Seguir leyendo», «Capítulo 49 →», «Seguir por el 49», «Empezar») y los capítulos de la portada.
 
@@ -724,6 +724,9 @@ Lo demás, en §2b.
 | Primera ficha de una obra nueva | 1 | `MangaHub.post()` |
 | Completarla | 1 por sitio | Igual |
 | Páginas de un capítulo | 1 | Igual, con número de petición |
+| Si otro sitio lo tiene en páginas sueltas (§2b.6) | 1 por visita | `MangaHub.post()` |
+| Los tomos (`get_volumes()`), las carátulas de «Relacionados» y volver a juntar un sitio | 1 cada uno | Igual |
+| El puente (`MediaBridge`) y su búsqueda a mano | 1 por búsqueda | Igual |
 | Los géneros de la obra, al abrir «Te puede interesar» (`MediaBridge.look_up()`) | 1 | `after(0, …)`; si tarda 2,5 s, no se espera |
 | Carátula que no estaba en disco | 1 (`SheetPoster`) | `after(0, …)` |
 | El lector | Los de §2.5 | — |
@@ -792,7 +795,7 @@ Un panel a la derecha de las dos fichas, «El manga» y «El anime». Abrir una 
 4. Con varios, el que se llama como el anime sin su temporada. Si no hay uno solo, elige el usuario.
 5. Dónde se lee: primero en la biblioteca y luego sitio a sitio, en el orden de preferencia, **hasta que uno lo tenga**. La ficha se completa sola con los demás (§5.3).
 
-**Del manga al anime**: la serie más antigua que se llame igual y esté estrenada. Las demás, en «Otra temporada». 🔴 Si otra tiene **vez y media más público** que la primera no es una continuación, sino otra versión, y se pregunta: a una segunda temporada siempre la sigue menos gente. ✅ Separa las dos *Fullmetal Alchemist*, *Hunter × Hunter* y *Fruits Basket*, y no *Overlord*, *Kimetsu* ni *Dragon Ball*. Un resultado solo vale si su id de MyAnimeList, o su año, coincide.
+**Del manga al anime**: la serie más antigua que se llame igual y esté estrenada. Las demás, en «Otra temporada». 🔴 Si otra tiene **vez y media más público** que la primera no es una continuación, sino otra versión, y se pregunta: a una segunda temporada siempre la sigue menos gente. ✅ Separa las dos *Fullmetal Alchemist*, *Hunter × Hunter* y *Fruits Basket*, y no *Overlord*, *Kimetsu* ni *Dragon Ball*. Un resultado solo vale si coincide su id de MyAnimeList; si falta alguno de los dos, si el año no se va en más de uno o no se sabe.
 
 ✅ 19 de 19 animes con el `malId` y 15 de 15 mangas al revés; por título, 16 de 19, y los otros tres dicen que no se sabe. **Ningún cruce equivocado.** ⚠️ La regla del público se escribió viendo esos casos.
 
@@ -946,4 +949,4 @@ Lo de siempre: 30 minutos sin repetir, y el manga lo recuerda entre sesiones (`c
 
 ### 7.9 · Probarlo
 
-`.claude/plan-manga/arnes/gui_inicio.sh`: `seguir`, `nuevo` (y su reinicio), `mudanza`, `pereza`, `caida`, `navegar` y `fugas`, sin red y a la vez; `gui_inicio.py fotos`, las capturas. `arranque.py`, los tiempos, a solas.
+`.claude/plan-manga/arnes/gui_inicio.sh`: `seguir`, `nuevo` (y su reinicio), `calma`, `mudanza`, `pereza`, `caida`, `navegar` y `fugas`, sin red y a la vez; `gui_inicio.py fotos`, las capturas. `arranque.py`, los tiempos, a solas.

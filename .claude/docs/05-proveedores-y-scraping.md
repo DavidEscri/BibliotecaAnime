@@ -37,13 +37,14 @@ class MiProveedor(AnimeProvider):
 **Cinco métodos abstractos**, ni uno más. `is_available(timeout=5.0)` tiene
 implementación por defecto (un `GET BASE_URL`) y es opcional sobrescribirla.
 
-**Y desde el 2026-10-28, dos métodos no abstractos más**, que un proveedor sobrescribe solo si le
-compensa:
+**Y tres métodos no abstractos más** (los dos primeros, del 2026-10-28; `can_combine()`, del 2026-12-25), que un proveedor
+sobrescribe solo si le compensa:
 
 | Método | Por defecto | Quién lo sobrescribe |
 |---|---|---|
 | `get_anime_relations(anime_id)` | `get_anime_info(anime_id)` | **JKAnime**: su ficha completa cuesta de una a tres peticiones (la página y lo que hagan falta los episodios) y para leer relaciones basta la primera ([§3b](#3b-jkanime--las-dos-técnicas-a-la-vez-2026-08-06)) |
 | `genre_filters(genres)`, **sin red** | traduce cada slug con `_genre_from_slug()`, que es `AnimeGenreFilter(slug)`; lo que no tenga equivalente se descarta con **un** aviso por (proveedor, slug) y sesión | **JKAnime** sobrescribe solo el gancho `_genre_from_slug` con `_GENRES_FROM_SLUG`, la inversa de su tabla de traducción |
+| `can_combine(genres)`, **sin red** | `True` con un género solo | **JKAnime** (un género y una demografía) y **AnimeAV1** (uno, y no los siete que no tiene). Con uno solo dice si el sitio sabe filtrar por él |
 
 `get_anime_relations` devuelve una ficha **sin garantía de episodios**: sirve para título, formato,
 póster y relacionados. Lo usa el recorrido de la franquicia (`gui/franchise_service.py`,
@@ -51,7 +52,7 @@ póster y relacionados. Lo usa el recorrido de la franquicia (`gui/franchise_ser
 la ficha **traen su propio formato** (hoy solo JKAnime): es lo que permite al servicio pedir **una**
 ficha a ese sitio para completar los formatos que no sabe otro.
 
-En el manager, sus dos wrappers **validan el proveedor** antes de nada (trampa 10): 
+En el manager, los wrappers de los dos primeros **validan el proveedor** antes de nada (trampa 10):
 `get_anime_relations(anime_id, provider_id)` va **siempre** con `strict=True` y sin
 parámetro `strict` —un slug solo significa algo en el sitio que lo dio— y `genre_filters(genres,
 provider_id)` devuelve `[]` si el proveedor no está registrado.
@@ -95,7 +96,7 @@ el proveedor bajo una clave que nadie busca, y el fallo no aparecería hasta el 
 5. *(2026-10-28)* En la **ficha** (`get_anime_info` / `get_anime_relations`), `related` es una
    lista —`[]` si el anime no tiene relacionados— y `format` el formato, o `None` si no se reconoce.
    **`related = None` significa «este proveedor no sabe dar relaciones»** (AnimeFLV, la ficha nueva de JKAnime
-   y todos los listados): la ficha distingue «no tiene» de «no lo sé» y en el segundo caso **no pinta la pestaña**.
+   y todos los listados). Con cualquiera de los dos la ficha **no pinta la pestaña**.
    Lo que no sea precuela, secuela o versión alternativa se traduce a `OTHER` **dentro del proveedor**
    (§3: «Historia principal» y «Predecesor» **no** son precuelas).
 6. *(0.6.0)* Si el sitio los da, la **ficha** rellena también `mal_id`, `year` y `alt_titles`: con ellos se encuentra el
@@ -603,7 +604,7 @@ estaba muerta, así que en la práctica no había fallback. Ahora la primera par
 | `call_with_fallback` directo | **`(None, None)`** |
 
 **El manager nunca lanza excepciones** desde estos wrappers. `UnknownProviderError` solo sale de
-`get()`, que la GUI no usa, y de `set_default()`.
+`get()` y de `set_default()`. La GUI llama a `get()` solo con proveedores que ya sabe registrados.
 
 ⚠️ `__apply_saved_provider_preference` captura la de `set_default()` a propósito
 (`main_window.py`) — una preferencia guardada que apunte a un proveedor retirado del código no
@@ -652,7 +653,7 @@ Ningún proveedor devolvió resultados para 'get_recent_animes'
 ## 5b. Elegir proveedor: sesión vs. predeterminado *(2026-07-30, reformado el 2026-08-06)*
 
 Desde la tarea del selector ([13](13-selector-de-proveedor.md)) el proveedor ya no lo decide solo el
-registro de `MainWindow`: hay **tres niveles**, de menos a más específico.
+registro de `MainWindow`: hay **cuatro niveles**, de menos a más específico.
 
 | Nivel | Quién lo fija | Fallback | Persiste |
 |---|---|---|---|

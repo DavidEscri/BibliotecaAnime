@@ -39,7 +39,7 @@ gui/
 │   ├── episode_row.py, poster_cell.py, text_line.py
 │   │                        la fila de un episodio, la celda de PosterGrid y una línea de texto: dibujadas (0.8.2)
 │   ├── row_cascade.py       RowCascade — la lista de AnimeRow, con solo las que se ven (0.8.2)
-│   ├── cover_motion.py      cómo crece y cómo aparece una carátula (0.8.2)
+│   ├── cover_motion.py      cómo crece y cómo aparece una carátula (2026-12-26)
 │   ├── canvas_board.py, start_boards.py
 │   │                        un lienzo con tarjetas, y los tres bloques de «Inicio» (0.7.0)
 │   ├── video_player.py      VideoPlayer + PlayerControls — mpv incrustado, tarjetas de estado y barra (§12)
@@ -283,8 +283,9 @@ sidebar → _NavItem.__handle_click → Sidebar.__on_item_click
 1. 🔴 **`clear_frame()` no deshace la configuración de rejilla del `content_frame`.** Los pesos de
    filas y columnas **sobreviven**, y una columna con peso y sin widgets también recibe el espacio
    sobrante: la ficha repartía peso entre cuatro columnas y la vista siguiente pintaba en una columna
-   0 estrecha. **Toda vista que reparta peso tiene que deshacerlo**; la ficha lo hace en su salida
-   ([trampa 19](10-invariantes-y-trampas.md)). Las páginas solo usan la columna 0.
+   0 estrecha. **Toda vista que reparta peso tiene que deshacerlo.** Hoy no lo hace ninguna: las páginas y las dos fichas usan
+   solo la columna 0, y `SheetHeader` pone a cero las demás al entrar, por si acaso
+   ([trampa 19](10-invariantes-y-trampas.md)).
 2. **El `time.sleep(0.1)` tras `clear_frame()` desapareció.** Solo estaba para que `winfo_width()` no
    valiera 1 al calcular columnas; hoy `show_view()` mide la página recién creada y `PosterGrid` recalcula al cambiar
    de ancho ([regla R12](10-invariantes-y-trampas.md)). **No lo reintroduzcas.**
@@ -484,7 +485,7 @@ red**: los pósters los entrega la ficha con `set_poster()`.
 | Pieza | Qué es |
 |---|---|
 | `SeasonLink` | Enlace de temporada de la cabecera: flecha, título recortado y píldora de estado. Sin marco interior |
-| `SeasonCarousel` + `CarouselItem` | La línea principal: 5 tarjetas de 176 × 264 (`GRID6_POSTER`), flechas, contador y la actual marcada. `show(items, current_index, hint)` acepta `None` como hueco |
+| `SeasonCarousel` + `CarouselItem` | La línea principal: 5 tarjetas de 176 × 264 (`GRID6_POSTER`), flechas, contador y la actual marcada. `show(items, current_index, hint=None, note=None, browsable=True)` acepta `None` como hueco |
 | `RelatedCard` + `RelatedGrid` | Tarjeta de un «otro» (póster de 48 × 72 o solo texto) y la rejilla que las reparte por el ancho, 300 px mínimo |
 | `format_chip(parent, texto, style, text_color)` | La ficha de formato. `style` es `solid`, `dashed` o `dotted`, y el borde es una **imagen PIL** supermuestreada: CustomTkinter no dibuja bordes discontinuos |
 | `ClickableCard` | Base de las tarjetas pulsables: `bind_card()` ata clic y hover a **todo el subárbol** con `tkinter.Misc.bind(…, "+")`, no con el `bind` de CTk, que ataría dos veces ([trampa 33](10-invariantes-y-trampas.md)) |
@@ -676,7 +677,7 @@ que se abren:
 |---|---|---|
 | Episodios | siempre | ya construida |
 | Temporadas y relacionados | `anime_info.related` no está vacío | carrusel de la línea principal + «otros» agrupados por formato; pide la franquicia, los formatos y los pósters |
-| Te puede interesar | algún género del anime traduce al catálogo común (`genre_filters()`) | una pregunta a AniList y una búsqueda por los géneros que más lo caracterizan, `strict=True` |
+| Te puede interesar | algún género del anime traduce al catálogo común (`genre_filters()`) y su sitio sabe filtrar por él (`can_combine()`) | una pregunta a AniList y una búsqueda por los géneros que más lo caracterizan, `strict=True` |
 
 **«Temporadas y relacionados»**:
 
@@ -738,7 +739,7 @@ biblioteca: Y», en ámbar, con el botón «Actualizar a Z»— solo sale si tu 
 `anime_info` / `provider_id` son del proveedor que sirvió la ficha;
 `persistence_anime_id` / `persistence_poster_url` / `persistence_provider_id` salen de la **fila
 guardada** y **no cambian mientras la ficha está en pantalla**. Toda operación de BD y de póster usa
-las segundas, vía `__persistence_anime_info()`.
+las segundas, vía `__persistence_anime_info()`. ⚠️ La URL del póster es la excepción: hoy sale de la ficha, no de la fila (**C17**, [12 §4](12-deuda-tecnica-y-roadmap.md)).
 
 🔴 **Quien abra una ficha de algo que puede estar en la biblioteca tiene que pasar `anime_record=`.**
 Omitirlo hace que un solo clic en un estado cree una fila duplicada.
@@ -835,7 +836,8 @@ Detalle completo en [07-concurrencia-e-hilos.md](07-concurrencia-e-hilos.md).
 ## 11. Añadir una vista nueva
 
 1. Crear `gui/sidebarButtons/<vista>/<vista>.py` con la cabecera obligatoria.
-2. Darle su miembro en `DestinationKey` y sus textos e icono en la fuente de cada medio que la tenga.
+2. Darle su miembro en `DestinationKey`, su nombre en `MANGA_TITLES` y su icono en `_NAV` (`media_icons.py`), y sus textos e icono en
+   la fuente de cada medio que la tenga.
 3. Heredar de `utilsButtons.SidebarButton` e implementar `show_frame()`: leer de su **fuente** → calcular su **firma** → `page =
    main_window.show_view(self, firma)` → si `page` es `None`, terminar; si no, `ViewHeader` y los
    componentes **en `page`**, nunca en `content_frame` (§5, desde la 0.5.0). **No dibujes nada que ya
@@ -869,7 +871,7 @@ debajo, encogida y desplazada hasta el episodio que suena. «← Volver a la fic
 - Al retirarlo, la fila 0 **recupera su peso a mano**: la configuración de rejilla sobrevive a quitar
   sus widgets ([trampa 19](10-invariantes-y-trampas.md)).
 - **Cambiar de vista y cerrar la ventana cierran el reproductor**: `clear_frame()` llama primero a
-  `close_player()` y `WM_DELETE_WINDOW` también. Sin eso, mpv seguiría sonando debajo de otra vista.
+  `close_panel()` y `WM_DELETE_WINDOW` también. Sin eso, mpv seguiría sonando debajo de otra vista.
 
 Dentro de `player_frame`, columna 0 = **columna de información** (`minsize` 330) y columna 1 =
 `VideoPlayer`, a 24 px.
@@ -892,7 +894,7 @@ todo.
 - La fila del episodio en la lista de debajo lo acompaña: «▮ Reproduciendo · Desu», «↗ Abierto en el
   navegador», «Terminado» (`__playing_row_text`).
 
-### `VideoPlayer` — el 12.º componente
+### `VideoPlayer`
 
 ```python
 VideoPlayer(parent, on_error, on_started=None, on_end=None,

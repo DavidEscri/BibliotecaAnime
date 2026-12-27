@@ -21,7 +21,8 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 |---|---|
 | `src/gui/sidebarButtons/<vista>/__init__.py` | crear **vacío** |
 | `src/gui/sidebarButtons/<vista>/<vista>.py` | crear (plantilla en [08 §7.2](08-convenciones-y-estilo.md)) |
-| `src/gui/media_mode.py` | su miembro en `DestinationKey`, en el puesto en que sale en la barra |
+| `src/gui/media_mode.py` | su miembro en `DestinationKey`, en el puesto en que sale en la barra, **y su nombre en `MANGA_TITLES`** |
+| `src/gui/components/media_icons.py` | su icono en `_NAV`. 🔴 Estos dos, aunque la vista sea solo de anime: mientras se abre el modo manga, la barra recorre **todos** los `DestinationKey`, y al que le falte uno revienta con `KeyError` |
 | `src/gui/media_source.py` | sus textos en `MediaTexts` y, si pide algo nuevo, un método en `LibrarySource` o `CatalogSource`. Una biblioteca nueva da también `start_content()` y `check_news()`, para «Inicio» |
 | `src/gui/anime_source.py` y `src/gui/manga/manga_source.py` | sus textos, su icono y ese método, en cada medio que la tenga |
 | `src/gui/main_window.py` (`load_sidebar_buttons()`) y `src/gui/manga/manga_hub.py` (`build_context()`) | instanciarla en el `MediaContext`, con su contador si lo lleva |
@@ -157,16 +158,17 @@ aplica en un sitio y se olvida en el otro.
    )
    ```
 
-6. Arranca la app una vez (`python src/app.py`). La migración se aplica en `start()` y deja la copia de
+6. 🔴 **Primero, sobre una copia**, con el script de [09 §3b](09-verificacion-y-pruebas.md) y el checklist de abajo. Arrancar la app
+   (`python src/app.py`) ya migra **la biblioteca real** del usuario: la migración se aplica en `start()` y deja la copia de
    seguridad en `resources/DB/backups/`.
 
 **Checklist**
 
 - [ ] `PRAGMA table_info(ANIMES)` devuelve las columnas **en el mismo orden** que
       `AnimesPersistence.FIELDS`.
-- [ ] La consola muestra la línea `Migración: …` en el primer arranque y **nada** en el segundo
+- [ ] La consola muestra la línea `Migración: …` la primera vez y **nada** la segunda
       (idempotencia).
-- [ ] Existe la copia en `resources/DB/backups/`.
+- [ ] Existe la copia en la carpeta `backups/` de esa BD.
 - [ ] Probado sobre una **copia de la BD real con datos** (no solo una BD vacía) —
       `scratchpad/test_migraciones.py` de la sesión del 2026-07-30 es la plantilla.
 - [ ] **Recuento de filas antes = después**, y las columnas que no tocas **idénticas fila a fila**.
@@ -197,7 +199,8 @@ aplica en un sitio y se olvida en el otro.
 2. Añade los métodos de acceso en `AnimesPersistence`. **No reutilices `self.FIELDS`**: es la lista de
    columnas de `ANIMES`. Pasa a `query_sql` la lista de columnas de *esa* tabla — el emparejamiento es
    posicional (trampa 1).
-3. Arranca la app: `validate_db_integrity()` crea la tabla, también en BDs que ya tenían datos.
+3. Pruébalo **sobre una copia** ([09 §3b](09-verificacion-y-pruebas.md)): `validate_db_integrity()` crea la tabla, también en BDs que ya
+   tenían datos. Arrancar la app lo aplica a la biblioteca real.
 
 ✅ Verificado con una tabla `CONFIG` sobre una copia de la BD real: se crea sin tocar `ANIMES`, y queda
 usable para `insert_sql` / `query_sql`.
@@ -310,8 +313,10 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
    *(0.5.0)* En la ficha, rellena **`format`** y **`related`** si el sitio los da: `related` es una
    lista de `RelatedAnime` (`[]` si no tiene) y lo que no sea precuela, secuela o versión alternativa
    va como `OTHER` ([05 §1 y §3](05-proveedores-y-scraping.md)).
-   Si el sitio **no sabe** dar relaciones, déjalo en `None` y la ficha no enseñará la pestaña. Tres
-   piezas opcionales: sobrescribe **`get_anime_relations`** si la ficha completa cuesta más de una
+   Si el sitio **no sabe** dar relaciones, déjalo en `None` y la ficha no enseñará la pestaña.
+   *(0.6.0)* También **`mal_id`**, **`year`** y **`alt_titles`**, si los da: con ellos se encuentra su manga. Cuatro
+   piezas opcionales: sobrescribe **`can_combine`** si el sitio cruza géneros o no tiene alguno de los comunes, porque de ella
+   salen las fichas de «Te puede interesar»; sobrescribe **`get_anime_relations`** si la ficha completa cuesta más de una
    petición (los episodios aparte, como JKAnime); sobrescribe **`_genre_from_slug`** si traduces
    géneros, para que «Te puede interesar» pueda volver al catálogo común; y pon
    **`RELATIONS_CARRY_FORMAT = True`** si sus relacionados traen formato.
@@ -395,7 +400,7 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
 
 > ✅ **JKAnime (2026-08-06) es el recorrido completo de este playbook**, y el único que ha ejercitado
 > los pasos 5 (traducción de géneros) y 8 (posición en el fallback). Si vas a añadir MonosChinos2 o
-> TioAnime, lee antes [05 §3b](05-proveedores-y-scraping.md), con sus tres trampas.
+> TioAnime, lee antes [05 §3b](05-proveedores-y-scraping.md), con sus trampas.
 
 ---
 
@@ -417,7 +422,7 @@ Esto es para uno de **anime**. Uno de **manga** tiene otro contrato y otras regl
    hizo con `format` y `related` en la 0.5.0.
 2. `AnimeInfo` se construye en los tres proveedores (búscalo con `git grep -n "AnimeInfo(" -- src/`:
    hoy, además, `jkanime.__get_anime_page` y `__parse_directory_entry`) y en la GUI a partir de filas
-   guardadas (`open_saved_anime()` en `anime_window.py` y `start()` en `anime_source.py`). Comprueba también las **copias**:
+   guardadas (`open_saved_anime()` y `__repair_to_target_provider()` en `anime_window.py`, y `start()` en `anime_source.py`). Comprueba también las **copias**:
    `dataclasses.replace()` y `deepcopy` conservan el campo; una construcción a mano, no.
 3. Si debe persistirse, **no basta con el modelo**: hay que tocar `AnimeField`, `AnimeRecord`,
    `to_db_dict`, `from_db_dict` y `from_anime_info` — sigue §2. La migración de la BD ya
@@ -565,7 +570,7 @@ la barra diagonal del icono «sin conexión».
 ## §7 — Diagnosticar «no salen los animes recientes»
 
 **Síntoma**: la portada sale vacía. Al arrancar no hay ningún aviso emergente: «Inicio» dice «Sin conexión.» y deja
-reintentar. El `messagebox` solo sale al **cambiar de proveedor**.
+reintentar. El `messagebox` solo sale al **cambiar de proveedor** o al pulsar «Reintentar» en la propia portada.
 
 1. Mira la consola: los `print` del manager dicen quién falló y por qué
    ([05 §5](05-proveedores-y-scraping.md)).

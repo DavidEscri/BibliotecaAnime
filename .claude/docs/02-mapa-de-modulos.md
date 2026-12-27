@@ -264,7 +264,7 @@ Versión **0.9**.
 | `get_anime_info_with_provider(...)` | expone el `provider_id` que `call_with_fallback` ya devolvía y los wrappers tiraban |
 | `normalize_title(title)` *(static)* | minúsculas, sin tildes, resto a espacios |
 | `title_numbers(title)` *(class)* | los números del título, ordenados: dígitos de cada palabra («2nd» → 2) y romanos II-IX de `ROMAN_NUMERALS` (sin «i» ni «x») |
-| `title_similarity(a, b)` *(class)* | **el** parecido para decidir identidad: 1.0 si son iguales normalizados, **0.0 si sus números difieren**, si no `SequenceMatcher`. La usan `resolve_anime_in_provider()`, `find_saved_duplicate()` y `match_animes_from_search()` ([regla R19](10-invariantes-y-trampas.md), v0.4, 2026-10-26) |
+| `title_similarity(a, b, at_least=0.0)` *(class)* | **el** parecido para decidir identidad: 1.0 si son iguales normalizados, **0.0 si sus números difieren** o si no llega a `at_least`, si no `SequenceMatcher`. La usan `resolve_anime_in_provider()`, `find_saved_duplicate()`, `match_animes_from_search()`, `FranchiseService`, las reglas de `APIs/metadata/` y `MediaBridge` ([regla R19](10-invariantes-y-trampas.md), v0.4, 2026-10-26) |
 | `resolve_anime_in_provider(anime_info, provider_id, threshold=None)` | localiza el mismo anime en otro proveedor por título. **2 peticiones HTTP** → solo desde hilo secundario. Devuelve `None` antes que un falso positivo. ✅ **Vuelve a tener llamantes** desde el 2026-08-16: `open_saved_anime()` y el botón «Actualizar a …» |
 | `TITLE_MATCH_THRESHOLD = 0.75` | ✅ **calibrado el 2026-08-16** contra los 3 sitios reales; no ha necesitado moverse. ⚠️ Con las temporadas sí fallaba —«X» / «X 2nd Season» da 0.80—: lo separa `title_similarity()`, no el umbral |
 
@@ -287,12 +287,13 @@ clave/valor. Esquema y razonamiento: [04 §0](04-modelo-de-datos.md), [13](13-se
 | `UserSettingField` | enum columna + tipo SQLite, igual que `AnimeField` |
 | `UserSettingKey` | claves válidas. Añadir una preferencia es **un miembro aquí**, sin migración |
 | `UserSetting` | dataclass de una fila, con `from_db_dict()` |
-| `UserPersistence(ServiceDB)` | `start()`, `validate_db_integrity()`, `get_setting()`, `set_setting()` (upsert), `get_all_settings()`, `get_default_provider_id()`, `set_default_provider_id()`, y un par `get_*` / `set_*` por preferencia: plegado de la barra, últimos vistos, orden de Favoritos y orden de Pendientes (`get_pending_order()` / `set_pending_order()`) |
+| `UserPersistence(ServiceDB)` | `start()`, `validate_db_integrity()`, `get_setting()`, `set_setting()` (upsert), `get_all_settings()`, `get_default_provider_id()`, `set_default_provider_id()`, y un par `get_*` / `set_*` por preferencia: plegado de la barra, últimos vistos, orden de Favoritos y orden de Pendientes (`get_pending_order()` / `set_pending_order()`). `available` dice si la BD es usable |
 | `UserPersistenceSingleton` | `__new__` devuelve la instancia real |
 
 *(0.6.0)* Las del manga y las comunes a los dos medios: `last_media_mode`, `default_manga_provider`, los dos órdenes
 de manga, `reader_mode`, `reader_width`, `last_opened_media` y `returned_manga` ([13 §4](13-selector-de-proveedor.md)).
-`push_last_watched_id()` escribe también `last_opened_media`, en la misma transacción.
+`push_last_watched_id()` escribe también `last_opened_media`, en la misma transacción. *(0.7.0)* `seen_anime_episodes`, de
+`EpisodeNews`.
 
 **Dependencias**: `utils.db.sqlite` (`ServiceDB`, `TableSchema`), `utils.utils.get_resource_path`.
 **No** importa nada de `APIs/` ni de `gui/`.
@@ -498,8 +499,8 @@ Todo verificado ✅ sobre una copia de la BD → [04](04-modelo-de-datos.md).
 
 ## `src/utils/db/sqlite.py`
 
-**Responsabilidad**: capa mínima sobre `sqlite3` + **motor de migraciones de esquema**. Sin ORM, sin
-pool; transacciones solo en las migraciones.
+**Responsabilidad**: capa mínima sobre `sqlite3` + **motor de migraciones de esquema**. Sin ORM ni
+pool; transacciones en las migraciones y en `run_transaction()`.
 
 | Símbolo | Nota |
 |---|---|
@@ -511,7 +512,7 @@ pool; transacciones solo en las migraciones.
 | `SqlUtils.query_sql(sql, params, list_field) -> Tuple[bool, list]` | mapea **por posición** `columna[i] → list_field[i]` |
 | `SqlUtils.create_db(sql) -> bool` |  |
 | `SqlUtils.execute_transaction(statements) -> bool` | todo o nada, con `ROLLBACK`; usado por las migraciones |
-| `SqlUtils.run_transaction(statements) -> bool` | varias escrituras **con parámetros**, todo o nada |
+| `SqlUtils.run_transaction(statements, durable=True) -> bool` | varias escrituras **con parámetros**, todo o nada. La usan `MangasPersistence` y `UserPersistence`. `durable=False` no espera al disco: solo con la BD en modo WAL |
 | `SqlUtils.get_table_names()` | tablas de usuario (excluye `sqlite_%`) |
 | `SqlUtils.get_table_columns(table)` | `[(columna, tipo_declarado)]` en **orden físico** |
 | `SqlUtils.get_conn() -> Connection` | sin uso en el proyecto 📖 |
@@ -629,7 +630,7 @@ JKAnime (su ficha necesita cookies para el CSRF), AnimeFLV, el manager ni los re
 | `Theme` | Los tokens de color como tuplas `(claro, oscuro)`, los roles tipográficos y las familias. *(0.6.0)* `MANGA_ACCENT*`, `NAV_*`, `FAMILY_HEAVY`, `T_MEDIA` y `T_DAY`; un rol puede llevar un cuarto valor |
 | `Accent` | los tres colores del acento de un medio, que los componentes reciben en `accent=` |
 | `Theme.wrap_lines()` · `painted_font()` | en cuántas líneas cae un texto y con qué fuente se pinta de verdad: lo usa `SheetFlow` para **calcular** los altos |
-| `Theme.font(size, bold, mono)` | Construye —y cachea— un `CTkFont`. **Solo después de crear la raíz de Tk** |
+| `Theme.font(size, bold=False, mono=False, heavy=False, underline=False)` | Construye —y cachea— un `CTkFont`. **Solo después de crear la raíz de Tk** |
 | `Theme.ellipsize(texto, fuente, ancho, líneas)` | Recorta a N líneas midiendo con `font.measure()`. Ver [trampa 17](10-invariantes-y-trampas.md) |
 | `Theme.clear_font_cache()` | Solo hace falta si se destruye la raíz de Tk |
 | `Metrics` | Las medidas |
@@ -676,7 +677,7 @@ nunca una copia del fichero.
 | `status_pill.py` | `StatusPill` | fase 5 | Texto, colores y glifo de los 4 estados. `other_status()`, `icon()` |
 | `genre_chips.py` | `GenreChips` | fase 7 | Fichas de género. Con `can_combine=` no se mueven ni cambian de ancho, siempre queda una encendida y la ✕ y el + solo salen si pulsar quita o añade; es como las usa «Te puede interesar». Colocadas con `place()`, no con `grid()`, así que el componente **lleva a mano la cuenta del ancho** — y esa cuenta incluye lo que `CTkButton` reserva por dentro ([regla R10](10-invariantes-y-trampas.md)) |
 | `empty_state.py` | `EmptyState`, `glyph()`, `ICON_SIZE` | fase 9 | Icono, frase, pista y acción. Dibuja «nube tachada» y «lupa» con PIL |
-| `tab_bar.py` | `TabBar` | 0.5.0, fase 3 (2026-10-28) | Pestañas con contador opcional y herramientas a la derecha de la activa. `add_tab(key, texto, builder, count=None)`, `select(key)`, `selected`, `has_tab(key)`, `set_count(key, count)`, `on_change`. 🔴 **El cuerpo es perezoso**: `builder(body, tools)` se llama **la primera vez** que se abre la pestaña, y es lo que mantiene el coste de abrir la ficha. Las pestañas se dibujan en un solo lienzo, con la raya medio fuera ([trampa 31](10-invariantes-y-trampas.md)) |
+| `tab_bar.py` | `TabBar` | 0.5.0, fase 3 (2026-10-28) | Pestañas con contador opcional y herramientas a la derecha de la activa. `add_tab(key, texto, builder, count=None, before=None)`, `select(key)`, `selected`, `has_tab(key)`, `set_count(key, count)`, `on_change`. 🔴 **El cuerpo es perezoso**: `builder(body, tools)` se llama **la primera vez** que se abre la pestaña, y es lo que mantiene el coste de abrir la ficha. Las pestañas se dibujan en un solo lienzo, con la raya medio fuera ([trampa 31](10-invariantes-y-trampas.md)) |
 | `franchise_cards.py` | `SeasonLink`, `SeasonCarousel`, `CarouselItem`, `RelatedCard`, `RelatedGrid`, `ClickableCard`, `format_chip()` | 0.5.0, fase 3 | La franquicia en la ficha: enlace de temporada de la cabecera, carrusel de 5 con flechas de una en una, tarjetas de «otros» de 300 px mínimo y la ficha de formato con borde continuo, discontinuo (deducido) o punteado (pidiéndose), **dibujado con PIL**. `ClickableCard.bind_card()` ata clic y hover a todo el subárbol con el `bind` de Tk ([trampa 33](10-invariantes-y-trampas.md)). **No salen a la red**: los pósters los entrega la ficha con `set_poster()` |
 | `video_player.py` | `VideoPlayer`, `PlayerControls`, `PlaybackState`, `player_icon()`, `load_mpv()`, `mpv_load_finished()`, `format_time()` | reproductor, fase 3 (2026-09-24) | **El único componente que no es solo de pintar**: incrusta mpv vía `wid`, recoge sus eventos con una cola y un sondeo, y crea dos `Toplevel` (barra flotante y deslizador de volumen). Constantes `POLL_MS`, `SEEK_STEP`, `IDLE_HIDE_MS`, `VOLUME_GRACE_MS`, `FOREGROUND_CHECK_MS`, `NETWORK_TIMEOUT_S`, `LOAD_TIMEOUT_S`, `END_TOLERANCE_S`. API completa en [06 §12](06-gui-y-vistas.md) |
 
@@ -684,7 +685,7 @@ nunca una copia del fichero.
 
 | Módulo | Qué es | La usan |
 |---|---|---|
-| `sheet_header.py` | `SheetHeader`: la cabecera de una ficha, con «← Volver a …» y el hueco del panel del otro medio (debajo, si no cabe al lado) | las dos fichas |
+| `sheet_header.py` | `SheetHeader`: la cabecera de una ficha, con «← Volver a …» y el hueco del panel del otro medio (debajo, si no cabe al lado) | las dos fichas, y `MainWindow` mientras llega la del otro medio |
 | `sheet_flow.py` | `SheetFlow`: reparte la información alrededor de la carátula ([06 §8](06-gui-y-vistas.md)) | las dos fichas |
 | `sheet_poster.py` | `SheetPoster`: la carátula; si no está en disco, la baja en un hilo | las dos fichas |
 | `sheet_text.py` | `SheetText` y `wrap_synopsis()`: título, línea de datos, sinopsis y géneros | las dos fichas |
@@ -692,14 +693,14 @@ nunca una copia del fichero.
 | `seen_bar.py` | `SeenBar`: la barra de vistos o leídos | las fichas, la columna del reproductor y el lector |
 | `recommendations_tab.py` | `RecommendationsTab` y `GenreOffer`: «Te puede interesar». No sabe de proveedores ni de AniList: qué géneros se proponen lo prepara `gui/genre_offers.py`, y qué se aparta, la ficha | las dos fichas |
 | `counterpart_panel.py` | `CounterpartPanel`: «El manga» / «El anime» | las dos fichas |
-| `media_icons.py` | iconos por medio, y la carátula de una obra o su relleno: `cover_or_placeholder()`. El relleno es el mismo en los dos medios, con el icono de cada uno | casi todas |
+| `media_icons.py` | iconos por medio, y la carátula de una obra o su relleno: `cover_or_placeholder()`. El relleno es el mismo en los dos medios, con el icono de cada uno | otros 15 componentes, «Inicio», las dos fichas, la fuente de manga y `MainWindow` |
 | `notice_card.py` | «Ha vuelto …», encima de «Leyendo» | «Viendo» / «Leyendo» |
 | `blurred_popup.py` · `pick_popup.py` · `reader_help.py` | una tarjeta sobre la ventana difuminada, y dos usos suyos | manga |
-| `canvas_board.py` | `CanvasBoard`: un lienzo con tarjetas que se pulsan y se encienden | las dos de abajo |
+| `canvas_board.py` | `CanvasBoard`: un lienzo con tarjetas que se pulsan y se encienden | `start_boards.py` y `release_section.py` |
 | `start_boards.py` | `ResumeBoard`, `NewsBoard` y `PendingBoard`: los tres bloques de «Inicio» ([14 §7](14-manga.md)) | «Inicio» |
 | `continue_panel.py` · `release_section.py` | la portada de manga | manga |
 | `chapter_list.py` | `ChapterList`: la lista de capítulos, en un lienzo | manga |
-| `painted_frame.py` | `PaintedFrame`: la base de lo que se dibuja en vez de llenarse de widgets ([regla R33](10-invariantes-y-trampas.md)) | casi todas |
+| `painted_frame.py` | `PaintedFrame`: la base de lo que se dibuja en vez de llenarse de widgets ([regla R33](10-invariantes-y-trampas.md)) | otros 14 componentes: filas, celdas, tarjetas, pestañas, barras y la barra lateral |
 | `episode_row.py` · `poster_cell.py` · `text_line.py` | `EpisodeRow`, la celda de `PosterGrid` y una línea con trozos de distinta letra | la ficha de anime, las rejillas y las dos fichas |
 | `cover_motion.py` | `zoomed()`, `zoom_label()`, `fade_label()`, `flattened()` e `image_for()`: cómo crece y cómo aparece una carátula ([regla R35](10-invariantes-y-trampas.md)) | las rejillas, «Inicio», las fichas y la franquicia |
 | `row_cascade.py` | `RowCascade`: la lista de `AnimeRow`, con solo las que se ven ([regla R34](10-invariantes-y-trampas.md)) | «Viendo» y «Pendientes» |
@@ -715,7 +716,7 @@ Las de manga, explicadas en [14](14-manga.md).
 | `PosterGrid` | Nuevos, Favoritos, Finalizados, Buscar y `RecommendationsTab` |
 | `Pager` | Nuevos, Favoritos, Finalizados, Buscar |
 | `AnimeRow` | Viendo, Pendientes |
-| `StatusPill` | las cuatro vistas de estado, `PosterGrid`, `StatusButtons`, `franchise_cards`, `RecommendationsTab` y la ficha de anime; las dos fuentes toman de él los nombres |
+| `StatusPill` | las cuatro vistas de estado, `PosterGrid`, `StatusButtons`, `franchise_cards`, `RecommendationsTab`, la ficha de anime y `bridge_sides.py`; `anime_source.py` toma de él los nombres, y el manga tiene los suyos |
 | `EmptyState` | «Inicio», las 6 vistas, la portada y la ficha de manga, y `MainWindow` |
 | `Sidebar` | `MainWindow` |
 | `SidePanel` · `ResumeBand` | «Viendo» · «Nuevos lanzamientos» |
@@ -725,7 +726,7 @@ Las de manga, explicadas en [14](14-manga.md).
 | `TabBar`, `franchise_cards` | las dos fichas |
 
 **Efectos secundarios**: las rejillas, las filas, los paneles y los tableros **leen del disco** los JPG cacheados, por la ruta
-que ya trae el `LibraryItem` (`cover_or_placeholder()`, en `media_icons.py`). A la red solo sale `sheet_poster.py`, y en un hilo. `rating_stars.py`, `status_pill.py` y `empty_state.py` **dibujan con PIL** en tiempo de
+que ya trae el `LibraryItem` (`cover_or_placeholder()`, en `media_icons.py`). A la red solo salen `sheet_poster.py`, en un hilo, y `page_pipeline.py`, en los suyos. `rating_stars.py`, `status_pill.py` y `empty_state.py` **dibujan con PIL** en tiempo de
 ejecución y cachean **el dibujo**, no el `CTkImage`: cada llamada da uno nuevo, que muere con su
 widget ([regla R16](10-invariantes-y-trampas.md)). Igual `video_player.py` con `player_icon()` y el aro.
 
@@ -776,10 +777,10 @@ siendo de ese proveedor.
 
 | Módulo | API | Qué es |
 |---|---|---|
-| `gui/library_item.py` | `LibraryItem`, `Progress`, `ReadingPlace`, `ResumeItem`, `NewsItem`, `StartContent`, `sort_pending()`, `statuses_of()` | Una obra guardada **lista para pintar**, con sus frases hechas. Lo único que conocen las vistas y los componentes |
+| `gui/library_item.py` | `LibraryItem`, `Progress`, `ReadingPlace`, `ResumeItem`, `NewsItem`, `StartContent`, `sort_pending()`, `news_caption()`, `statuses_of()` | Una obra guardada **lista para pintar**, con sus frases hechas. Lo único que conocen las vistas y los componentes |
 | `gui/media_source.py` | `MediaFace`, `LibrarySource`, `CatalogSource`, `MediaTexts`, `EmptyTexts`, `CatalogItem`, `HomeState`, `SearchRequest`, `SearchPage`, `LibraryNotice` | El contrato: lo que una vista puede pedir a su medio |
 | `gui/anime_source.py` | `AnimeLibrarySource`, `AnimeCatalogSource`, `resume_progress()`, `match_animes_from_search()` | El contrato, para el anime. `resume_progress()` es el **único** sitio donde se calcula por dónde ibas |
-| `gui/media_mode.py` | `MANGA_ENABLED`, `DestinationKey`, `MediaContext`, `is_manga_known()` | El interruptor y lo que la barra necesita de cada medio. No importa nada del manga |
+| `gui/media_mode.py` | `MANGA_ENABLED`, `DestinationKey`, `MediaContext`, `has_mangas()`, `is_manga_known()` | El interruptor y lo que la barra necesita de cada medio. No importa nada del manga |
 | `gui/provider_queue.py` | `ProviderQueue`, `ProviderTask` | La cola de los dos refrescos |
 | `gui/sheet_history.py` | `SheetVisit`, `BackLink` | De qué ficha se viene y cómo se vuelve a ella, también al otro medio |
 | `gui/genre_offers.py` | `offer_from_site()`, `offer_from_work()` | Los géneros que propone «Te puede interesar» |
@@ -840,7 +841,7 @@ lo que llegue tarde.
 | Pieza | Qué hace |
 |---|---|
 | `ViewPage(frame, signature)` | *dataclass*: el marco de una vista y la firma de lo que tiene pintado. Viven toda la sesión en `__view_pages` |
-| `clear_frame()` | cierra el reproductor, **esconde** (`grid_remove`) las páginas y **destruye** lo demás, que es la ficha |
+| `clear_frame()` | cierra el panel abierto, **esconde** (`grid_remove`) las páginas y **destruye** lo demás, que es la ficha |
 | `show_view(vista, firma) -> CTkFrame \| None` | `clear_frame()` + vuelve a colocar la página de la vista; `None` si la firma coincide (reutilizar) o la página **vacía** para construir. Guarda `deepcopy(firma)` ([trampa 37](10-invariantes-y-trampas.md)), entra siempre arriba y mide la página recién creada ([trampa 35](10-invariantes-y-trampas.md)) |
 
 Flujo en [03 §18](03-flujos-de-ejecucion.md).
@@ -848,7 +849,7 @@ Flujo en [03 §18](03-flujos-de-ejecucion.md).
 | Método | Nota |
 |---|---|
 | `__init__` | registra proveedores, **captura el predeterminado del registro** **antes** de aplicar la preferencia guardada, arranca `UserPersistence` de forma síncrona, `load_sidebar_buttons()`, `__open_libraries()` |
-| `clear_frame()` | **cierra antes el reproductor** (`close_player()`); desde el 2026-10-28 esconde las páginas de las vistas y destruye el resto (ver arriba) |
+| `clear_frame()` | **cierra antes el panel que haya** (`close_panel()`), sea el reproductor o el lector; desde el 2026-10-28 esconde las páginas de las vistas y destruye el resto (ver arriba) |
 | `show_player_frame(dueño)` | `player_frame` a la fila 0 y `content_frame` a la fila 1. Si otro dueño tenía el panel, se le cierra |
 | `close_panel()` | cierra el panel abierto, el que sea, y devuelve la columna entera a `content_frame`, **reponiendo el peso** de la fila 0 |
 | `show_reader_frame(dueño)` | *(0.6.0)* el segundo panel, el del lector: **tapa** la vista en vez de encogerla. Los dos son `_Panel`; `enter_panel_fullscreen()` y `exit_panel_fullscreen()` valen para ambos |
@@ -857,7 +858,7 @@ Flujo en [03 §18](03-flujos-de-ejecucion.md).
 | `reload_shown_view()` | *(0.8.1)* relee la vista que se ve, tras mudar una fila de proveedor desde una ficha que ya no está |
 | `fill_manga_panel(panel, …)` · `__open_manga()` | *(0.6.0)* las dos puertas a `gui.manga` ([01 I12](01-arquitectura.md)) |
 | `is_view_shown(vista)` · `keep_view_signature(vista, firma)` | *(0.6.0)* si esa página es la que se ve; y anotar que la vista se ha repintado sola |
-| `close_player()` | llama al `close_player()` del dueño y retira el panel. Sin efecto si no hay |
+| `close_player()` | lo mismo que `close_panel()`, que llama al cierre del dueño y retira el panel. Sin efecto si no hay |
 | `enter_player_fullscreen()` / `exit_player_fullscreen()` / `is_player_fullscreen()` | pantalla completa **manual** en el monitor de la ventana ([trampa 28](10-invariantes-y-trampas.md)) |
 | `__monitor_rect()` | `MonitorFromWindow` + `GetMonitorInfoW` por `ctypes`; si falla, la pantalla principal |
 | `__bind_window_configure()` | *(2026-10-27, B17)* ata el `<Configure>` de la raíz con un script Tcl que descarta los de los demás widgets **antes** de llegar a Python (`"%W" eq "."`), y dentro llama al `_update_dimensions_event` de CTk —al que sustituye— y a `__on_window_configure()` |
@@ -951,7 +952,7 @@ La clase maneja **dos identidades del mismo anime** (**[trampa 13](10-invariante
 |---|---|
 | `anime_info` | identidad de **visualización**: la del proveedor que sirvió la ficha |
 | `provider_id` | quién sirvió lo que se está viendo; es lo que muestra la etiqueta y lo que se pasa con `strict=True` a `get_anime_episode_servers` |
-| `persistence_anime_id`, `persistence_poster_url`, `persistence_provider_id` | identidad de **persistencia**: la de la fila guardada. **No cambia mientras la ficha está en pantalla** |
+| `persistence_anime_id`, `persistence_poster_url`, `persistence_provider_id` | identidad de **persistencia**: la de la fila guardada. **No cambia mientras la ficha está en pantalla**. ⚠️ La URL del póster es la excepción: hoy sale de la ficha, no de la fila (**C17**, [12 §4](12-deuda-tecnica-y-roadmap.md)) |
 | `__is_saved`, `__saved_provider_id` | si hay fila en `ANIMES` y de quién es. Son datos **distintos**: una fila anterior a la columna está guardada y no declara proveedor |
 
 | Método | Nota |

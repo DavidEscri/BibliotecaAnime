@@ -152,7 +152,7 @@ Lo compensa [D4](#d4--el-selector-de-la-ficha-es-stricttrue-y-de-ámbito-local):
 >
 > - `get_anime_episode_servers` sigue llamándose con `provider_id=self.provider_id, strict=True`
 >   (`anime_window.py`): los servidores tienen que ser los del proveedor que sirvió **esta** ficha, no
->   los de un fallback silencioso. Y `__toggle_servers_frame` sigue avisando si no hay ninguno.
+>   los de un fallback silencioso. Y si no hay ninguno, `__show_servers` lo dice en el hueco del episodio.
 > - La etiqueta muestra **quién sirvió realmente** la ficha, no el predeterminado. Es lo único que hace
 >   visible el fallback de [D3](#d3--la-preferencia-global-fija-el-predeterminado-del-manager-con-fallback-activo), y por eso no se borró junto con el desplegable.
 >
@@ -177,7 +177,7 @@ configuración global.
 | | Qué es | De dónde sale | Para qué se usa |
 |---|---|---|---|
 | **Visualización** | `self.anime_info` + `self.provider_id` | El proveedor que **sirvió** esta ficha | Título, sinopsis, géneros, lista de episodios, servidores |
-| **Persistencia** | `self.persistence_anime_id` + `persistence_poster_url` + `persistence_provider_id` | La **fila guardada**, y nunca cambia mientras la ficha está en pantalla | **Todas** las operaciones de BD y **todos** los ficheros de póster |
+| **Persistencia** | `self.persistence_anime_id` + `persistence_poster_url` + `persistence_provider_id` | La **fila guardada**, y nunca cambia mientras la ficha está en pantalla. ⚠️ La URL del póster es la excepción: hoy sale de la ficha, no de la fila (**C17**, [12 §4](12-deuda-tecnica-y-roadmap.md)) | **Todas** las operaciones de BD y **todos** los ficheros de póster |
 
 Al cambiar de proveedor se sustituye la primera y **se congela la segunda**. Así:
 
@@ -253,9 +253,9 @@ que se suponía.
 | `open_saved_anime()` (`anime_window.py`) | Abrir un anime guardado cuando el desplegable está desviado: el slug guardado no vale en el proveedor elegido |
 | `__repair_to_target_provider()` (`anime_window.py`) | Localizar el anime en el proveedor destino antes de migrar la fila |
 
-Los dos construyen la referencia **a mano** (`AnimeInfo(id=…, title=…, poster=…)`), sin
-`provider_id`: es el único `AnimeInfo` del sistema que no pasa por el manager, y por eso su
-`provider_id` es `None` ([04 §1b](04-modelo-de-datos.md)).
+Los dos construyen la referencia **a mano** (`AnimeInfo(id=…, title=…, poster=…)`), sin pasar por el manager, y por eso su
+`provider_id` es `None` ([04 §1b](04-modelo-de-datos.md)). El otro que se construye a mano, el de `AnimeLibrarySource.start()`, lleva
+el de la fila.
 
 ⚠️ **Si no lo encuentra, no se bloquea al usuario**: `open_saved_anime()` sigue por la vía normal y la
 ficha dirá quién la sirvió de verdad; el botón de migrar avisa con un `showinfo` y deja el anime como
@@ -626,7 +626,7 @@ conserva el **fallback**) no cambia.
 
 | Icono | Significado |
 |---|---|
-| 📌 **azul** (`fijado_light/dark.png`) | Lo que estás usando **es** tu predeterminado |
+| 📌 **azul** (`fijado_light/dark.png`); en el manga, teñido con su acento | Lo que estás usando **es** tu predeterminado |
 | 📌 **gris** (`no_fijado_light/dark.png`) | Te has desviado **solo para esta sesión** |
 
 ⚠️ Los iconos se generaron con PIL (script en el scratchpad de la sesión, no en el repo) y se dibujan

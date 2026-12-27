@@ -56,7 +56,8 @@ Tabla única `ANIMES` en `resources/DB/DB_Animes.db`, creada en el primer arranq
   estados y la calificación; sobrescribe título, póster, sinopsis, géneros y episodios. **Se niega a migrar si el
   `anime_id` destino ya lo ocupa otra fila**: no hay `UNIQUE` en la tabla, así que el `UPDATE` pasaría
   sin error y dejaría dos filas del mismo anime ([trampa 15](10-invariantes-y-trampas.md)).
-- `sqlite.py` es una capa mínima: `SqlUtils` abre y cierra una conexión por operación (sin pool), captura las
+- `sqlite.py` es una capa mínima: `SqlUtils` abre y cierra una conexión por operación (sin pool; `DB_Mangas.db` es la
+  excepción, con una abierta y en modo WAL, [14 §3.5](14-manga.md)), captura las
   excepciones y devuelve `bool`. Los errores se imprimen, no se lanzan. `query_sql` recibe la lista de campos y
   devuelve `List[Dict]` mapeando posición → nombre de columna, así que **el orden de `FIELDS` debe coincidir con el
   orden de las columnas de la tabla**.

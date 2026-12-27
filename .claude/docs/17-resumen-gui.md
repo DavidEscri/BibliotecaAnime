@@ -118,8 +118,8 @@ escritura tiene que acordarse de nada. Se conservan el buscador y la página del
 arriba. ✅ Volver a una vista cuesta **37-136 ms** (eran 226-466). La firma se guarda como **copia**
 ([trampa 37](10-invariantes-y-trampas.md)). Detalle en [`docs/06 §5`](06-gui-y-vistas.md) y
 [`docs/03 §18`](03-flujos-de-ejecucion.md).
-Para una vista nueva: heredar de `SidebarButton`, implementar `show_frame()` con su firma, darle su `DestinationKey`,
-registrarla en `load_sidebar_buttons()` **y declararla en `hiddenimports` del `.spec`**
+Para una vista nueva: heredar de `SidebarButton`, implementar `show_frame()` con su firma, darle su `DestinationKey`
+(y su título en `MANGA_TITLES` y su icono en `_NAV`, o la barra revienta con `KeyError`), registrarla en `load_sidebar_buttons()` **y declararla en `hiddenimports` del `.spec`**
 ([`docs/11 §1`](11-playbooks.md)).
 
 ⚠️ **`clear_frame()` destruye los hijos, no la configuración de rejilla del `content_frame`.** Los
@@ -190,7 +190,7 @@ emisión** mentía en la banda «Retomar», en las barras de «Viendo» y en la 
 ([regla R9](10-invariantes-y-trampas.md)). Lo arregla **`EpisodeRefresher`**
 (`gui/episode_refresher.py`), un servicio sin interfaz que vive en `MainWindow.episode_refresher`:
 
-- **Cuándo**: «Inicio» encola «Viendo» + «Pendientes» **cuando ha contestado la primera portada**,
+- **Cuándo**: «Inicio» encola «Viendo» + «Pendientes» **cuando ha contestado la primera portada** y cada vez que se vuelve a ella,
   y la banda, «Viendo» y «Pendientes» piden las suyas **con prioridad** al entrar. Cada fila se
   comprueba **una vez cada 30 min** (`FRESH_FOR_S`), así que cambiar de vista no repite peticiones.
 - **Cómo** (`gui/provider_queue.py`, compartido con el del manga): **un hilo por proveedor**, una petición detrás de otra dentro de cada sitio. Un
@@ -293,8 +293,8 @@ decide por coordenadas, y `EpisodeRow.__hovered` es un atributo **de clase**, as
 ⚠️ Maneja **dos identidades del mismo anime** y confundirlas duplica filas en la biblioteca del usuario:
 `anime_info` / `provider_id` son las del proveedor que sirvió la ficha, mientras que
 `persistence_anime_id` / `persistence_poster_url` / `persistence_provider_id` salen de la **fila
-guardada** y **no cambian mientras la ficha está en pantalla**. Toda operación de BD y de póster usa las
-segundas, vía `__persistence_anime_info()`. Es la [trampa 13](10-invariantes-y-trampas.md).
+guardada** y **no cambian mientras la ficha está en pantalla** (la URL del póster, hoy, sale de la ficha: **C17**). Toda
+operación de BD y de póster usa las segundas, vía `__persistence_anime_info()`. Es la [trampa 13](10-invariantes-y-trampas.md).
 
 🔴 **Quien abra una ficha de algo que puede estar en la biblioteca tiene que pasar `anime_record=`** al
 constructor. Omitirlo reintrodujo el bug durante la fase 4 del 2026-08-16: con el desplegable desviado,
@@ -308,8 +308,8 @@ distinto en cada sitio y la comprobación por `anime_id` no lo detecta.
 🔴 **Dos temporadas no son el mismo anime, aunque como texto lo parezcan** (2026-10-26). «Kusuriya no
 Hitorigoto 3rd Season» y «… 2nd Season» se parecen **0,939**: con solo el umbral, la 3.ª heredaba en
 «Buscar» el sello y **la fila** de la 2.ª, y marcarla «Pendiente» sacaba a la 2.ª de «Viendo». Toda
-decisión de identidad por título —`find_saved_duplicate()`, `match_animes_from_search()` y
-`resolve_anime_in_provider()`— pasa por **`AnimeProviderManager.title_similarity()`**, que da 0 si
+decisión de identidad por título —`find_saved_duplicate()`, `match_animes_from_search()`,
+`resolve_anime_in_provider()`, `FranchiseService`…— pasa por **`AnimeProviderManager.title_similarity()`**, que da 0 si
 los números del título no coinciden («2nd», «Season 2» y «II» cuentan igual). `filter_items_by_title()`
 no la usa a propósito: buscar «kusuriya» tiene que devolver las tres
 ([regla R19](10-invariantes-y-trampas.md)).

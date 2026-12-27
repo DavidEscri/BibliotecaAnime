@@ -51,16 +51,17 @@ Claves declaradas en `UserSettingKey`:
 | `seen_anime_episodes` | JSON: el último episodio que se conocía de cada anime que se sigue ([14 §7.4](14-manga.md)) | ✅ en uso (0.7.0) |
 
 > ⚠️ **Frontera enum ↔ texto.** Desde el 2026-08-16 el proveedor es un enum (`AnimeProviderId`, §1b) en
-> todo el código, y solo se convierte a texto en **dos** sitios, los dos de persistencia:
+> todo el código, y solo se convierte a texto en **tres** sitios, los tres de persistencia:
 >
 > | Frontera | Ida | Vuelta |
 > |---|---|---|
 > | `USER_SETTINGS.default_anime_provider` | `main_window.py` (`.value` al guardar el pin) | `main_window.py` (`AnimeProviderId(saved_value)`) |
 > | `ANIMES.provider_id` | `AnimeRecord.to_db_dict` (`animesPersistence.py`) | `AnimeRecord._provider_id_from_db` |
+> | `MEDIA_LINKS.anime_provider_id`, en `DB_Mangas.db` *(0.6.0)* | `MediaLink.to_db_dict` (`manga_records.py`) | `MediaLink.from_db_dict` |
 >
-> Las dos vueltas toleran basura: un valor que ya no corresponde a ningún miembro del enum se ignora
+> Las tres vueltas toleran basura: un valor que ya no corresponde a ningún miembro del enum se ignora
 > con un aviso por consola (preferencia obsoleta → se usa el predeterminado del registro; fila con
-> proveedor desconocido → se trata como si no tuviera). **Nunca lanzan**: un proveedor retirado del
+> proveedor desconocido → se trata como si no tuviera; cruce con uno desconocido → no se lee). **Nunca lanzan**: un proveedor retirado del
 > código no puede impedir arrancar ni leer la biblioteca. ✅ Verificado con valores inventados.
 
 `set_setting()` hace **upsert** (`INSERT … ON CONFLICT(setting_key) DO UPDATE`), así que la primera
@@ -90,10 +91,12 @@ Razonamiento de por qué es una BD aparte y no una tabla de `DB_Animes.db`:
 | `synopsis: Optional[str]` | `synopsis: Optional[str]` | |
 | `genres: Optional[List[str]]` | `genres: List[str]` (default `[]`) | `None` vs `[]` |
 | **`episodes: Optional[List[EpisodeInfo]]`** | **`episodes: List[int]`** | ⚠️ **objetos vs enteros** |
-| **`provider_id: Optional[AnimeProviderId]`** | **`provider_id: Optional[AnimeProviderId]`** | el **único** campo con el mismo nombre y el mismo tipo en los dos |
+| **`provider_id: Optional[AnimeProviderId]`** | **`provider_id: Optional[AnimeProviderId]`** | mismo nombre y mismo tipo en los dos |
 | — | `watched_episodes: Set[int]` | solo en BD |
 | — | `last_watched_episode: int` | solo en BD |
 | — | `is_favourite/is_watching/is_finished/is_pending: bool` | solo en BD |
+| — | `rating: Optional[int]` | solo en BD (§3b) |
+| `format`, `related`, `mal_id`, `year`, `alt_titles` | — | no se persisten (§1c) |
 
 ### Cheatsheet
 
@@ -211,8 +214,7 @@ cambie:
 | `format: Optional[AnimeFormat]` | el formato, o `None` si no se reconoce | la ficha de AnimeAV1 (`category.malId`) y de JKAnime (`li[rel='tipo']`, o el «Tipo» de la ficha nueva) |
 | `related: Optional[List[RelatedAnime]]` | 🔴 **`[]` = no tiene relacionados · `None` = el proveedor no sabe** | en la ficha, AnimeAV1 da **siempre** lista; JKAnime, solo con la ficha antigua: la nueva no trae relacionados y da `None` ([05 §3b](05-proveedores-y-scraping.md)). AnimeFLV y **todos los listados**, `None` |
 
-La interfaz distingue los dos vacíos: sin relacionados, la pestaña no aparece; con `None` tampoco,
-pero además el servicio de franquicia ni lo intenta.
+La interfaz, hoy, no distingue los dos vacíos: con cualquiera de ellos la pestaña no aparece, y nada pide la franquicia.
 
 **Y tres más en la 0.6.0**, para encontrar su manga. Tampoco se persisten:
 
@@ -625,4 +627,4 @@ estados; el destino ocupado devuelve `False` sin tocar nada. ✅ Y **en producci
 📖 `SELECT *` sin filtro. Existe para la detección de duplicados por título
 (`find_saved_duplicate`, `anime_window.py`), que necesita ver **también** las filas sin ningún
 estado activo: siguen ocupando una fila, y si no se miran se acaba creando un duplicado de algo que ya
-está. Es la única consulta de la clase que no filtra por estado ni por id.
+está. La usan también los sellos y la firma de «Buscar», y el puente con el manga. Es la única consulta de la clase que no filtra por estado ni por id.

@@ -61,9 +61,9 @@ el resto va en minúscula. Al añadir un módulo, **copia el `__subsystem__` de 
 | Textos de UI | **español con tildes** (`"Buscar un anime…"`, `"Pidiendo los estrenos…"`) |
 | Mensajes de `print` | **español con tildes** |
 
-**Excepción deliberada**: los miembros de `AnimeGenreFilter` y `AnimeOrderFilter` van en **español
+**Excepción deliberada**: los miembros de `AnimeGenreFilter`, `MangaGenre` y `AnimeOrderFilter` van en **español
 con tildes** (`ACCIÓN`, `CIENCIA_FICCIÓN`, `ALFABÉTICAMENTE`) porque son vocabulario de dominio; su
-*valor* es el slug ASCII (`"accion"`). 📖 `models.py`.
+*valor* es el slug ASCII (`"accion"`). 📖 `models.py` y `manga_models.py`.
 
 ---
 

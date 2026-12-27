@@ -20,7 +20,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 | # | Dónde | Qué hace | ¿Vuelve con `after`? |
 |---|---|---|---|
-| 1 | `MainWindow.__reload_recent_animes` | recargar la portada al cambiar de proveedor. Con generación | ✅ |
+| 1 | `MainWindow.__reload_recent_animes` | pedir la portada: la primera vez, al reintentar y al cambiar de proveedor. Con generación | ✅ |
 | 2 | `MainWindow.__on_recent_animes_reloaded` | precargar las fichas tras la recarga | — |
 | 3 | `MainWindow.__open_libraries` | el arranque: leer la biblioteca, y abrir la de manga si hace falta. **Sin red** | ✅, insistiendo |
 | 4 | `EpisodeNews` | guardar hasta qué episodio se conocía cada anime. **Sin `daemon`** | — |
@@ -56,7 +56,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 Más **un `ThreadPoolExecutor(max_workers=8)`** para pósters:
 
-`utils.download_animes_poster`.
+`utils.download_animes_poster`. El manga tiene el suyo, de 4, en `CoverStore` ([14 §4.9](14-manga.md)).
 
 ### 1b. El hilo que no es nuestro: eventos de mpv 🆕 *(2026-10-20)*
 
@@ -300,15 +300,16 @@ Tkinter **no es thread-safe**. En el hilo daemon van solo la BD, la red y el dis
 usuario cambiaba de vista con el hilo en vuelo, el `content_frame` ya se había vaciado y la ficha se
 pintaba **encima de la vista nueva**.
 
-**Ahora**: los **cuatro** puntos que abren una ficha construyen el viewer en el hilo de Tkinter, vía
-`after(0, …)`, y **todos** comprueban `main_window.winfo_exists()` antes de tocar nada; los tres primeros, dentro de
-`claim_sheet()` ([regla R32](10-invariantes-y-trampas.md)):
+**Ahora**: los **cinco** puntos que piden una ficha a la red construyen el viewer en el hilo de Tkinter, vía
+`after(0, …)`, y **todos** la reclaman antes con `claim_sheet()`, que mira también si la ventana existe
+([regla R32](10-invariantes-y-trampas.md)):
 
 | Punto de entrada | Dónde |
 |---|---|
 | `AnimeCatalogSource.__load_and_show()` (la portada y «Buscar») | `anime_source.py` |
 | `open_saved_anime()` (las 4 vistas de estado) | `anime_window.py` |
 | `open_found_anime()` (desde la ficha de un manga) | `anime_window.py` |
+| `__open_related()`, si el relacionado no está guardado | `anime_window.py` |
 | `__confirm_and_migrate()`, que reconstruye tras migrar | `anime_window.py` |
 
 > 🔴 **No fue una mejora cosmética: era un crash reproducible.** Construir la ficha desde el hilo
@@ -374,7 +375,7 @@ Si hace falta una medida recién creada, `update_idletasks()` antes de leerla, c
   bucle único de las animaciones ([regla R35](10-invariantes-y-trampas.md)).
 
 > **Los temporizadores del reproductor se cancelan al cerrarlo** (`VideoPlayer.close()` pasa
-> `after_cancel` a sus cuatro trabajos), y los que repintan comprueban `winfo_exists()` antes de tocar
+> `after_cancel` a todos), y los que repintan comprueban `winfo_exists()` antes de tocar
 > nada. Sin eso, un `after` encolado tocaría un widget ya destruido al cambiar de vista.
 
 > ✅ **El patrón ha dejado de ser la excepción.** En 2026-08-07 había **un** sitio que devolvía trabajo
@@ -384,7 +385,6 @@ Si hace falta una medida recién creada, `update_idletasks()` antes de leerla, c
 > def _volver(resultado):          # ya en el hilo de Tkinter
 >     if not main_window.winfo_exists():
 >         return                    # la ventana pudo cerrarse mientras tanto
->     main_window.configure(cursor="")   # restaurar ANTES de cualquier salida
 >     ...                           # aquí, y solo aquí, se tocan widgets
 >
 > def _trabajo():                   # hilo daemon: red y BD, cero widgets
@@ -393,7 +393,11 @@ Si hace falta una medida recién creada, `update_idletasks()` antes de leerla, c
 > start_thread(_trabajo)
 > ```
 >
-> Dos detalles que se olvidan y hacen daño: **restaurar el cursor en todas las salidas**, incluida la
+> 🔴 **Para abrir una ficha no basta**: el cursor de espera y descartar lo que ya no se quiere los llevan `await_sheet()` y
+> `claim_sheet()` ([regla R32](10-invariantes-y-trampas.md)). No toques el cursor a mano: borrarías el de otra ficha que se
+> está esperando.
+>
+> Dos detalles que se olvidan y hacen daño: **reclamar en todas las salidas**, incluida la
 > de error, y usar **`update_idletasks()`** en vez de `update()` antes de lanzar el hilo — `update()`
 > atiende eventos de usuario, así que un segundo clic puede reentrar y lanzar un segundo hilo.
 
@@ -410,4 +414,5 @@ lector **guarda la página**. Después se cierra `DB_Mangas.db`, que junta sus t
   en disco. ⚠️ No verificado.
 - No hay `commit` pendiente que perder: `SqlUtils` hace `commit()` y `close()` en cada operación
   (`sqlite.py`).
-- ✅ Verificado: arrancar la app y cerrarla **no modifica** `DB_Animes.db`.
+- Arrancar y cerrar **sí puede modificar** `DB_Animes.db`: desde la 0.7.0, el refresco de «Viendo» y «Pendientes» escribe
+  `episodes` cuando ha salido algo ([03 §11](03-flujos-de-ejecucion.md)).

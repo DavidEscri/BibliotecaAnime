@@ -267,7 +267,7 @@ Auditado punto por punto. Donde el código contradice a `CLAUDE.md`, **gana el c
 | B17 | **El `<Configure>` de la raíz pasaba a Python con el de cualquier widget** — por los *bindtags*, cada cambio de vista entraba **232 veces** en `__on_window_configure` para descartarlas todas con `event.widget is self`. ✅ Al medirlo salió que **CustomTkinter hace lo mismo**: `CTk` ata `_update_dimensions_event` a la raíz sin filtro, otras 232 veces, y cada una pregunta a Tk el ancho y el alto | 2026-10-27 | `MainWindow.__bind_window_configure()` (`main_window.py` v0.8) sustituye el `<Configure>` de la raíz por un script Tcl que compara `%W` con la raíz **antes** de llamar a Python, y dentro del filtro llama a los dos: al de CTk y al propio. Sigue atado a la raíz, así que el caso de cambiar solo el alto se conserva. ✅ En la app real: llamadas a Python por cambio de vista **464 → 0**; `_substitute` en «Favoritos» **947 → 151** llamadas; bajo `cProfile` eran **8-17 ms** por vista (1,5-1,9 %). ✅ Reproductor abierto y solo el alto de 910 a 650: el vídeo pasa de **511 a 381 px** y vuelve a 511, igual que antes; maximizar, restaurar y `geometry()` dejan las dimensiones de CTk iguales a las reales. ⚠️ **No se nota a ojo**: el tiempo de un cambio de vista queda dentro del ruido; lo que lo hace lento sigue siendo B13 |
 | B13 | **Cambiar de vista bloqueaba la interfaz 226-466 ms** —crear de nuevo los widgets de CustomTkinter de la vista entera en cada visita (rediagnosticada el 2026-10-21: ~70 % era `_tkinter.call`)— | 2026-10-28 | **Las vistas se conservan** (`main_window.py` v0.9, fase 5 del plan de la 0.5.0): cada una tiene **su página** en `content_frame`, que `clear_frame()` esconde con `grid_remove()`, y `show_view(vista, firma)` la reutiliza si la **firma de datos** —lo que la vista pinta, sacado de lo que ya lee al entrar— coincide; si no, la vacía y se construye como antes. Ningún camino de escritura tiene que invalidar nada ([03 §18](03-flujos-de-ejecucion.md)). De paso, la barra lateral solo repinta los ítems que cambian (23 ms por cambio de vista). ✅ Medido sobre copia, mediana de las vueltas 2-6 a 1440 × 910 (antes → después): Nuevos 299 → **87** · Favoritos 466 → **136** · Viendo 428 → **107** · Pendientes 333 → **92** · Finalizados 351 → **93** · Buscar 226 → **37** ms. ⚠️ **El objetivo de < 50 ms solo lo cumple Buscar**: lo que queda son ~12 ms de Python y el resto, Tk repintando los ~1 100 lienzos de la página ([trampa 34](10-invariantes-y-trampas.md)). El siguiente escalón sería **menos widgets por vista**, que es otra tarea. Coste: ~30 MB y ~1 100 ventanas de Tk más, **una vez**; ventanas, imágenes y comandos iguales de la vuelta 2 a la 10. La primera visita no cambia |
 
-> Los identificadores retirados (`A2`, `A4`, `A5`, `B1`, `B2`, `B5`, `B6`, `B7`, `B9`, `B12`, `B13`, `B16`, `B17`, `B19` y de `C1` a `C9`) **no se reutilizan**: otros
+> Los identificadores retirados —todos los `A`, los `B` y `C` tachados arriba o de esta tabla— **no se reutilizan**: otros
 > documentos los citan.
 
 ---
@@ -406,7 +406,8 @@ que la lista avanza.**
 5. ~~**La convivencia anime/manga**~~ — ✅ **hecha entre el 2026-12-21 y el 2026-12-24** (0.6.0), y «Inicio», el
    2026-12-25 (0.7.0).
 6. ~~**«Te puede interesar» por lo que caracteriza a la obra, y el orden de «Buscar»**~~ — ✅ **hechos el 2026-12-25** (0.8.0).
-   La **0.8.1**, del mismo día, son solo correcciones (§1), y la **0.8.2**, del 2026-12-26, rendimiento.
+   La **0.8.1**, del mismo día, son solo correcciones (B21, B22, B24 y B25, en [§4 → Resuelto](#-resuelto)), y la **0.8.2**, del
+   2026-12-26, rendimiento.
    No hay nada más ordenado por el usuario.
 
 > ~~**Selector de proveedor con preferencia persistida** (TODO #4)~~ — ✅ **hecho el 2026-07-30**
