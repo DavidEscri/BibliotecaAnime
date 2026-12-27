@@ -365,7 +365,8 @@ class RecommendationsTab:
         for item in self.__candidates[view:view + RECOMMENDATIONS_SHOWN]:
             poster_path = self.__find_cover(item)
             items.append(PosterItem(key=item.key, title=item.title, poster_path=poster_path,
-                                    badge=self.__status_text(item.status), badge_status=item.status))
+                                    badge=self.__status_text(item.status), badge_status=item.status,
+                                    is_adult=item.is_adult))
             if poster_path is None:
                 without_cover.append(item)
         self.__show_items(items)

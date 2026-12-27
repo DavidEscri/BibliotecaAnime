@@ -33,6 +33,8 @@ class SheetVisit:
     """
     title: str
     reopen: Callable[[List["SheetVisit"]], None]
+    #: Si es de una obra para adultos: al ocultarlas, no puede quedar ni el enlace.
+    is_adult: bool = False
 
 
 class BackLink(ctk.CTkButton):
@@ -57,6 +59,11 @@ class BackLink(ctk.CTkButton):
             text_color=accent.base,
             command=self.__go_back
         )
+
+    @property
+    def leads_to_adults(self) -> bool:
+        """:return: True si alguna de las fichas a las que se puede volver es de una obra para adultos."""
+        return any(visit.is_adult for visit in (*self.__previous, self.__visit))
 
     def __go_back(self) -> None:
         visit, previous = self.__visit, self.__previous

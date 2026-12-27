@@ -165,7 +165,7 @@ class _Side(ABC):
         others = [link for link in links if not (is_correcting and self._is_main(link))]
         if len(others) > (0 if is_correcting else 1):
             main_key = self._key_of(links[0]) if self._is_main(links[0]) and not is_correcting else None
-            rows = [PickRow(self._key_of(link), item.title, item.detail, item.cover_path, self._key_of(link) == main_key)
+            rows = [PickRow(self._key_of(link), item.title, item.detail, item.cover_path, self._key_of(link) == main_key, item.is_adult)
                     for link in others for item in (self._item(link),)]
             popup.show_rows(rows, "Los que cuentan la misma historia. También puedes buscar otro por su título.")
             self.__load_covers(others, self.__on_popup_cover)
@@ -314,7 +314,7 @@ class MangaSide(_Side):
     def _waiting_text(self) -> str:
         catalog, manager = self._hub.catalog, self._hub.provider_mgr
         is_first = any(map(catalog.is_unprepared, manager.list_providers()))
-        return "La primera vez tarda unos 20 segundos. Puedes seguir usando la ficha." if is_first else ""
+        return f"La primera vez tarda {catalog.first_wait_text()}. Puedes seguir usando la ficha." if is_first else ""
 
     def _links(self) -> List[MediaLink]:
         return self._bridge.mangas_of(self.__anime)
@@ -337,7 +337,8 @@ class MangaSide(_Side):
             self.__found = {work.key: work for work in works}
             index, source = self._hub.last_library, self._hub.catalog_source
             rows = [PickRow(work.key, work.infos[0].title, self.__detail_of(work),
-                            source.cover_of(work.infos, index.find(work.infos[0])[0])) for work in works]
+                            source.cover_of(work.infos, index.find(work.infos[0])[0]),
+                            is_adult=self._hub.is_marked_adult(work.infos)) for work in works]
             names = [self._hub.provider_mgr.get_provider_name(provider_id) for provider_id in state.waiting]
             status = plural(len(rows), "obra", "obras") if rows else "" if names else f"Ningún sitio tiene «{text}»."
             if names:
@@ -378,10 +379,13 @@ class MangaSide(_Side):
 
     def _item(self, link: MediaLink) -> Counterpart:
         record = self._bridge.record_of(link)
+        infos = [] if link.manga_provider_id is None else [MangaInfo(link.manga_id or "", link.title or "", "", provider_id=link.manga_provider_id)]
+        is_adult = self._hub.is_marked_adult(infos, record)
         if record is None:
-            return Counterpart(self._key_of(link), link.title or "", link.detail or "", self._cover_path(link), "Leer el manga")
+            return Counterpart(self._key_of(link), link.title or "", link.detail or "", self._cover_path(link), "Leer el manga", is_adult)
         detail, is_started = self.__progress(record)
-        return Counterpart(self._key_of(link), record.title, detail, self._cover_path(link), "Seguir leyendo" if is_started else "Leer el manga")
+        return Counterpart(self._key_of(link), record.title, detail, self._cover_path(link), "Seguir leyendo" if is_started else "Leer el manga",
+                           is_adult)
 
     def __progress(self, record: MangaRecord) -> Tuple[str, bool]:
         """:return: «Leyendo · capítulo 49 de 89», y si hay por dónde seguir."""

@@ -89,6 +89,7 @@ class MangaField(TableField):
     UPDATED_AT             = ("updated_at",             "VARCHAR(30)")
     ANILIST_STATUS         = ("anilist_status",         "VARCHAR(20)")
     ANILIST_CHECKED_AT     = ("anilist_checked_at",     "VARCHAR(30)")
+    IS_ADULT               = ("is_adult",               "BOOLEAN")
 
 
 class MangaLinkField(TableField):
@@ -133,6 +134,7 @@ class LatestField(TableField):
     FORMAT      = ("format",      "VARCHAR(20)")
     CHAPTERS    = ("chapters",    "JSON")
     SEEN_AT     = ("seen_at",     "VARCHAR(30)")
+    IS_ADULT    = ("is_adult",    "BOOLEAN")
 
 
 class MediaLinkField(TableField):
@@ -489,6 +491,8 @@ class MangaRecord:
     #: Lo que dice AniList de si ha acabado y cuándo se le preguntó: es un voto más, como el de un sitio.
     anilist_status:         Optional[PublicationStatus]  = None
     anilist_checked_at:     Optional[str]                = None
+    #: Si se guardó con el contenido para adultos a la vista y era de ello: deja de verse al ocultarlo.
+    is_adult:               bool                         = False
     id:                     Optional[int]                = None
     #: Sitio de last_read_key, si se ha abierto alguno.
     position:               Optional[ChapterProgress]    = None
@@ -511,7 +515,7 @@ class MangaRecord:
                    synopsis=info.synopsis, genres=info.genres, authors=info.authors, artists=info.artists,
                    format=info.format, year=info.year, main_provider_id=info.provider_id,
                    external_ids=info.external_ids, chapters=chapters,
-                   last_chapter_key=chapters.last_key() or info.last_chapter)
+                   last_chapter_key=chapters.last_key() or info.last_chapter, is_adult=info.is_adult)
 
     def to_manga_info(self) -> MangaInfo:
         """:return: La obra como la daría un proveedor: para pintar su cabecera sin red o compararla con same_work()."""
@@ -563,6 +567,7 @@ class MangaRecord:
             MangaField.UPDATED_AT:              self.updated_at,
             MangaField.ANILIST_STATUS:          to_value(self.anilist_status),
             MangaField.ANILIST_CHECKED_AT:      self.anilist_checked_at,
+            MangaField.IS_ADULT:                int(self.is_adult),
         }
 
     @classmethod
@@ -614,6 +619,7 @@ class MangaRecord:
             updated_at             = data[MangaField.UPDATED_AT.column],
             anilist_status         = to_enum(PublicationStatus, data[MangaField.ANILIST_STATUS.column]),
             anilist_checked_at     = data[MangaField.ANILIST_CHECKED_AT.column],
+            is_adult               = bool(data[MangaField.IS_ADULT.column]),
         )
 
     # ------------------------------------------------------------------

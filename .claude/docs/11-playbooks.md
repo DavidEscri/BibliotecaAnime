@@ -46,7 +46,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 **Checklist**
 
 - [ ] El botón aparece en la sidebar, con icono y texto.
-- [ ] El selector de apariencia sigue visible y no se solapa.
+- [ ] El pie de la barra —«Ajustes» y el sol o la luna— sigue visible y no se solapa.
 - [ ] `show_frame()` funciona llamado a mano desde `MainWindow`.
 - [ ] Si usa `PosterGrid`: colocada con **`sticky="ew"`**, el `Pager` construido con
       `self.__poster_grid.columns * ROWS_PER_PAGE`, y un `on_columns_changed` que repagine y repinte

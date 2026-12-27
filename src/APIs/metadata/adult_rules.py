@@ -24,6 +24,10 @@ _COUNTRY = "KR"
 #: La novela de la que sale un manga se llama igual y puede ser mucho más explícita.
 _NOVEL = "NOVEL"
 
+#: Lo que dice que los personajes son adultos, y lo que dice que alguno no.
+_ADULT_CAST = frozenset({"College", "Primarily Adult Cast"})
+_YOUNG_CAST = frozenset({"School", "School Club", "Primarily Teen Cast", "Primarily Child Cast", "Loli", "Shota"})
+
 _LATIN_WORD = re.compile(r"[A-Za-z]{3}")
 #: Letras coreanas y japonesas. Los caracteres chinos solos suelen ser de una traducción.
 _ORIGINAL_LETTERS = re.compile("[\uac00-\ud7a3\u3040-\u30ff]")
@@ -47,6 +51,19 @@ def judge(titles: Iterable[str], ratings: Iterable[MediaRating]) -> AdultVerdict
     if not same:
         return AdultVerdict.UNKNOWN
     return AdultVerdict.ADULT if all(map(_is_explicit, same)) else AdultVerdict.NOT_ADULT
+
+
+def is_among_adults(titles: Iterable[str], ratings: Iterable[MediaRating]) -> bool:
+    """Si consta que los personajes de una obra son adultos: pasa en la universidad o su reparto lo es.
+
+    Al revés que judge(), ante la duda es que no: decide si se enseña una explícita que pasa en un centro de estudios.
+
+    :param titles: Los títulos que se le conocen.
+    :param ratings: Lo que ha encontrado AniList. Tienen que decirlo todas las que se llaman así.
+    """
+    wanted = {_comparable(title) for title in titles} - {""}
+    same = [set(rating.tags) for rating in ratings if rating.format != _NOVEL and not wanted.isdisjoint(map(_comparable, rating.titles))]
+    return bool(same) and all(not _ADULT_CAST.isdisjoint(tags) and _YOUNG_CAST.isdisjoint(tags) for tags in same)
 
 
 def titles_to_ask(asked: str, titles: Sequence[str]) -> List[str]:

@@ -8,7 +8,7 @@ de «ha fallado». Quién combina las respuestas es cosa de quien lo usa.
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "APIs.common"
 __module__ = "manga_provider_mgr.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import re
@@ -17,9 +17,9 @@ import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Dict, FrozenSet, List, Optional
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
-from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaFormat, MangaGenre, MangaInfo,
+from APIs.common.manga_models import (BarredWork, Capability, ChapterInfo, ChapterPages, MangaFormat, MangaGenre, MangaInfo,
                                       MangaOrder, MangaProviderId, RelatedManga, SearchPage, Suspect)
 from APIs.common.manga_rules import number_single_chapter
 from APIs.common.provider_base import ProviderBase, ProviderRegistry
@@ -43,6 +43,10 @@ class AdultContentError(NotShownError):
 ADULT_GENRES = frozenset({"adult", "adulto", "adultos", "hentai", "erotico", "erotica", "lolicon", "shotacon",
                           "porn", "pornographic"})
 
+#: Lo que no se enseña nunca, se pida lo que se pida: los dos géneros, y los dos temas en una obra para adultos.
+NEVER_GENRES = frozenset({"lolicon", "shotacon"})
+NEVER_THEMES = frozenset({"loli", "shota"})
+
 #: La misma marca, cuando el sitio la pone en el título.
 _ADULT_TITLE = re.compile(r"(?i)\+\s?18\b|\br-?18\b")
 
@@ -51,8 +55,9 @@ class MangaProvider(ProviderBase, ABC):
     """Contrato que debe cumplir cualquier proveedor de manga.
 
     Un método lanza si algo falla y devuelve vacío solo si el sitio contestó que
-    no hay: nunca al revés. Quita siempre lo que es para adultos y los capítulos
-    que no están en español, y traduce los géneros a MangaGenre.
+    no hay: nunca al revés. Quita siempre los capítulos que no están en español, y
+    traduce los géneros a MangaGenre. También quita lo que es para adultos, salvo que
+    includes_adults diga lo contrario: entonces lo da marcado con is_adult.
 
     No hace ninguna petición al importarse ni al construirse.
     """
@@ -79,6 +84,12 @@ class MangaProvider(ProviderBase, ABC):
 
     #: False si su web pone delante anuncios que engañan: para salir al navegador se prefiere otro sitio.
     CLEAN_WEBSITE: bool = True
+
+    #: True si sabe dar lo que es para adultos sin lo que no se enseña nunca. Quien no lo distinga, no da nada de ello.
+    SEPARATES_ADULTS: bool = False
+
+    #: Si se ha pedido que dé también lo que es para adultos. Lo pone el gestor, y solo a quien sabe.
+    includes_adults: bool = False
 
     @abstractmethod
     def search_by_query(self, query: str, page: int = 1) -> SearchPage:
@@ -165,13 +176,85 @@ class MangaProvider(ProviderBase, ABC):
         return {"Referer": f"{self.BASE_URL}/"}
 
     def prepare(self) -> bool:
-        """Pide lo que el sitio necesita saber para listar, si lo tiene sin hacer o viejo. Por defecto, nada.
+        """Pide lo imprescindible para listar, si falta. Por defecto, nada.
 
-        Un listado lo llama solo si le falta del todo; adelantarlo en segundo plano ahorra esa espera.
+        Un listado lo llama solo; adelantarlo en segundo plano ahorra esa espera. Lo que pueda llegar
+        después es cosa de keep_up().
 
         :return: True si ha cambiado lo que devuelve export_state().
         """
         return False
+
+    def keep_up(self) -> bool:
+        """Pone al día una parte de lo que el sitio necesita saber, si es vieja o quedó para después. Por defecto, nada.
+
+        Va por partes para que lo aprendido con cada una se vea enseguida, y un fallo no eche a perder lo demás.
+
+        :return: True si ha cambiado lo que devuelve export_state() y puede quedar más.
+        """
+        return False
+
+    def is_ready(self) -> bool:
+        """:return: False si va a tener que hacer prepare() antes de su primer listado, que entonces tarda."""
+        return True
+
+    def is_known_adult(self, manga_id: str) -> bool:
+        """:return: True si ya se sabe que esa obra del sitio es para adultos. No sale a la red."""
+        return False
+
+    def never_shows(self, manga_id: str) -> bool:
+        """:return: True si ya se sabe que esa obra del sitio no se puede enseñar en ningún caso. No sale a la red."""
+        return False
+
+    def refresh_barred(self) -> bool:
+        """Pone al día sus obras que no se enseñan nunca, si falta la lista o es vieja. Por defecto, nada.
+
+        :return: True si ha cambiado.
+        """
+        return False
+
+    def barred(self) -> Dict[str, BarredWork]:
+        """Las obras que el sitio pone entre lo que no se enseña nunca. No sale a la red.
+
+        Sirven para reconocerlas en los demás sitios, que casi nunca lo dicen.
+
+        :return: Las obras por su id.
+        """
+        return {}
+
+    def settle_barred(self, manga_id: str, is_adult: Optional[bool]) -> None:
+        """Anota lo que se ha averiguado de una de barred() que no era segura.
+
+        :param is_adult: None si se ha preguntado y no se ha podido saber.
+        """
+
+    def refresh_marked(self) -> bool:
+        """Pone al día la lista de las obras que el sitio marca como para adultos, si falta o es vieja. Por defecto, nada.
+
+        :return: True si ha cambiado.
+        """
+        return False
+
+    def marked_adults(self) -> List[Tuple[Tuple[str, ...], bool]]:
+        """Los títulos de cada obra que el sitio marca como para adultos y si pasa en un centro de estudios. No sale a la red.
+
+        Sirven para reconocerlas en los demás sitios; las suyas ya no las da.
+        """
+        return []
+
+    def refresh_rated(self) -> bool:
+        """Pone al día la clasificación de los manhwa «boys' love», si falta o es vieja. Por defecto, nada.
+
+        :return: True si ha cambiado.
+        """
+        return False
+
+    def rated_boys_love(self) -> List[Tuple[Tuple[str, ...], bool, bool]]:
+        """Los manhwa «boys' love» que tiene clasificados: sus títulos, si es para adultos y si pasa en un centro de estudios.
+
+        No sale a la red. Van aparte porque aquí el sitio es de fiar en los dos sentidos, y en lo demás no.
+        """
+        return []
 
     def refresh_suspects(self) -> bool:
         """Pone al día una parte de sus obras sospechosas, si falta o es vieja. Por defecto, nada.
@@ -192,6 +275,9 @@ class MangaProvider(ProviderBase, ABC):
 
         :param is_adult: None si se ha preguntado y no se ha podido saber.
         """
+
+    def settle_cast(self, manga_id: str, is_among_adults: bool) -> None:
+        """Anota si se sabe que los personajes de una sospechosa son adultos."""
 
     def export_state(self) -> Optional[dict]:
         """:return: Lo aprendido con prepare() y de las sospechosas, en tipos de JSON, para guardarlo entre sesiones; None si no hay nada."""
@@ -238,6 +324,18 @@ class MangaProviderManager(ProviderRegistry):
         super().__init__()
         self.__lock = threading.Lock()
         self.__paused_until: Dict[MangaProviderId, float] = {}
+        self.__includes_adults = False
+
+    @property
+    def includes_adults(self) -> bool:
+        """:return: Si se da también lo que es para adultos, de los sitios que saben separarlo."""
+        return self.__includes_adults
+
+    def set_includes_adults(self, included: bool) -> None:
+        """Dice si dar también lo que es para adultos. Vale para los proveedores ya registrados."""
+        self.__includes_adults = included
+        for provider in self._providers.values():
+            provider.includes_adults = included and provider.SEPARATES_ADULTS
 
     def ask(self, provider_id: MangaProviderId, method: str, *args) -> Answer:
         """Llama a un método de un proveedor y dice cómo ha ido. Nunca lanza ni pregunta a otro.
@@ -299,38 +397,42 @@ class MangaProviderManager(ProviderRegistry):
             return not value.urls
         return value is None or value == [] or value == {}
 
-    @classmethod
-    def __stamp(cls, value: Any, provider_id: MangaProviderId) -> None:
+    def __stamp(self, value: Any, provider_id: MangaProviderId) -> None:
         """Marca de quién es cada obra y capítulo, y repasa lo que ningún proveedor debería dejar pasar.
 
         :param value: Resultado del proveedor; se modifica en el sitio.
         """
         if isinstance(value, SearchPage):
-            value.items = [item for item in value.items if not cls.__is_adult(item)]
+            value.items = [item for item in value.items if self.__may_pass(item, provider_id)]
             for item in value.items:
-                cls.__stamp(item, provider_id)
+                self.__stamp(item, provider_id)
         elif isinstance(value, MangaInfo):
-            if cls.__is_adult(value):
+            if not self.__may_pass(value, provider_id):
                 raise AdultContentError("es para adultos y no se enseña")
             value.provider_id = provider_id
             if value.chapters:
-                cls.__stamp(value.chapters, provider_id)
+                self.__stamp(value.chapters, provider_id)
             for chapter in value.latest_chapters or []:
                 chapter.provider_id = provider_id
         elif isinstance(value, list) and value:
             if isinstance(value[0], MangaInfo):
-                value[:] = [item for item in value if not cls.__is_adult(item)]
+                value[:] = [item for item in value if self.__may_pass(item, provider_id)]
                 for item in value:
-                    cls.__stamp(item, provider_id)
+                    self.__stamp(item, provider_id)
             elif isinstance(value[0], ChapterInfo):
                 number_single_chapter(value)
                 for chapter in value:
                     chapter.provider_id = provider_id
 
-    @staticmethod
-    def __is_adult(info: MangaInfo) -> bool:
-        """:return: True si a la obra le ha quedado algún género de adultos sin traducir o lo dice su título."""
-        return not ADULT_GENRES.isdisjoint(info.genres or []) or _ADULT_TITLE.search(info.title) is not None
+    def __may_pass(self, info: MangaInfo, provider_id: MangaProviderId) -> bool:
+        """Marca una obra si es para adultos: lo dice el proveedor, un género que ha quedado sin traducir o su título.
+
+        :return: False si no hay que darla. Se mira al llegar: puede haber cambiado desde que se pidió.
+        """
+        genres = set(info.genres or [])
+        info.is_adult = info.is_adult or not ADULT_GENRES.isdisjoint(genres) or _ADULT_TITLE.search(info.title) is not None
+        return not info.is_adult or (
+            self.__includes_adults and self._providers[provider_id].SEPARATES_ADULTS and (NEVER_GENRES | NEVER_THEMES).isdisjoint(genres))
 
 
 class MangaProviderManagerSingleton:

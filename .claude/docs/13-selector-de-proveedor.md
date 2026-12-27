@@ -26,7 +26,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 Petición del usuario, literal en lo esencial:
 
-1. **Desplegable de proveedor** — un selector al estilo del de apariencia (claro/oscuro/sistema) para
+1. **Desplegable de proveedor** — un selector al estilo del que tenía la apariencia (claro/oscuro/sistema) para
    elegir qué proveedor de anime se usa.
 2. **Predeterminado persistido entre arranques** — y para eso, **una base de datos nueva llamada
    `DB_user.db`** donde guardar preferencias y configuraciones del usuario. Las que hay hoy, en
@@ -293,6 +293,8 @@ falta es tocar el esquema ni migrar: la tabla es clave/valor.
 | `PENDING_ORDER` | `pending_order` | `"shortest"`, `"longest"` o `"title"` | 2026-10-26 |
 | ocho más, de la 0.6.0 | `default_manga_provider`, `last_media_mode`, `last_opened_media`, `manga_favourites_order`, `manga_pending_order`, `reader_mode`, `reader_width`, `returned_manga` | qué guarda cada una, en [04 §0](04-modelo-de-datos.md) | 2026-12-23 |
 | `SEEN_ANIME_EPISODES` | `seen_anime_episodes` | JSON `{anime_id: último episodio conocido}` | 2026-12-25 |
+| `APPEARANCE` | `appearance` | `"system"`, `"light"` o `"dark"` | 2026-12-27 |
+| `SHOWS_ADULTS` · `IS_OF_AGE` | `shows_adults`, `is_of_age` | `"0"` no · `"1"` sí | 2026-12-27 |
 
 Cada una tiene su **par tipado** en `UserPersistence`, para que la GUI no maneje cadenas sueltas:
 `get_sidebar_collapsed()` / `set_sidebar_collapsed(bool)`,

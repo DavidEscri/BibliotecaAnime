@@ -61,6 +61,9 @@ class _HomeState:
 class MangaHomeView(SidebarButton):
     """«Nuevos capítulos»: la primera vista del modo manga."""
 
+    #: Carátulas de cada día que se bajan antes de haber entrado: las filas que se ven, a tres por fila.
+    FIRST_COVERS: int = 3 * ReleaseSection.ROWS
+
     def __init__(self, hub):
         """
         :param hub: MangaHub.
@@ -148,7 +151,8 @@ class MangaHomeView(SidebarButton):
         return ReleaseCard(
             key=info.id, title=info.title, kind=kind,
             chapters=tuple(ReleaseChapter(chapter.key, chapter_name(chapter.key), chapter.published_at, chapter.released_at,
-                                          self.__is_new(chapter, record)) for chapter in info.latest_chapters))
+                                          self.__is_new(chapter, record)) for chapter in info.latest_chapters),
+            is_adult=self.__hub.is_marked_adult([info], record))
 
     @staticmethod
     def __is_new(chapter: ChapterInfo, record: Optional[MangaRecord]) -> Optional[bool]:
@@ -201,8 +205,11 @@ class MangaHomeView(SidebarButton):
         self.__feed_frame.grid_columnconfigure(0, weight=1)
 
         if state.status is FeedStatus.LOADING:
-            hint = (f"La primera vez tarda unos 20 segundos: {state.provider_name} no dice en su portada qué es para "
-                    f"adultos, y hay que apartarlo antes." if state.first_time else None)
+            hint = None
+            if state.first_time:
+                wait = f"La primera vez tarda {self.__hub.catalog.first_wait_text()}"
+                hint = (f"{wait}." if self.__hub.provider_mgr.includes_adults else
+                        f"{wait}: {state.provider_name} no dice en su portada qué es para adultos, y hay que apartarlo antes.")
             EmptyState(self.__feed_frame, f"Pidiendo los últimos capítulos a {state.provider_name}…", hint=hint
                        ).grid(row=0, column=0, pady=(60, 60))
             return
@@ -264,10 +271,14 @@ class MangaHomeView(SidebarButton):
 
     def __on_feed(self, feed: Feed) -> None:
         self.__hub.main_window.refresh_sidebar_counts()
-        if feed.provider_id is self.__hub.provider_mgr.get_default_provider_id() and self.__is_on_screen():
+        if feed.provider_id is not self.__hub.provider_mgr.get_default_provider_id():
+            return
+        if self.__is_on_screen():
             self.__repaint()
-            self.__check_adults()
             self.__refresh_library()
+        elif self.__painted is None:
+            # Se ha adelantado: que al entrar por primera vez estén también las carátulas que se ven sin bajar.
+            self.__download_covers([card.key for day in self.__read_state().days for card in day.cards[:self.FIRST_COVERS]])
 
     def __check_adults(self) -> None:
         """Pide que se averigüe qué obras de la portada no hay que enseñar."""

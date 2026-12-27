@@ -119,7 +119,8 @@ class HeavenManga(MangaProvider):
         """Ficha sin capítulos: van aparte. Lanza AdultContentError si es para adultos y NotShownError si es una novela."""
         soup = self.__soup(f"/manga/{manga_id}")
         summary = soup.select_one("div.tab-summary")
-        title = soup.select_one(".post-title h1, .post-title h2, .post-title h3, h1")
+        # A algunas les pone delante un aviso de edad, y su <h1> es el primero de la página.
+        title = soup.select_one(".post-title h1, .post-title h2, .post-title h3") or soup.select_one("h1")
         if summary is None or title is None:
             raise SiteError("parse", "la ficha no tiene la forma esperada")
         genres = self.__genres(self.__last_part(link["href"]).removesuffix(".html")

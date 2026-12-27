@@ -18,6 +18,7 @@ from typing import Callable, Dict, Optional, Tuple
 
 import customtkinter as ctk
 
+from gui.components.adult_sign import cover_sign, sign_place
 from gui.components.media_icons import item_poster
 from gui.components.painted_frame import PaintedFrame
 from gui.library_item import LibraryItem
@@ -45,6 +46,7 @@ class _Card(PaintedFrame):
         """
         self.__poster: Optional[ctk.CTkImage] = item_poster(item, Metrics.SHEET_POSTER, Metrics.RADIUS_POSTER)
         self.__name = Theme.ellipsize(item.title, Theme.font(*Theme.T_CARD), Metrics.SHEET_POSTER[0], 2)
+        self.__is_adult = item.is_adult
         self.__pad = pad
         self.__action_height = action_height
         self.__accent = accent
@@ -122,7 +124,11 @@ class _Card(PaintedFrame):
     def _paint(self, width: int, height: int) -> None:
         left, right = self._px(self.__pad), width - self._px(self.__pad)
         name_y, caption_y, progress_y, _ = self.__tops()
-        self._draw_image(left + (right - left - self.__poster_pixels()[0]) // 2, left, self.__poster)
+        poster_x = left + (right - left - self.__poster_pixels()[0]) // 2
+        self._draw_image(poster_x, left, self.__poster)
+        if self.__is_adult:
+            side, inset = sign_place(Metrics.SHEET_POSTER[0])
+            self._draw_image(poster_x + self._px(inset), left + self._px(inset), cover_sign(side, self._get_widget_scaling()))
 
         name_height = self.__name_height()
         self._draw_text(left, name_y + (max(self._px(_LABEL_H), name_height) - name_height) // 2, self.__name,

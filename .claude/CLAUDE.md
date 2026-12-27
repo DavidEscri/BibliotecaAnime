@@ -138,8 +138,8 @@ pyinstaller MiBibliotecaAnime.spec   # generar dist/MiBibliotecaAnime_v<APP_VERS
 Todo lo propio del manga está en [`docs/14`](docs/14-manga.md), que empieza por una tabla «Si quieres…». Lo que hay que
 saber antes de tocar nada:
 
-- 🔴 **Quien no entre en el modo manga no paga nada**: ni un `import`, ni `DB_Mangas.db`, ni una petición. Las puertas son
-  `MainWindow.__open_manga()` y `fill_manga_panel()`; el `import` va dentro de una función. `BIBLIOTECA_MANGA=0` apaga el
+- 🔴 **El manga no estorba al arranque**: se prepara solo, en segundo plano, 5 s después de verse «Inicio», también para quien no
+  entre nunca (decidido el 2026-12-27; antes no pagaba nada). La puerta es `MainWindow.__open_manga()`; el `import` va dentro de una función. `BIBLIOTECA_MANGA=0` apaga el
   modo entero, para comprobar que el anime no nota nada.
 - **Seis sitios, y sin *fallback***: LeerCapitulo, ManhwaWeb, HeavenManga, MangaDex, InManga y AnimeBBG, en ese orden de
   preferencia. Una obra se busca **en todos y se junta**; `MangaProviderManager.ask()` pregunta a uno y distingue «no hay»
@@ -149,9 +149,10 @@ saber antes de tocar nada:
 - 🔴 **Identidad**: dentro del manga, `same_work()`, y lo dudoso se pregunta. **Entre un anime y su manga, nunca
   `title_similarity()`**, que da 0 a toda segunda temporada: se va por el id de MyAnimeList y las relaciones de AniList
   (`bridge_rules.py`).
-- 🔴 **Las obras para adultos no se enseñan nunca** y no hay ajuste. Cuenta lo que el sitio marca como +18 y, desde el
-  2026-12-25, lo que LeerCapitulo solo insinúa si AniList lo confirma (`AdultFilter`). Eso último **se filtra al pintar los
-  listados**: una obra guardada se abre y se refresca igual. La regla, en [`docs/14 §1.11`](docs/14-manga.md).
+- 🔴 **Las obras para adultos están ocultas por defecto** y se enseñan desde «Ajustes», solo de LeerCapitulo y MangaDex.
+  **Las que sexualizan a menores no se enseñan nunca**, y un sitio que no permita distinguirlas no da nada para adultos.
+  Lo que LeerCapitulo o MangaDex ponen ahí se quita en los seis. Qué
+  cuenta como +18 y quién lo decide, en [`docs/14 §1.11 y §1.12`](docs/14-manga.md).
 - 🔴 **Nada de saltarse protecciones**: un sitio que ponga un reto se retira. Un 403 o un 429 lo deja en pausa 30 minutos.
 - **La ficha** (`manga_window.py`) usa las piezas de la del anime; quién es la obra y qué se escribe lo decide `Work`
   (`work.py`, sin Tk). La lista de capítulos es **un lienzo**: One Piece tiene 1 280 filas.
@@ -164,7 +165,7 @@ saber antes de tocar nada:
   ([regla R30](docs/10-invariantes-y-trampas.md)).
 - 🔴 **Lo que llega de un hilo no se pinta en el otro medio**: se mira `main_window.current_media`
   ([regla R29](docs/10-invariantes-y-trampas.md)).
-- **Qué sale de la máquina**: a AniList, el título o el id de una obra —también de un anime, al abrir «Te puede interesar»— y las sospechosas que no se han abierto; a MangaDex, cómo fue la descarga de cada página que
+- **Qué sale de la máquina**: a AniList, el título o el id de una obra —también de un anime, al abrir «Te puede interesar»— y las sospechosas que no se han abierto, aunque no se entre en el manga; a MangaDex, cómo fue la descarga de cada página que
   sirva su red, porque lo piden sus condiciones. Está contado en `LEEME.txt`: si cambia, se cambia allí.
 
 Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`docs/14 §1.10, §1.7 y §2b.6`](docs/14-manga.md).
@@ -198,9 +199,9 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
   conexión. Gana quien pide varias cosas seguidas —precarga, refresco, el pool de pósters—; un hilo
   de una sola petición abre la suya como antes. ⚠️ **Donde hagan falta cookies no sirve**: la ficha
   de JKAnime sigue con su `Session` propia para el CSRF ([`docs/07 §1c`](docs/07-concurrencia-e-hilos.md)).
-- 🔴 **Desde el hilo de Tk, los hilos se lanzan con `start_thread()`** (`utils/threads.py`, 2026-12-24),
-  nunca con `threading.Thread(...).start()`: si el recolector suelta la imagen de un widget destruido
-  en el hilo que está arrancando, **la aplicación se congela** ([regla R28](docs/10-invariantes-y-trampas.md)).
+- 🔴 **El recolector de basura solo actúa en el hilo de Tk** (`collect_only_on_tk()`, `utils/threads.py`, 2026-12-28): si
+  suelta la imagen de un widget destruido en otro hilo al que Tk esté esperando, **la aplicación se congela**. No se activa
+  `gc` ni se llama a `gc.collect()` desde un hilo, y los hilos se lanzan con `start_thread()` ([regla R28](docs/10-invariantes-y-trampas.md)).
 - Para reprogramar trabajo en el hilo de UI, usar `self.after(delay, callback)`.
 - ⚠️ **El `time.sleep(0.1)` tras `clear_frame()` desapareció de las seis vistas.** Solo estaba para que
   `winfo_width()` no valiera 1 al calcular columnas; con rejillas de número fijo no se mide nada. **No

@@ -14,6 +14,7 @@ from typing import Callable, Dict, Optional, Sequence, Tuple
 import customtkinter as ctk
 from PIL import Image
 
+from gui.components.adult_sign import draw_adult_sign, sign_place
 from gui.components.blurred_popup import BlurredPopup, CardPen
 from gui.components.media_icons import draw_cover_placeholder
 from gui.theme import Metrics, Theme
@@ -38,6 +39,8 @@ class PickRow:
     cover_path: Optional[str] = None
     #: Si es la que está puesta ahora: se enseña, pero no hay nada que elegir.
     is_current: bool = False
+    #: Si su carátula lleva la señal «+18».
+    is_adult: bool = False
 
 
 @dataclass(frozen=True)
@@ -148,6 +151,9 @@ class PickPopup(BlurredPopup):
         middle, action = top + _ROW_H / 2, "El de ahora" if row.is_current else "Elegir"
         pen.box(_PAD, top, inner_w, 1, fill=Theme.LINE)
         pen.picture(_PAD, middle - _COVER[1] / 2, *_COVER, self.__cover_of(row))
+        if row.is_adult:
+            side, inset = sign_place(_COVER[0])
+            pen.drawing(_PAD + inset + side / 2, middle - _COVER[1] / 2 + inset + side / 2, side, lambda pixels: draw_adult_sign(pixels, 0))
         action_w = Theme.font(Theme.T_UI[0], True).measure(action)
         left, room = _PAD + _COVER[0] + 14, inner_w - _COVER[0] - 14 - action_w - 28
         title = Theme.ellipsize(row.title, Theme.font(Theme.T_UI[0], True), room, 1)

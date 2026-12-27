@@ -55,6 +55,7 @@ Se cita por el nombre del símbolo, sin número de línea.
 | `src/utils/threads.py` | infraestructura |
 | `src/utils/utils.py` | infraestructura |
 | `src/gui/theme.py` | GUI · tokens |
+| `src/gui/components/adult_sign.py` | GUI · componente |
 | `src/gui/components/anime_row.py` | GUI · componente |
 | `src/gui/components/blurred_popup.py` | GUI · componente |
 | `src/gui/components/canvas_board.py` | GUI · componente |
@@ -85,19 +86,23 @@ Se cita por el nombre del símbolo, sin número de línea.
 | `src/gui/components/resume_card.py` | GUI · componente |
 | `src/gui/components/row_cascade.py` | GUI · componente |
 | `src/gui/components/seen_bar.py` | GUI · componente |
+| `src/gui/components/settings_popup.py` | GUI · componente |
 | `src/gui/components/sheet_flow.py` | GUI · componente |
 | `src/gui/components/sheet_header.py` | GUI · componente |
 | `src/gui/components/sheet_poster.py` | GUI · componente |
 | `src/gui/components/sheet_text.py` | GUI · componente |
 | `src/gui/components/side_panel.py` | GUI · componente |
 | `src/gui/components/sidebar.py` | GUI · componente |
+| `src/gui/components/sidebar_foot.py` | GUI · componente |
 | `src/gui/components/start_boards.py` | GUI · componente |
 | `src/gui/components/status_buttons.py` | GUI · componente |
 | `src/gui/components/status_pill.py` | GUI · componente |
 | `src/gui/components/tab_bar.py` | GUI · componente |
 | `src/gui/components/text_line.py` | GUI · componente |
+| `src/gui/components/toast.py` | GUI · componente |
 | `src/gui/components/video_player.py` | GUI · componente |
 | `src/gui/components/view_header.py` | GUI · componente |
+| `src/gui/components/window_cover.py` | GUI · componente |
 | `src/gui/manga/adult_filter.py` | GUI · manga |
 | `src/gui/manga/bridge_sides.py` | GUI · manga |
 | `src/gui/manga/chapter_refresher.py` | GUI · manga |
@@ -557,8 +562,8 @@ para calcular su firma al entrar ([03 §18](03-flujos-de-ejecucion.md)); costaba
 
 ## `src/utils/threads.py` *(2026-12-24)*
 
-`start_thread(target, *args, daemon=True, name=None)`: lanza un hilo sin que el recolector actúe mientras
-arranca. `collector_paused()`: lo mismo para un bloque de código ajeno. Solo stdlib. Por qué hace falta:
+`collect_only_on_tk(window)`: apaga el recolector automático y lo pasa al hilo de Tk; la llama `MainWindow` al crearse.
+`start_thread(target, *args, daemon=True, name=None)`: lanza un hilo. Solo stdlib. Por qué hace falta:
 [regla R28](10-invariantes-y-trampas.md).
 
 ## `src/utils/site_client.py` y `src/utils/covers.py` *(0.6.0)*
@@ -637,7 +642,7 @@ ningún componente. Cómo se usa: [regla R35](10-invariantes-y-trampas.md).
 
 ---
 
-## `src/gui/components/` — las 43 piezas compartidas
+## `src/gui/components/` — las 48 piezas compartidas
 
 Todas viven en `gui/components/` y **ninguna conoce la biblioteca ni los proveedores** (`sidebar.py` sí lee las preferencias): reciben datos
 (`LibraryItem`, no `AnimeRecord`), callbacks y, si van en los dos medios, `accent=` y `media=`. Una vista **compone**; si necesita una variante, se añade un **parámetro**,
@@ -645,7 +650,7 @@ nunca una copia del fichero.
 
 | Módulo | API pública | Nace en | Notas |
 |---|---|---|---|
-| `sidebar.py` | `Sidebar` (+ `_NavItem`, privado) | fase 1 | La barra entera: 7 destinos —«Inicio» y las seis vistas—, plegado persistido, proveedor con pin y apariencia. `navigate_to(DestinationKey)`. *(0.6.0)* `Sidebar(main_window, context, on_media=)`: con `on_media` sale el selector de medio en el título, y `set_context()` cambia de medio sin rehacer la barra. `_NavItem.set_active()` no repinta si no cambia |
+| `sidebar.py` | `Sidebar` (+ `_NavItem`, privado) | fase 1 | La barra entera: 7 destinos —«Inicio» y las seis vistas—, plegado persistido, proveedor con pin y, en el pie, `SidebarFoot`. `navigate_to(DestinationKey)`. *(0.6.0)* `Sidebar(main_window, context, on_media=)`: con `on_media` sale el selector de medio en el título, y `set_context()` cambia de medio sin rehacer la barra. `_NavItem.set_active()` no repinta si no cambia |
 | `view_header.py` | `ViewHeader` | fase 1 | Título + subtítulo + `controls_frame`. Alto fijo 80 |
 | `order_menu.py` | `OrderMenu` | auditoría de rendimiento (2026-10-21) | El desplegable de orden de Favoritos, Pendientes y Buscar, y los de «Te puede interesar» —tipo de obra en el manga, orden en el anime—, con los colores del tema. Su `destroy()` saca su menú interno del registro de escalado, que `CTkOptionMenu` no hace ([regla R17](10-invariantes-y-trampas.md)) |
 | `poster_grid.py` | `PosterGrid`, `PosterItem` | fase 2 | Rejilla que **calcula sus columnas del ancho** (`columns_that_fit()`); `columns` pasó a ser la referencia del diseño, no el número real. *(0.5.0, v0.5)* `max_columns` (tope aunque quepan más; «Te puede interesar» usa 4) y `set_poster(key, imagen)` para pósters que llegan después, guardados en PIL para sobrevivir al repintado por columnas. Cada obra es una `PosterCell`, que dibuja carátula, sello —el ítem trae `badge_status`—, título y pie; y `extra_builder`. Su `destroy()` suelta las imágenes ([regla R16](10-invariantes-y-trampas.md)). 🔴 La vista **tiene** que colocarla con `sticky="ew"` ([regla R12](10-invariantes-y-trampas.md)); `on_columns_changed` traspasa el repintado a quien lo pasa |
@@ -676,6 +681,11 @@ nunca una copia del fichero.
 | `media_icons.py` | iconos por medio, y la carátula de una obra o su relleno: `cover_or_placeholder()`. El relleno es el mismo en los dos medios, con el icono de cada uno | otros 15 componentes, «Inicio», las dos fichas, la fuente de manga y `MainWindow` |
 | `notice_card.py` | «Ha vuelto …», encima de «Leyendo» | «Viendo» / «Leyendo» |
 | `blurred_popup.py` · `pick_popup.py` · `reader_help.py` | una tarjeta sobre la ventana difuminada, y dos usos suyos | manga |
+| `settings_popup.py` | `SettingsPopup`: los ajustes, otra tarjeta como esas. El tema y el contenido para adultos | `MainWindow` |
+| `adult_sign.py` | `draw_adult_sign()`: la señal «+18», entera, tachada o a medias. Sobre una carátula: `sign_place()` (tamaño y esquina según su ancho), `cover_sign()` para un lienzo, y `marked_cover()` y `stamp_cover()` para una etiqueta ([06 §6](06-gui-y-vistas.md)) | `sidebar_foot.py`, `settings_popup.py` y lo que pinta carátulas de manga |
+| `toast.py` | `Toast`: un aviso al pie de la ventana, que puede ofrecer algo. El lector tiene el suyo | `MainWindow` |
+| `sidebar_foot.py` | `SidebarFoot`: «Ajustes», el sol o la luna, que sigue al tema lo cambie quien lo cambie, y la señal «+18» mientras haga falta | `sidebar.py` |
+| `window_cover.py` | `WindowCover.over(ventana)` y `fade_out()`: tapa la ventana con su foto y la desvanece ([06 §9](06-gui-y-vistas.md)) | `MainWindow` |
 | `canvas_board.py` | `CanvasBoard`: un lienzo con tarjetas que se pulsan y se encienden | `start_boards.py` y `release_section.py` |
 | `start_boards.py` | `ResumeBoard`, `NewsBoard` y `PendingBoard`: los tres bloques de «Inicio» ([14 §7](14-manga.md)) | «Inicio» |
 | `continue_panel.py` · `release_section.py` | la portada de manga | manga |
@@ -845,7 +855,7 @@ Flujo en [03 §18](03-flujos-de-ejecucion.md).
 | `create_content_frame` | |
 | `__config_main_window()` | título, geometría, icono, **`fg_color=Theme.BG` de la raíz de Tk** y pesos de la rejilla |
 | `deiconify()` / `__work_area()` / `__title_bar_height()` | *(2026-12-23)* si 1440 × 910 no cabe en el área de trabajo, la primera vez se muestra maximizada ([06 §2](06-gui-y-vistas.md), [regla R26](10-invariantes-y-trampas.md)) |
-| `load_sidebar_buttons()` | crea las dos fuentes del anime, las 6 vistas y su `MediaContext`, y con él la `Sidebar`, sin colocarla. El desplegable de proveedor, el pin y la apariencia son de `Sidebar` |
+| `load_sidebar_buttons()` | crea las dos fuentes del anime, las 6 vistas y su `MediaContext`, y con él la `Sidebar`, sin colocarla. El desplegable de proveedor, el pin y el pie son de `Sidebar` |
 | `__apply_saved_provider_preference()` | lee `DB_user.db`, **convierte el texto a `AnimeProviderId`**, aplica el proveedor fijado y recuerda cuál es; una preferencia inválida —texto huérfano o proveedor no registrado— solo avisa por consola y deja el pin sin marcar |
 | `change_anime_provider_event(nombre)` | `set_default` + recargar recientes. **No persiste**: eso es el pin ([13 §12](13-selector-de-proveedor.md)) |
 | `toggle_pinned_provider_event()` | fija el proveedor en uso como predeterminado, o lo desfija (`set_default_provider_id(None)`). Persiste el **`.value`**. No cambia qué proveedor se usa |
@@ -854,7 +864,9 @@ Flujo en [03 §18](03-flujos-de-ejecucion.md).
 | `__reload_recent_animes()` | guarda antidoble + incrementa la **generación** y lanza el hilo |
 | `__reload_recent_animes_worker(gen)` | **hilo daemon**: red + pósters; devuelve al hilo de UI con `after(0, …)` |
 | `__on_recent_animes_reloaded(animes, gen)` | **hilo de UI**: descarta resultados de una generación caducada |
-| `change_appearance_mode_event(mode)` | |
+| `change_appearance_mode_event(mode)` · `toggle_theme()` | cambian de tema con un fundido y lo guardan en un hilo ([06 §9](06-gui-y-vistas.md)) |
+| `set_shows_adults(shown)` · `hide_adults()` | enseñan u ocultan el contenido para adultos en todas partes ([14 §1.12](14-manga.md)) |
+| `open_settings()` · `close_settings()` | la tarjeta de ajustes; al cerrarla, el teclado vuelve a quien lo tenía |
 | `__open_libraries()` | *(0.7.0)* tapa la ventana con `Theme.BG` y lee la biblioteca en un **hilo daemon**, sin red ([03 §1](03-flujos-de-ejecucion.md)) |
 | `__on_libraries_open(hub, cover)` | **hilo de UI**: coloca la barra y enseña «Inicio» |
 | `__request_home()` · `retry_connection()` | piden la portada del medio en uso, la primera vez y al reintentar |

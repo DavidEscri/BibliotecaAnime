@@ -49,6 +49,8 @@ Claves declaradas en `UserSettingKey`:
 | `reader_mode` · `reader_width` | cómo se lee, y el ancho de la tira | ✅ en uso (0.6.0) |
 | `returned_manga` | obras que han vuelto y aún no se han leído ([14 §2b.4](14-manga.md)) | ✅ en uso (0.6.0) |
 | `seen_anime_episodes` | JSON: el último episodio que se conocía de cada anime que se sigue ([14 §7.4](14-manga.md)) | ✅ en uso (0.7.0) |
+| `appearance` | tema elegido: `"system"`, `"light"` o `"dark"`; sin fila, el de Windows ([06 §9](06-gui-y-vistas.md)) | ✅ en uso (2026-12-27) |
+| `shows_adults` · `is_of_age` | si se enseña el contenido para adultos, y si ya se ha dicho que se es mayor de edad ([14 §1.12](14-manga.md)) | ✅ en uso (2026-12-27) |
 
 > ⚠️ **Frontera enum ↔ texto.** Desde el 2026-08-16 el proveedor es un enum (`AnimeProviderId`, §1b) en
 > todo el código, y solo se convierte a texto en **tres** sitios, los tres de persistencia:

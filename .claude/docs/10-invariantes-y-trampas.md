@@ -933,6 +933,12 @@ comparar con la última tecla sin soltar y no atender la misma orden en 0,6 s (`
 **Síntoma**: una clase que hereda de él y llama así a lo suyo pierde el fondo o revienta al redibujarse, lejos de donde está el
 error. **Invariante**: otros nombres para lo propio; en `CanvasBoard` son `_board` y `_paint`.
 
+### 47. Lo que tapaba un widget no se repinta para la foto si no se pide 🔴 ✅
+
+Al quitar un widget que cubre la ventana, `PrintWindow` sigue dando lo de antes en ese sitio, y esperar no lo arregla: igual a
+los 750 ms. **Síntoma**: el fondo difuminado de «Ajustes» sale con el tema viejo, o con la tarjeta anterior mezclada.
+**Invariante**: `repaint()` (`blurred_popup.py`) antes de `photograph()` si se acaba de quitar algo o de cambiar de tema.
+
 ---
 
 ## Reglas que sostienen arreglos
@@ -1137,15 +1143,18 @@ recalcula el alto de lo que no se ve: la ficha salía **en blanco** hasta subir 
 relacionado desde el final de «One Piece»). `show_view()` y `display_anime_info()` hacen
 `yview_moveto(0)` antes de construir; quien abre por un episodio se desplaza después.
 
-### R28. Desde el hilo de Tk, los hilos se lanzan con `start_thread()`
+### R28. El recolector de basura solo actúa en el hilo de Tk
 
 La misma causa que R20, y `font=` no la evita: **todo widget de CustomTkinter con imagen** queda en un
-ciclo al destruirse. Si el recolector suelta su `PhotoImage` en el hilo que está arrancando, ese hilo
-espera a Tk y Tk, dentro de `Thread.start()`, a que arranque: la aplicación se congela sin error.
-`start_thread()` (`utils/threads.py`) no deja actuar al recolector ese instante; `collector_paused()`
-es para código ajeno que lanza un hilo por dentro, como `mpv.MPV()`. ✅ Provocada la coincidencia, la
-0.5.2 se congelaba al abrir la segunda o la tercera ficha; sin provocarla, 0 veces en 111. Se comprueba
-con `git grep "threading.Thread(" -- src`: solo debe salir `threads.py`.
+ciclo al destruirse. Si el recolector suelta su `PhotoImage` en otro hilo, ese hilo espera a Tk; y si Tk
+espera a su vez a ese hilo —a que arranque, o a que suelte un cerrojo—, la aplicación se congela sin error y con la CPU a 0.
+Lo evita `collect_only_on_tk()` (`utils/threads.py`), que `MainWindow` llama nada más crearse: **no actives `gc` ni
+llames a `gc.collect()` desde otro hilo**. ✅ Pasó el 2026-12-28 en una sesión real: el filtro +18 guardaba con el
+cerrojo de LeerCapitulo cogido y Tk lo esperaba. Provocándolo, antes se congelaba 2 de 2 veces; ahora, 0 de 2.
+
+Lo que esto no cubre: que otro hilo tenga la **última** referencia a una imagen ya pintada. Las imágenes se sueltan en
+el de Tk. Los hilos se siguen lanzando con `start_thread()`, para que haya un solo sitio donde cambiar cómo se hace:
+`git grep "threading.Thread(" -- src` solo debe dar `threads.py`.
 
 ### R29. Lo que llega de un hilo no se pinta en el otro medio
 
@@ -1165,7 +1174,7 @@ otro (trampa 11) y cada ficha enseñaría la carátula ajena.
 ### R31. AniList es de los dos medios, y su módulo no importa nada del manga
 
 `APIs/metadata/anilist.py`, `identity_rules.py`, `genre_rules.py` y `gui/genre_offers.py` los carga también quien solo usa el
-anime. Un `import` de `manga_models` o `manga_rules` en cualquiera de ellos le haría pagar el modo manga entero sin entrar en él, sin
+anime. Un `import` de `manga_models` o `manga_rules` en cualquiera de ellos cargaría el modo manga antes de pintar «Inicio», sin
 ningún error a la vista. Lo que comparten vive en sitio neutral: `PublicationStatus` en `models.py`, `has_native_letters()` en
 `provider_base.py`. Y **el cliente es uno solo**, `MainWindow.anilist`: el límite de unas 30 peticiones por minuto es de toda la
 aplicación, y con dos cada uno contaría solo las suyas. Se comprueba con `gui_generos.py anime` y `gui_manga.py pereza`.

@@ -6,7 +6,8 @@ Particularidades del sitio:
 - En algunas obras los enlaces de capítulo llevan otro id que el de la obra; con
   el de la obra contesta igual.
 - Mezcla novelas con los mangas: no se enseñan.
-- Lo que es para adultos va marcado y las novedades vienen ya separadas.
+- Lo que es para adultos va marcado y las novedades vienen ya separadas. Es más de un tercio
+  de su catálogo y se puede pedir suelto: sirve para saber qué es para adultos en otro sitio.
 - Una ficha puede existir sin ningún capítulo.
 - A las obras sin carátula les pone un cartel que lo dice.
 - Las fechas de lo antiguo son las de una carga masiva.
@@ -80,6 +81,9 @@ _NOVEL = "novela"
 _NO_COVER = "sin_portada"
 
 _LATEST_CHAPTERS = 3
+_MARKED_DAYS = 7
+# Muy por encima de las que tiene: solo evita un recorrido sin fin si la paginación cambia.
+_MAX_PAGES = 200
 
 
 class ManhwaWeb(MangaProvider):
@@ -95,6 +99,8 @@ class ManhwaWeb(MangaProvider):
     def __init__(self):
         self.__client = SiteClient(API_URL, BROWSER_USER_AGENT, self.REQUEST_SPACING_S,
                                    headers={"Referer": f"{BASE_URL}/", "Accept-Language": "es-ES,es;q=0.9"})
+        #: Los títulos de lo que marca como para adultos, y de qué día es la lista.
+        self.__marked: Tuple[Optional[date], List[Tuple[Tuple[str, ...], bool]]] = (None, [])
 
     # ------------------------------------------------------------------
     # Contrato
@@ -184,6 +190,46 @@ class ManhwaWeb(MangaProvider):
         return {"User-Agent": BROWSER_USER_AGENT, "Referer": f"{BASE_URL}/"}
 
     # ------------------------------------------------------------------
+    # Lo que marca como para adultos
+    # ------------------------------------------------------------------
+
+    def refresh_marked(self) -> bool:
+        """Recorre su catálogo para adultos. Son unas 42 peticiones."""
+        listed_on, _ = self.__marked
+        if listed_on is not None and (date.today() - listed_on).days < _MARKED_DAYS:
+            return False
+        marked: List[Tuple[Tuple[str, ...], bool]] = []
+        school = _GENRE_CODES[MangaGenre.ESCOLARES]
+        for page in range(_MAX_PAGES):
+            data = self.__catalogue_page(page, MangaOrder.TITLE, adults=True)
+            # La novela de la que sale un manga se llama igual y puede ser mucho más explícita.
+            marked += [(tuple(dict.fromkeys(filter(None, (clean_text(entry["the_real_name"]), clean_text(entry.get("name_esp")))))),
+                        school in (entry.get("_categoris") or []))
+                       for entry in data["data"] if entry.get("_erotico") == "si" and entry.get("_tipo") != _NOVEL]
+            if not data["next"]:
+                break
+        if not marked:
+            raise SiteError("parse", "su catálogo para adultos no tiene la forma esperada")
+        self.__marked = date.today(), marked
+        return True
+
+    def marked_adults(self) -> List[Tuple[Tuple[str, ...], bool]]:
+        return self.__marked[1]
+
+    def export_state(self) -> Optional[dict]:
+        listed_on, marked = self.__marked
+        return {"marked_on": listed_on.isoformat(), "marked": [[list(titles), in_school] for titles, in_school in marked]} if listed_on is not None else None
+
+    def restore_state(self, state: Optional[dict]) -> None:
+        try:
+            marked = [(tuple(titles), in_school) for titles, in_school in state["marked"]]
+            # En el estado de otra versión eran solo los títulos, y faltaban los que no son manhwa: se vuelve a pedir.
+            if all(isinstance(in_school, bool) for _, in_school in marked):
+                self.__marked = date.fromisoformat(state["marked_on"]), marked
+        except (KeyError, TypeError, ValueError):
+            pass
+
+    # ------------------------------------------------------------------
     # Lectura del JSON
     # ------------------------------------------------------------------
 
@@ -199,11 +245,8 @@ class ManhwaWeb(MangaProvider):
 
     def __library(self, page: int, order: MangaOrder, query: str = "", genres: str = "",
                   demographic: str = "", kind: str = "") -> SearchPage:
-        """Una página del catálogo. El sitio cuenta las páginas desde 0."""
-        order_item, order_dir = _ORDERS[order]
-        data = self.__json("/manhwa/library", {
-            "buscar": query, "tipo": kind, "demografia": demographic, "estado": "", "erotico": "no", "generes": genres,
-            "order_item": order_item, "order_dir": order_dir, "page": page - 1})
+        """Una página del catálogo, ya sin lo que no se enseña."""
+        data = self.__catalogue_page(page - 1, order, query=query, genres=genres, demographic=demographic, kind=kind)
         items = [MangaInfo(
             id=entry["real_id"], title=clean_text(entry["the_real_name"]), web_url=self.__web_url(entry["real_id"]),
             cover_url=self.__cover_url(entry.get("_imagen")),
@@ -213,6 +256,16 @@ class ManhwaWeb(MangaProvider):
             last_chapter=chapter_key(entry["_numero_cap"]) if entry.get("_numero_cap") else None)
             for entry in data["data"] if entry.get("_erotico") != "si" and entry.get("_tipo") != _NOVEL]
         return SearchPage(items, bool(data["next"]))
+
+    def __catalogue_page(self, page: int, order: MangaOrder, query: str = "", genres: str = "",
+                         demographic: str = "", kind: str = "", adults: bool = False) -> Dict[str, Any]:
+        """:param page: Desde 0, como las cuenta el sitio.
+        :param adults: Si se piden las que son para adultos, y solo ellas.
+        """
+        order_item, order_dir = _ORDERS[order]
+        return self.__json("/manhwa/library", {
+            "buscar": query, "tipo": kind, "demografia": demographic, "estado": "", "erotico": "si" if adults else "no", "generes": genres,
+            "order_item": order_item, "order_dir": order_dir, "page": page})
 
     def __versions(self, real_id: str, entry: Dict[str, Any]) -> Iterable[ChapterInfo]:
         """Las versiones publicadas de un capítulo, una por grupo que lo ha traducido."""

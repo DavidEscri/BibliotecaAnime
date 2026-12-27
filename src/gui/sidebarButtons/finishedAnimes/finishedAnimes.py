@@ -205,7 +205,8 @@ class FinishedAnimeButton(utilsButtons.SidebarButton):
             poster_path=item.poster_path,
             badge=self.__badge_text(item),
             badge_status=LibraryStatus.FINISHED,
-            footer=item.provider_name
+            footer=item.provider_name,
+            is_adult=item.is_adult
         )
 
     def __badge_text(self, item: LibraryItem) -> str:

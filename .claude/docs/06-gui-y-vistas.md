@@ -46,6 +46,7 @@ gui/
 │   ├── sheet_*.py, status_buttons.py, seen_bar.py, recommendations_tab.py, counterpart_panel.py
 │   │                        las piezas de una ficha: las usan la del anime y la del manga (0.6.0, §8)
 │   ├── media_icons.py, notice_card.py, blurred_popup.py, pick_popup.py       comunes (0.6.0)
+│   ├── sidebar_foot.py, settings_popup.py, window_cover.py                   el pie de la barra, los ajustes y el fundido del tema
 │   └── continue_panel, release_section, chapter_list, page_pipeline, manga_reader, reader_*, chapter_end
 │                            solo del manga ([14](14-manga.md))
 ├── library_item.py          LibraryItem — una obra guardada, lista para pintar (0.6.0)
@@ -183,7 +184,9 @@ llegó a dejar la pantalla de carga puesta para siempre.
 ## 3. `Sidebar` — la barra lateral
 
 Sustituye a los seis `CTkButton` que se pintaban solos. Contiene cabecera con el botón de plegado,
-los siete destinos —«Inicio» y las seis vistas—, el bloque de proveedor (desplegable + pin) y el de apariencia.
+los siete destinos —«Inicio» y las seis vistas—, el bloque de proveedor (desplegable + pin) y el pie (`SidebarFoot`): «Ajustes» y el sol o la
+luna, en fila con la barra desplegada y en columna con ella plegada. Entre los dos, la señal «+18», solo mientras se ve ese
+contenido ([14 §1.12](14-manga.md)).
 
 **Dos anchos**: 224 px desplegada, 84 px plegada (`Metrics.SIDEBAR_W` /
 `SIDEBAR_COLLAPSED_W`). El estado se **persiste** en `DB_user.db` (`sidebar_collapsed`, ver
@@ -336,6 +339,21 @@ cambiaría de valor ([regla R12](10-invariantes-y-trampas.md)).
 - *(0.5.0)* **`max_columns`**: tope de columnas aunque quepan más, con el sobrante repartido. «Te
   puede interesar» usa 4 de 216 × 324. **`set_poster(key, imagen)`**: un póster que llega después
   (de un hilo), guardado en PIL para que sobreviva al repintado por cambio de columnas.
+
+### La señal «+18» sobre una carátula *(2026-12-27)*
+Quien pinta una carátula recibe `is_adult`, igual que recibe un título: cuándo es True lo decide el manga ([14 §1.12](14-manga.md)), y en el
+anime no lo es nunca. El dibujo es el de la barra (`adult_sign.py`), 🔴 **siempre en su versión clara**: detrás tiene la carátula y no la aplicación,
+como `BADGE_BG`.
+
+- **Tamaño y esquina** los da `sign_place(ancho)`: 32 px a 8 de la esquina en las normales, 24 a 4 en las de menos de 80, 22 a 2 en las de menos
+  de 40, y 44 a 10 en la de la ficha y en la del panel lateral. Va arriba a la izquierda, que en la ficha es la esquina que deja libre el corazón.
+- **En `PosterCell`, si hay sello, va dentro de él**: 28 px, asomando 4 por la izquierda y con el sello por debajo.
+- **En lo pendiente de «Inicio» va a la derecha**: a la izquierda está «MANGA» (`has_badge`).
+- **En un lienzo** es un elemento más, encima de la carátula: `cover_sign()` en un `PaintedFrame` y `_draw_adult_sign()` en un `CanvasBoard`. No
+  crece al ampliarse la carátula.
+- **En una etiqueta** hay que componerla con la imagen, porque Tk no pone una encima de otra con transparencia: `marked_cover()`, y `stamp_cover()`
+  en cada paso de `zoom_label()`.
+- 🔴 Se dibuja a píxeles de pantalla y no a escala 1: reescalada al 125 %, el número se emborrona.
 
 ### `Pager`
 Dos modos, sin subclase:
@@ -758,11 +776,21 @@ servidor está en §12.
 
 ## 9. Temas claro/oscuro
 
-`change_appearance_mode_event()` es **una línea**: `ctk.set_appearance_mode(...)`. Antes había que
-recorrer los hijos de la barra reconfigurando fondo, hover, color de texto e icono uno a uno, porque
-los botones se habían construido con literales.
+**Cómo se cambia** (2026-12-27): con el sol o la luna del pie de la barra, que pasa del claro al oscuro, o en «Ajustes», que
+además tiene «Sistema». Lo elegido se guarda (`appearance`) y se pone **antes de crear la ventana**, así que no nace con otro.
+Sin nada guardado, el de Windows, y si Windows cambia con la aplicación abierta, ella también.
 
-Reglas que hay que respetar para que siga siendo una línea:
+**El fundido**: `change_appearance_mode_event()` tapa la ventana con su propia foto (`WindowCover`), cambia el tema debajo y
+desvanece la tapa. Va en una ventana aparte porque Tk solo da transparencia a una entera. ✅ Con todas las vistas de los dos
+medios abiertas, unos 300 ms del clic al primer fotograma —la foto y los ~360 widgets— y después 60 por segundo.
+
+- 🔴 **`MainWindow` sustituye `_windows_set_titlebar_color()`** de CustomTkinter, que esconde la ventana y la vuelve a enseñar
+  para que cambie la barra de título: con eso no hay fundido. En Windows 11 basta con cambiar el atributo ✅. En Windows 10 se
+  deja el suyo, y parpadea como siempre ⚠️ (sin probar: no hay equipo).
+- 🔴 `BlurredPopup` lleva de fondo una foto y no sigue al tema: con «Ajustes» abiertos hay que **volver a abrirlos**, y antes
+  pedir a Windows que repinte ([trampa 47](10-invariantes-y-trampas.md)). Lo hace `__refresh_settings()`.
+
+Que CustomTkinter lo repinte todo solo depende de estas reglas:
 
 1. **Ningún color literal fuera de `theme.py`.** Si hace falta uno que no está, se añade el token.
 2. **Texto sobre `ACCENT` va con `ACCENT_INK`** (blanco en claro, casi negro en oscuro); texto sobre
