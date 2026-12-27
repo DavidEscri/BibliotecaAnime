@@ -163,6 +163,7 @@ class RelatedManga:
     relation: str
     cover_url: Optional[str] = None
     year: Optional[int] = None
+    is_adult: bool = False
 
 
 @dataclass
@@ -172,6 +173,8 @@ class MangaInfo:
     chapters es la lista completa y vale None si hay que pedirla aparte.
     latest_chapters son solo los últimos que enseña un listado: nunca sustituye a
     chapters. declared_status es lo que dice el sitio, una pista y no la verdad.
+    by_name_only es lo que no llega a ser para adultos, pero su sitio solo enseña si
+    se busca por su nombre.
     """
     id: str
     title: str
@@ -191,6 +194,8 @@ class MangaInfo:
     latest_chapters: Optional[List[ChapterInfo]] = None
     related: Optional[List[RelatedManga]] = None
     provider_id: Optional[MangaProviderId] = None
+    is_adult: bool = False
+    by_name_only: bool = False
 
 
 @dataclass

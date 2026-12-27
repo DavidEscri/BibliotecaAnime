@@ -463,7 +463,7 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
 
         def _deliver(state: SearchState) -> None:
             adult_filter.check(info for work in state.works for info in work.infos)
-            shown = adult_filter.shown_works(state.works)
+            shown = adult_filter.shown_works(state.works, by_name=bool(request.text))
             on_page(SearchPage(
                 request=request,
                 items=self.found_items(shown),
@@ -481,7 +481,8 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
         """Quita de la última búsqueda lo que se acaba de saber que no hay que enseñar."""
         if self.last_search is None or self.__on_page is None:
             return
-        items = [item for item in self.last_search.items if not self.__hub.adult_filter.hides(item.payload.infos)]
+        by_name = bool(self.last_search.request.text)
+        items = [item for item in self.last_search.items if not self.__hub.adult_filter.hides(item.payload.infos, by_name)]
         lost = len(self.last_search.items) - len(items)
         if lost:
             self.__on_page(replace(self.last_search, items=items, hidden=self.last_search.hidden + lost))
@@ -489,7 +490,8 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
     def __waiting_text(self, provider_id) -> str:
         name = self.__hub.provider_mgr.get_provider_name(provider_id)
         # La primera vez de todas aparta las obras para adultos, y eso son unos segundos sin decir nada.
-        return f"{name}, que la primera vez tarda unos 20 segundos" if self.__hub.catalog.is_unprepared(provider_id) else name
+        catalog = self.__hub.catalog
+        return f"{name}, que la primera vez tarda {catalog.first_wait_text()}" if catalog.is_unprepared(provider_id) else name
 
     def __failure_texts(self, failures: Sequence[Answer]) -> Tuple[str, ...]:
         """Por qué no han contestado algunos sitios. Los que no saben buscar así se dicen todos juntos."""
@@ -535,6 +537,8 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
                 footer = chapters_text(record.total_count)
             else:
                 footer = f"Hasta el {chapter_number(work.last_chapter)}" if work.last_chapter else None
+            if self.__hub.adult_filter.is_adult(work.infos):
+                footer = " · ".join(filter(None, ("+18", footer)))
             completed.append(CatalogItem(item.key, record.title if record is not None else item.title,
                                          self.cover_of(work.infos, record), seal_of(record), footer, work, item.doubt))
         return completed
@@ -593,15 +597,13 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
             subject, action = f"obras de {self.__genres_text(request)}", "Quitar los filtros"
         else:
             subject, action = "ninguna obra", None
-        if page.hidden:
-            return EmptyTexts("Solo han aparecido obras para adultos",
-                              "No se enseñan. Si tienes alguna guardada, sigue en tu biblioteca.", action)
         if not page.answered:
             # Nadie ha podido contestar: decir que no lo tienen sería mentir.
             return EmptyTexts("No se ha podido buscar", f"{'. '.join(page.notes)}.", action)
         hint = "Prueba con otra escritura o con el título original." if request.text else "Prueba con menos filtros."
-        if page.notes:
-            return EmptyTexts(f"No ha aparecido {subject}", f"{'. '.join(page.notes)}. {hint}", action)
+        if page.notes or page.hidden:
+            # Si ha aparecido algo que está oculto, no se dice; pero tampoco que nadie lo tenga.
+            return EmptyTexts(f"No ha aparecido {subject}", f"{'. '.join(page.notes)}. {hint}" if page.notes else hint, action)
         number = _NUMBERS.get(page.answered, str(page.answered))
         return EmptyTexts(f"Ningún sitio tiene {subject}", f"Hemos mirado en los {number}. {hint}", action)
 

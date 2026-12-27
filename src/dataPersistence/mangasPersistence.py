@@ -84,7 +84,7 @@ class MangasPersistence(ServiceDB):
     SCHEMA: List[TableSchema] = [
         TableSchema(TABLE_MANGAS, [f.value for f in MangaField], "id AUTOINCREMENT",
                     {f.column: 0 for f in (MangaField.RESUME_HIDDEN, MangaField.IS_FAVOURITE, MangaField.IS_WATCHING,
-                                           MangaField.IS_FINISHED, MangaField.IS_PENDING)}),
+                                           MangaField.IS_FINISHED, MangaField.IS_PENDING, MangaField.IS_ADULT)}),
         TableSchema(TABLE_LINKS, [f.value for f in MangaLinkField], "provider_id, manga_id"),
         TableSchema(TABLE_PROGRESS, [f.value for f in ProgressField], "work_id, chapter_key"),
         TableSchema(TABLE_LATEST, [f.value for f in LatestField], "provider_id, manga_id"),
@@ -352,6 +352,8 @@ class MangasPersistence(ServiceDB):
         values = {column: last[column] for column in (MangaField.LAST_READ_KEY, MangaField.LAST_READ_AT, MangaField.RESUME_HIDDEN)}
         values[MangaField.READ_CHAPTERS] = current[MangaField.READ_CHAPTERS]
         values[MangaField.IS_FAVOURITE] = int(kept.is_favourite or absorbed.is_favourite)
+        # Solo si lo eran las dos: la que ya se veía no puede desaparecer por juntarla.
+        values[MangaField.IS_ADULT] = int(kept.is_adult and absorbed.is_adult)
         if kept.library_status is None:
             values.update({column: offered[column] for column in (MangaField.IS_WATCHING, MangaField.IS_FINISHED, MangaField.IS_PENDING,
                                                                   MangaField.FINISHED_BY)})
@@ -671,6 +673,7 @@ class MangasPersistence(ServiceDB):
             LatestField.FORMAT:      to_value(item.format),
             LatestField.CHAPTERS:    dump_chapters(item.latest_chapters),
             LatestField.SEEN_AT:     moment,
+            LatestField.IS_ADULT:    int(item.is_adult or item.by_name_only),
         }, (LatestField.PROVIDER_ID, LatestField.MANGA_ID)) for item in items if item.provider_id is not None]
         return self.__run(statements)
 
@@ -680,7 +683,7 @@ class MangasPersistence(ServiceDB):
                             (provider_id.value, now(self.LATEST_KEPT)))
         return [MangaInfo(id=row["manga_id"], title=row["title"] or "", web_url=row["web_url"] or "", cover_url=row["cover_url"],
                           format=to_enum(MangaFormat, row["format"]), latest_chapters=load_chapters(row["chapters"], provider_id),
-                          provider_id=provider_id) for row in rows]
+                          provider_id=provider_id, is_adult=bool(row["is_adult"])) for row in rows]
 
     def get_provider_state(self, provider_id: MangaProviderId) -> Optional[dict]:
         """:return: Lo que guardó save_provider_state(), para restore_state(); None si no hay nada."""

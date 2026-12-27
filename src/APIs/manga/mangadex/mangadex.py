@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, ExternalIds, MangaFormat, MangaGenre,
                                       MangaInfo, MangaOrder, MangaProviderId, PageReport, PublicationStatus,
                                       RelatedManga, SearchPage)
-from APIs.common.manga_provider_mgr import AdultContentError, MangaProvider, UnsupportedError
+from APIs.common.manga_provider_mgr import NEVER_THEMES, AdultContentError, MangaProvider, NotShownError, UnsupportedError
 from APIs.common.manga_rules import chapter_key, clean_text
 from utils.http_session import thread_session
 from utils.site_client import SiteClient, SiteError
@@ -101,6 +101,8 @@ _TITLE_LANGUAGES = (*_SPANISH, "en", "ja-ro", "ko-ro", "zh-ro", "ja", "ko", "zh"
 #: Lo que sale en portada y listados, y lo que además se encuentra buscándolo por su nombre.
 _LISTED_RATINGS = ["safe", "suggestive"]
 _KNOWN_RATINGS = [*_LISTED_RATINGS, "erotica"]
+_ALL_RATINGS = [*_KNOWN_RATINGS, "pornographic"]
+_BY_NAME_RATING = "erotica"
 _ADULT_RATING = "pornographic"
 
 _ORIGINAL_WORK = "Obra original"
@@ -134,6 +136,7 @@ class MangaDex(MangaProvider):
                               Capability.ORDER_POPULARITY, Capability.ORDER_RECENT, Capability.VOLUMES})
     REQUEST_SPACING_S = 0.3
     DATES_ARE_REAL = True
+    SEPARATES_ADULTS = True
 
     def __init__(self):
         self.__client = SiteClient(API_URL, USER_AGENT, self.REQUEST_SPACING_S)
@@ -146,7 +149,7 @@ class MangaDex(MangaProvider):
         """Los últimos 100 capítulos en español, agrupados por obra: son unas 50. Cuesta dos peticiones."""
         data = self.__json("/chapter", {
             "limit": _LATEST_SIZE, "offset": (page - 1) * _LATEST_SIZE, "translatedLanguage[]": _SPANISH,
-            "contentRating[]": _LISTED_RATINGS, "includeExternalUrl": 0, "includeEmptyPages": 0, "includeFuturePublishAt": 0,
+            "contentRating[]": self.__listed_ratings, "includeExternalUrl": 0, "includeEmptyPages": 0, "includeFuturePublishAt": 0,
             "order[publishAt]": "desc", "includes[]": "scanlation_group"})
         by_work: Dict[str, List[ChapterInfo]] = {}
         for entry in data["data"]:
@@ -159,9 +162,9 @@ class MangaDex(MangaProvider):
                 chapters.append(chapter)
         if not by_work:
             return SearchPage([])
-        works = self.__json("/manga", {"ids[]": list(by_work), "limit": _LATEST_SIZE, "contentRating[]": _LISTED_RATINGS,
+        works = self.__json("/manga", {"ids[]": list(by_work), "limit": _LATEST_SIZE, "contentRating[]": self.__listed_ratings,
                                        "includes[]": ["cover_art", "author", "artist"]})
-        infos = {entry["id"]: self.__work(entry) for entry in works["data"]}
+        infos = {entry["id"]: self.__work(entry) for entry in works["data"] if not self.__is_never_shown(entry["attributes"])}
         items = []
         for manga_id, chapters in by_work.items():
             info = infos.get(manga_id)
@@ -171,13 +174,14 @@ class MangaDex(MangaProvider):
         return SearchPage(items, self.__has_more(data))
 
     def search_by_query(self, query: str, page: int = 1) -> SearchPage:
-        return self.__catalogue({"title": query, "order[relevance]": "desc", "contentRating[]": _KNOWN_RATINGS}, page)
+        return self.__catalogue({"title": query, "order[relevance]": "desc",
+                                 "contentRating[]": _ALL_RATINGS if self.includes_adults else _KNOWN_RATINGS}, page)
 
     def search_by_genres_and_order(self, genres: List[MangaGenre], order: MangaOrder = MangaOrder.RELEVANCE,
                                    page: int = 1, work_format: Optional[MangaFormat] = None) -> SearchPage:
         tags, demographic = self.__genre_params(genres)
         field, direction = _ORDERS[order]
-        params: Dict[str, Any] = {f"order[{field}]": direction, "contentRating[]": _LISTED_RATINGS, "hasAvailableChapters": "true"}
+        params: Dict[str, Any] = {f"order[{field}]": direction, "contentRating[]": self.__listed_ratings, "hasAvailableChapters": "true"}
         if tags:
             params.update({"includedTags[]": tags, "includedTagsMode": "AND"})
         if demographic:
@@ -212,7 +216,9 @@ class MangaDex(MangaProvider):
     def get_manga_info(self, manga_id: str) -> MangaInfo:
         """Ficha sin capítulos: van aparte. Lanza AdultContentError si es para adultos."""
         data = self.__json(f"/manga/{manga_id}", {"includes[]": ["cover_art", "author", "artist", "manga"]})["data"]
-        if data["attributes"]["contentRating"] == _ADULT_RATING:
+        if self.__is_never_shown(data["attributes"]):
+            raise NotShownError("no se enseña")
+        if data["attributes"]["contentRating"] == _ADULT_RATING and not self.includes_adults:
             raise AdultContentError("es para adultos y no se enseña")
         info = self.__work(data)
         info.related = self.__related(data)
@@ -224,7 +230,7 @@ class MangaDex(MangaProvider):
         for offset in range(0, _MAX_OFFSET, _FEED_SIZE):
             data = self.__json(f"/manga/{manga_id}/feed", {
                 "limit": _FEED_SIZE, "offset": offset, "translatedLanguage[]": _SPANISH,
-                "contentRating[]": [*_KNOWN_RATINGS, _ADULT_RATING], "includeFuturePublishAt": 0,
+                "contentRating[]": _ALL_RATINGS, "includeFuturePublishAt": 0,
                 "order[volume]": "desc", "order[chapter]": "desc", "includes[]": "scanlation_group"})
             chapters += filter(None, map(self.__chapter, data["data"]))
             if not self.__has_more(data):
@@ -252,12 +258,24 @@ class MangaDex(MangaProvider):
 
     def get_related_covers(self, related: List[RelatedManga]) -> List[RelatedManga]:
         data = self.__json("/manga", {"ids[]": [work.id for work in related][:100], "limit": 100,
-                                      "contentRating[]": _KNOWN_RATINGS, "includes[]": "cover_art"})
+                                      "contentRating[]": _ALL_RATINGS if self.includes_adults else _KNOWN_RATINGS,
+                                      "includes[]": "cover_art"})
         covers = {entry["id"]: self.__cover_url(entry) for entry in data["data"]}
-        return [RelatedManga(work.id, work.title, work.relation, covers.get(work.id), work.year) for work in related]
+        return [RelatedManga(work.id, work.title, work.relation, covers.get(work.id), work.year, work.is_adult) for work in related]
 
     def image_headers(self) -> Dict[str, str]:
         return {"User-Agent": USER_AGENT}
+
+    @property
+    def __listed_ratings(self) -> List[str]:
+        """:return: Lo que se pide para la portada y los listados."""
+        return _ALL_RATINGS if self.includes_adults else _LISTED_RATINGS
+
+    @staticmethod
+    def __is_never_shown(attributes: Dict[str, Any]) -> bool:
+        """:return: True si no se enseña en ningún caso: lleva uno de esos temas y es algo más que sugerente."""
+        themes = {tag["attributes"]["name"].get("en", "").lower() for tag in attributes.get("tags") or []}
+        return attributes["contentRating"] not in _LISTED_RATINGS and not NEVER_THEMES.isdisjoint(themes)
 
     # ------------------------------------------------------------------
     # Lectura del JSON
@@ -281,7 +299,8 @@ class MangaDex(MangaProvider):
         """Una página del catálogo, solo con obras que anuncian capítulos en español."""
         data = self.__json("/manga", {**params, "limit": _PAGE_SIZE, "offset": (page - 1) * _PAGE_SIZE,
                                       "availableTranslatedLanguage[]": _SPANISH, "includes[]": ["cover_art", "author", "artist"]})
-        return SearchPage([self.__work(entry) for entry in data["data"]], self.__has_more(data))
+        return SearchPage([self.__work(entry) for entry in data["data"] if not self.__is_never_shown(entry["attributes"])],
+                          self.__has_more(data))
 
     def __work(self, entry: Dict[str, Any]) -> MangaInfo:
         attributes = entry["attributes"]
@@ -301,7 +320,8 @@ class MangaDex(MangaProvider):
             authors=self.__people(entry, "author"), artists=self.__people(entry, "artist"),
             format=MangaFormat.ONE_SHOT if _ONE_SHOT_TAG in tags else _FORMATS.get(attributes["originalLanguage"]),
             year=attributes["year"], declared_status=_STATUSES.get(attributes["status"]),
-            external_ids=self.__external_ids(attributes["links"] or {}))
+            external_ids=self.__external_ids(attributes["links"] or {}),
+            is_adult=attributes["contentRating"] == _ADULT_RATING, by_name_only=attributes["contentRating"] == _BY_NAME_RATING)
 
     def __chapter(self, entry: Dict[str, Any], with_moment: bool = False) -> Optional[ChapterInfo]:
         """:return: El capítulo, o None si está anunciado pero no se puede leer en ningún sitio."""
@@ -319,17 +339,18 @@ class MangaDex(MangaProvider):
             released_at=moment.isoformat(timespec="minutes") if with_moment else None)
 
     def __related(self, entry: Dict[str, Any]) -> List[RelatedManga]:
-        """Las relacionadas que tiene en español, sin las de aficionados ni las que son para adultos."""
+        """Las relacionadas que tiene en español, sin las de aficionados. Las que son para adultos, marcadas y si se han pedido."""
         related: Dict[str, RelatedManga] = {}
         for work in self.__related_to(entry, "manga"):
             attributes, relation = work.get("attributes"), _RELATIONS.get(work.get("related"))
-            if (attributes is None or relation is None or attributes["contentRating"] == _ADULT_RATING
+            is_adult = attributes is not None and attributes["contentRating"] == _ADULT_RATING
+            if (attributes is None or relation is None or (is_adult and not self.includes_adults) or self.__is_never_shown(attributes)
                     or not set(_SPANISH) & set(attributes["availableTranslatedLanguages"] or [])):
                 continue
             # Una obra puede estar enlazada dos veces; «Obra original» es entonces la que menos dice.
             if work["id"] not in related or related[work["id"]].relation == _ORIGINAL_WORK:
                 related[work["id"]] = RelatedManga(work["id"], clean_text(next(iter(attributes["title"].values()))), relation,
-                                                   year=attributes["year"])
+                                                   year=attributes["year"], is_adult=is_adult)
         return list(related.values())
 
     @staticmethod

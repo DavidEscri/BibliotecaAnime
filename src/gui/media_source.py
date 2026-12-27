@@ -251,6 +251,8 @@ class CatalogSource(MediaFace):
 
     #: Última búsqueda hecha, para encontrarla igual al volver a la pestaña.
     last_search: Optional[SearchPage]
+    #: Si hay que repetirla al volver, porque ha cambiado qué se enseña.
+    is_outdated: bool = False
 
     @abstractmethod
     def home(self) -> HomeState:

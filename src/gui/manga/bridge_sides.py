@@ -314,7 +314,7 @@ class MangaSide(_Side):
     def _waiting_text(self) -> str:
         catalog, manager = self._hub.catalog, self._hub.provider_mgr
         is_first = any(map(catalog.is_unprepared, manager.list_providers()))
-        return "La primera vez tarda unos 20 segundos. Puedes seguir usando la ficha." if is_first else ""
+        return f"La primera vez tarda {catalog.first_wait_text()}. Puedes seguir usando la ficha." if is_first else ""
 
     def _links(self) -> List[MediaLink]:
         return self._bridge.mangas_of(self.__anime)

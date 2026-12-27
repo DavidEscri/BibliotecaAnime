@@ -1,17 +1,17 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "adult_filter.py"
-__version__ = "0.1"
+__version__ = "0.2"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
-"""Aparta de los listados las obras explícitas que su sitio no marca como tales.
+"""Dice qué obras no se enseñan: las que son para adultos, si están ocultas, y las que no se enseñan nunca.
 
-Servicio sin interfaz. El sitio da las sospechosas y AniList dice cuáles lo son. Son
-muchas, así que se pregunta en segundo plano, primero por las que se tienen delante, y lo
-averiguado se guarda para seguir otro día. Mientras no se sepa, una obra se enseña.
+Servicio sin interfaz. Unas las marca su sitio. Otras solo las insinúa: da las sospechosas y
+AniList dice cuáles lo son. Son muchas, así que se pregunta en segundo plano, primero por las
+que se tienen delante, y lo averiguado se guarda para seguir otro día. Mientras no se sepa, una obra se enseña.
 
-Solo quita de portadas, búsquedas y recomendaciones: una obra guardada se abre, se refresca
-y se lee igual.
+Mira lo que ya se tiene, sin pedir nada: por eso ocultarlas otra vez es inmediato. De la
+biblioteca solo se ocultan las que se guardaron estando a la vista; de eso se encarga MangaHub.
 """
 
 import threading
@@ -20,7 +20,7 @@ import time
 from datetime import date, timedelta
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from APIs.common.manga_models import MangaInfo, MangaProviderId, Suspect
+from APIs.common.manga_models import MangaInfo, MangaProviderId, RelatedManga, Suspect
 from APIs.common.manga_provider_mgr import MangaProviderManager, Outcome
 from APIs.common.manga_rules import Match, same_work
 from APIs.common.provider_base import ProviderRegistry
@@ -57,6 +57,8 @@ class AdultFilter:
         self.__provider_mgr = provider_mgr
         self.__catalog = catalog
         self.__anilist = anilist
+        #: Reconoce una obra de la biblioteca que está oculta. Lo pone MangaHub.
+        self.is_hidden_work: Callable[[MangaInfo], bool] = lambda _info: False
         self.__listeners: List[Callable[[], None]] = []
         self.__lock = threading.Lock()
         self.__on_screen: Dict[Tuple[Optional[MangaProviderId], str], MangaInfo] = {}
@@ -78,18 +80,56 @@ class AdultFilter:
     # ------------------------------------------------------------------
     # Qué se enseña
     # ------------------------------------------------------------------
-    def hides(self, infos: Sequence[MangaInfo]) -> bool:
-        """:return: True si no hay que enseñar una obra, dada en uno o varios sitios. Basta que lo diga uno."""
+    def hides(self, infos: Sequence[MangaInfo], by_name: bool = True) -> bool:
+        """Decide si una obra se puede enseñar ahora. No sale a la red.
+
+        :param infos: La obra, dada en uno o varios sitios. Basta que lo diga uno.
+        :param by_name: Si se ha buscado por su nombre: hay obras que solo se enseñan así.
+        :return: True si no hay que enseñarla.
+        """
+        if any(self.__provider_mgr.get(provider_id).never_shows(manga_id) for provider_id, manga_id in self.__sites_of(infos)):
+            return True
+        if self.__provider_mgr.includes_adults:
+            return False
+        if any(not self.__provider_mgr.get(provider_id).is_ready() for provider_id, _ in self.__sites_of(infos)):
+            # Se ha ocultado antes de que ese sitio supiera cuáles son.
+            return True
+        return (self.is_adult(infos) or (not by_name and any(info.by_name_only for info in infos))
+                or any(map(self.is_hidden_work, infos)))
+
+    def is_adult(self, infos: Sequence[MangaInfo]) -> bool:
+        """:return: True si se sabe que una obra es para adultos: la marca un sitio o lo ha confirmado AniList."""
         suspects = self.__suspects
-        return any(suspects[key].is_adult for info in infos for key in self.__keys_of(info, suspects))
+        return any(info.is_adult for info in infos) or any(
+            suspects[key].is_adult if key in suspects else self.__provider_mgr.get(key[0]).is_known_adult(key[1])
+            for key in self.__sites_of(infos))
+
+    def __sites_of(self, infos: Sequence[MangaInfo]) -> List[_Key]:
+        """:return: Dónde está una obra: los sitios que se dan y, si alguna sospechosa es ella, también esa."""
+        suspects = self.__suspects
+        sites = [(info.provider_id, info.id) for info in infos if info.provider_id is not None]
+        return [*sites, *(key for info in infos for key in self.__keys_of(info, suspects) if key not in sites)]
 
     def shown(self, infos: Iterable[MangaInfo]) -> List[MangaInfo]:
         """:return: Las obras de un listado que se pueden enseñar."""
-        return [info for info in infos if not self.hides([info])]
+        return [info for info in infos if not self.hides([info], by_name=False)]
 
-    def shown_works(self, works: Iterable[FoundWork]) -> List[FoundWork]:
-        """:return: Los resultados de una búsqueda que se pueden enseñar."""
-        return [work for work in works if not self.hides(work.infos)]
+    def shown_works(self, works: Iterable[FoundWork], by_name: bool = True) -> List[FoundWork]:
+        """Quita de una búsqueda lo que no hay que enseñar.
+
+        :param by_name: Si se han buscado por su nombre, y no por género.
+        :return: Los resultados de una búsqueda que se pueden enseñar.
+        """
+        return [work for work in works if not self.hides(work.infos, by_name)]
+
+    def shown_related(self, provider_id: MangaProviderId, related: Iterable[RelatedManga]) -> List[RelatedManga]:
+        """:return: Las relacionadas de una ficha que se pueden enseñar."""
+        return [one for one in related
+                if not self.hides([MangaInfo(one.id, one.title, "", provider_id=provider_id, is_adult=one.is_adult)])]
+
+    def changed(self) -> None:
+        """Avisa de que ha cambiado qué se enseña. Desde el hilo de Tk."""
+        self.__notify()
 
     def subscribe(self, listener: Callable[[], None]) -> None:
         """Registra a quien hay que avisar, en el hilo de Tk, cuando hay que quitar algo que se tiene delante."""

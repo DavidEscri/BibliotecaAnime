@@ -77,6 +77,10 @@ class UserSettingKey(Enum):
     SEEN_ANIME_EPISODES = "seen_anime_episodes"
     #: Tema elegido: "system", "light" o "dark".
     APPEARANCE = "appearance"
+    #: Si se enseña el contenido para adultos ("1") o no ("0").
+    SHOWS_ADULTS = "shows_adults"
+    #: Si ya se ha dicho que se es mayor de edad ("1").
+    IS_OF_AGE = "is_of_age"
 
 
 # ---------------------------------------------------------------------------
@@ -388,6 +392,20 @@ class UserPersistence(ServiceDB):
 
     def set_appearance(self, appearance: str) -> bool:
         return self.__set_choice(UserSettingKey.APPEARANCE, self.APPEARANCES, appearance)
+
+    def get_shows_adults(self) -> bool:
+        """:return: Si se enseña el contenido para adultos. Sin nada guardado, no."""
+        return self.get_setting(UserSettingKey.SHOWS_ADULTS, "0") == "1"
+
+    def set_shows_adults(self, shown: bool) -> bool:
+        return self.set_setting(UserSettingKey.SHOWS_ADULTS, "1" if shown else "0")
+
+    def get_is_of_age(self) -> bool:
+        """:return: Si el usuario ya ha dicho que es mayor de edad."""
+        return self.get_setting(UserSettingKey.IS_OF_AGE, "0") == "1"
+
+    def set_is_of_age(self, is_of_age: bool) -> bool:
+        return self.set_setting(UserSettingKey.IS_OF_AGE, "1" if is_of_age else "0")
 
     def get_last_media_mode(self) -> str:
         """:return: "anime" o "manga"; "anime" si no hay nada guardado."""

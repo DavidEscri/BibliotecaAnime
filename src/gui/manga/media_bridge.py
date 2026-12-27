@@ -135,8 +135,15 @@ class MediaBridge:
     # Lo que ya se sabe, sin red
     # ------------------------------------------------------------------
     def mangas_of(self, anime: AnimeRef) -> List[MediaLink]:
-        """:return: Los mangas de un anime, el principal delante; vacío si no se ha buscado."""
-        return self.__persistence.get_media_links(anime.provider_id, anime.anime_id)
+        """:return: Los mangas de un anime que se pueden enseñar, el principal delante; vacío si no se ha buscado."""
+        return [link for link in self.__persistence.get_media_links(anime.provider_id, anime.anime_id) if self.__may_show(link)]
+
+    def __may_show(self, link: MediaLink) -> bool:
+        """:return: False si el manga de un cruce está oculto. Uno que se ve en la biblioteca se enseña siempre."""
+        if self.__hub.is_hidden(link.work_id):
+            return False
+        return link.manga_provider_id is None or self.record_of(link) is not None or not self.__hub.adult_filter.hides(
+            [MangaInfo(link.manga_id or "", link.title or "", "", provider_id=link.manga_provider_id)])
 
     def animes_of(self, manga: MangaRef) -> List[MediaLink]:
         """Los animes de un manga, el principal delante; vacío si no se ha buscado.

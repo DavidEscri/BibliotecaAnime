@@ -87,20 +87,30 @@ class MangaHub:
         if self.__pinned_provider_id is not None:
             self.provider_mgr.set_default(self.__pinned_provider_id)
 
+        self.provider_mgr.set_includes_adults(main_window.user_persistence.get_shows_adults())
+
         self.covers: CoverStore = CoverStore()
         self.covers.purge()
         remove_stale_caches()
 
         self.__index: WorkIndex = WorkIndex([], {})
+        #: Las obras de la biblioteca que no se enseñan ahora. Nadie más sabe que están.
+        self.__hidden: WorkIndex = WorkIndex([], {})
         self.library()
         #: Tipo de obra elegido en «Te puede interesar», o None para todos. Vale para las demás fichas de la sesión.
         self.recommended_format: Optional[MangaFormat] = None
         self.catalog: MangaCatalog = MangaCatalog(self.post, self.provider_mgr, self.persistence, self.covers)
         self.anilist: AniListClient = main_window.anilist
         self.adult_filter: AdultFilter = AdultFilter(self.post, self.provider_mgr, self.catalog, self.anilist)
+        self.adult_filter.is_hidden_work = self.hides_work
+        self.catalog.on_learned = self.adult_filter.changed
+        if self.provider_mgr.includes_adults:
+            self.catalog.prepare_ahead()
         self.adult_filter.subscribe(self.__repaint_counts)
         self.refresher: ChapterRefresher = ChapterRefresher(self)
         self.__sheet: Optional["weakref.ref[MangaSheet]"] = None
+        #: Lo que llena el panel «El manga» de la última ficha de anime.
+        self.__side: Optional["weakref.ref[MangaSide]"] = None
         self.refresher.subscribe(self.__on_work_refreshed)
         #: Obras que se dieron por terminadas y han vuelto, con el capítulo que ha salido.
         self.returned: Dict[int, str] = main_window.user_persistence.get_returned_manga()
@@ -173,12 +183,18 @@ class MangaHub:
     # Biblioteca
     # ------------------------------------------------------------------
     def library(self) -> WorkIndex:
-        """Lee la biblioteca entera, sin red.
+        """Lee la biblioteca, sin red. Lo que esté oculto no viene: para las vistas, no existe.
 
         :return: Siempre el mismo objeto mientras no cambie nada. Si ha cambiado, los
             contadores de la barra se repintan solos.
         """
-        records, links_by_work = self.persistence.get_all(), self.persistence.get_links_by_work()
+        saved, links_by_work = self.persistence.get_all(), self.persistence.get_links_by_work()
+        records = [record for record in saved if not record.is_adult or self.provider_mgr.includes_adults]
+        if len(records) < len(saved):
+            hidden = [record for record in saved if record not in records]
+            self.__hidden = WorkIndex(hidden, {record.id: links_by_work.pop(record.id, []) for record in hidden})
+        elif self.__hidden.records:
+            self.__hidden = WorkIndex([], {})
         if records != self.__index.records or links_by_work != self.__index.links_by_work:
             counts_before, self.__index = self.__index.counts(), WorkIndex(records, links_by_work)
             if self.__index.counts() != counts_before:
@@ -189,6 +205,39 @@ class MangaHub:
     def last_library(self) -> WorkIndex:
         """:return: La biblioteca tal y como estaba la última vez que se leyó, sin volver a leerla."""
         return self.__index
+
+    def hides_work(self, info: MangaInfo) -> bool:
+        """:return: True si una obra es alguna de las guardadas que no se enseñan ahora."""
+        return bool(self.__hidden.records) and self.__hidden.find(info)[1] is Match.SAME
+
+    def is_hidden(self, work_id: Optional[int]) -> bool:
+        """:return: True si es una obra guardada que no se enseña ahora."""
+        return work_id is not None and self.__hidden.get(work_id) is not None
+
+    def set_shows_adults(self, shown: bool) -> None:
+        """Enseña u oculta el contenido para adultos. Ocultarlo es inmediato; enseñarlo, vuelve a pedir la portada.
+
+        :param shown: Ya guardado por quien llama.
+        """
+        if shown == self.provider_mgr.includes_adults:
+            return
+        self.provider_mgr.set_includes_adults(shown)
+        self.catalog.forget_listings(with_feeds=shown)
+        self.library()
+        # Ya, aunque no se esté viendo: cuando se llegue a la portada no habrá que esperarla.
+        if shown or self.catalog.is_unprepared(self.provider_mgr.get_default_provider_id()):
+            self.catalog.load_feed()
+        self.adult_filter.changed()
+        self.catalog_source.is_outdated = shown and self.catalog_source.last_search is not None
+        side = self.__side() if self.__side is not None else None
+        if side is not None:
+            side.refresh()
+
+    @property
+    def open_sheet(self) -> Optional[MangaSheet]:
+        """:return: La ficha de manga que se está viendo, aunque la tape el lector; None si no hay ninguna."""
+        sheet = self.__sheet() if self.__sheet is not None else None
+        return sheet if sheet is not None and sheet.is_on_screen() else None
 
     def __repaint_counts(self) -> None:
         if self.main_window.current_media is MediaType.MANGA:
@@ -313,6 +362,9 @@ class MangaHub:
         """
         index = self.library()
         record = next((record for record, match in map(index.find, infos) if match is Match.SAME), None)
+        if record is None and self.adult_filter.hides(infos):
+            print("Esa obra no se enseña ahora")
+            return
         self.__show_sheet(Work(self, infos, record), chapter, read, False, history, tab)
 
     def connect_manga_panel(self, panel: CounterpartPanel, anime_info: AnimeInfo, provider_id: AnimeProviderId,
@@ -324,6 +376,7 @@ class MangaHub:
         """
         self.library()
         side = MangaSide(self, panel, AnimeRef.from_info(anime_info, provider_id), history)
+        self.__side = weakref.ref(side)
         side.start()
         return side
 

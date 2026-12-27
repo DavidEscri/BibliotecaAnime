@@ -117,6 +117,8 @@ class MangaSheet:
         self.__painted_state: tuple = ()
         self.__is_seen_noted = False
         self.__reader: Optional[ReaderHost] = None
+        #: Si hay que rehacerla al salir del lector.
+        self.__is_outdated = False
         #: Capítulo por el que se entró en el lector.
         self.__opened_key: Optional[str] = None
         self.__who_line: Optional[TextLine] = None
@@ -171,6 +173,21 @@ class MangaSheet:
             if self.__is_painted_ready and self.__header_state() != self.__painted_state:
                 self.__rebuild_header()
             self.__refresh()
+
+    @property
+    def is_adult(self) -> bool:
+        """:return: True si es la de una obra para adultos."""
+        return self.__work.is_adult
+
+    def on_adults_changed(self) -> None:
+        """Ha cambiado si se enseña el contenido para adultos: rehace la ficha, que puede llevarlo en sus pestañas.
+
+        Con el lector delante se espera a que se cierre.
+        """
+        if self.__reader is not None:
+            self.__is_outdated = True
+        elif self.is_on_screen():
+            self.__visit(keep_tab=True).reopen(self.__history)
 
     def __choose_order(self) -> None:
         """De mayor a menor, salvo que se esté leyendo y toque seguir por la primera mitad."""
@@ -709,6 +726,9 @@ class MangaSheet:
         """Vuelve del lector: la lista, por el último capítulo que se ha tenido abierto."""
         if not self.is_on_screen() or self.__chapters is None:
             return
+        if self.__is_outdated:
+            self.on_adults_changed()
+            return
         self.reload()
         if key != self.__opened_key:
             self.__chapters.show_key(key)
@@ -939,4 +959,4 @@ class MangaSheet:
             else:
                 hub.open_found(infos, history=history, tab=tab)
 
-        return SheetVisit(self.__work.info.title, _reopen)
+        return SheetVisit(self.__work.info.title, _reopen, self.__work.is_adult)

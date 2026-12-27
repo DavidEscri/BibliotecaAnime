@@ -143,6 +143,7 @@ class MangaHomeView(SidebarButton):
         self.__infos[info.id], self.__records[info.id] = info, record
         seal = seal_of(record)
         kind = " · ".join(part for part in (
+            "+18" if self.__hub.adult_filter.is_adult([info]) else "",
             FORMAT_NAMES.get(info.format or (record.format if record is not None else None), ""),
             self.__catalog.texts.statuses[seal].lower() if seal is not None else "") if part)
         return ReleaseCard(
@@ -201,8 +202,11 @@ class MangaHomeView(SidebarButton):
         self.__feed_frame.grid_columnconfigure(0, weight=1)
 
         if state.status is FeedStatus.LOADING:
-            hint = (f"La primera vez tarda unos 20 segundos: {state.provider_name} no dice en su portada qué es para "
-                    f"adultos, y hay que apartarlo antes." if state.first_time else None)
+            hint = None
+            if state.first_time:
+                wait = f"La primera vez tarda {self.__hub.catalog.first_wait_text()}"
+                hint = (f"{wait}." if self.__hub.provider_mgr.includes_adults else
+                        f"{wait}: {state.provider_name} no dice en su portada qué es para adultos, y hay que apartarlo antes.")
             EmptyState(self.__feed_frame, f"Pidiendo los últimos capítulos a {state.provider_name}…", hint=hint
                        ).grid(row=0, column=0, pady=(60, 60))
             return
