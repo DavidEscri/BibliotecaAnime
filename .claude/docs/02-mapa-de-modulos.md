@@ -247,8 +247,7 @@ comparación de títulos están desde el 2026-12-23 en `provider_base.py`, y se 
 | `genre_filters(genres, provider_id)` | sin red; `[]` si el proveedor no está registrado. Lo usa «Te puede interesar» |
 | `AnimeProviderManagerSingleton` |  |
 
-**Añadidos el 2026-07-30** ([13](13-selector-de-proveedor.md)) — v0.1 → v0.2, **revisados el
-2026-08-16** (v0.3): todo lo que era `str` ahora es `AnimeProviderId`.
+**Para el selector de proveedor** ([13](13-selector-de-proveedor.md)). Donde hay un id de proveedor, es un `AnimeProviderId`:
 
 | Método | Nota |
 |---|---|
@@ -402,16 +401,9 @@ fallback ([09 §3d](09-verificacion-y-pruebas.md)).
 **Constantes**: `BASE_URL`, `BROWSE_URL=/browse`, `ANIME_VIDEO_URL=/ver/`,
 `ANIME_URL=/anime`.
 
-| Método público | Estado ✅ 2026-07-28 |
-|---|---|
-| `search_animes_by_genres_and_order` | OK (24 res., `last_page=79`) |
-| `search_animes_by_query` | OK (12 res. para «naruto») |
-| `get_anime_episode_servers` | **devuelve `[]`** — el marcador `var videos = {` ya no aparece |
-| `get_recent_animes` | OK (24 res.) |
-| `get_anime_info` | OK (1167 eps. para `one-piece-tv`) |
-
-El usuario confirma que el sitio está **caído / en desuso**; no se invierte más
-esfuerzo en diagnosticarlo.
+Implementa los cinco métodos del contrato. ⚠️ **El sitio ha cerrado**, según el usuario (2026-12-24, **B23** en
+[12 §4](12-deuda-tecnica-y-roadmap.md)): no se diagnostica ni se prueba. Lo que daba el 2026-07-28, en
+[05 §2](05-proveedores-y-scraping.md).
 
 `_SITE_ORDERS` traduce los dos órdenes que aquí se llaman de otra forma. Sin relaciones: su `related` queda en
 `None` y la ficha no enseña la pestaña de temporadas.

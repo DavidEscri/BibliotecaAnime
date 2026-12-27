@@ -138,7 +138,7 @@ el proveedor bajo una clave que nadie busca, y el fallo no aparecería hasta el 
 | `related` / `format` de la ficha | payload `relations` + `category.malId`; **sin formato** en la relación, **con** año y póster | ficha antigua: sección «Temporadas y relacionados» + `li[rel='tipo']`; **con** formato en la relación, sin año ni póster. La nueva: formato sí, `related` `None` | ❌ `None` (no sabe darlas) |
 | `get_anime_relations` | = `get_anime_info` (1 GET, **3 reintentos**) | **1 GET**, sin el POST | = `get_anime_info` |
 | `can_combine()` | uno solo, y no los siete que no tiene | uno, o uno y una demografía | uno solo |
-| Estado general | **operativo** | **operativo** | **caído / en desuso** (confirmado por el usuario) |
+| Estado general | **operativo** | **operativo** | **cerrado**, según el usuario (2026-12-24) |
 
 > ✅ **JKAnime es el primer proveedor que sí traduce géneros.** AnimeAV1 y AnimeFLV usan literalmente
 > los slugs de `AnimeGenreFilter`; JKAnime coincide en 30 de los 40 y difiere en 10, que
@@ -264,7 +264,7 @@ temporada anterior.
 temporada anterior de una película, y «◀ Temporada anterior» de la película 1 de SnK lleva a la serie.
 
 **Invariante**: solo el código `1` de AnimeAV1 y la etiqueta «Precuela» de JKAnime son `PREQUEL`. Todo
-lo que no sea precuela, secuela o versión alternativa es `OTHER` (decisión P3/P8 del usuario: solo
+lo que no sea precuela, secuela o versión alternativa es `OTHER` (decisión del usuario: solo
 cuatro tipos), y un código de AnimeAV1 que no esté en la tabla cae en `OTHER` **con un `print`**, nunca
 en excepción.
 
@@ -549,10 +549,9 @@ sé») y la ficha no enseña la pestaña de temporadas; solo ganó `PROVIDER_SHO
 > portada el `src` es relativo (`/uploads/animes/covers/4388.jpg`) y en `/browse` es absoluto
 > (`https://animeflv.net/uploads/…`). **No "arregles" esta inconsistencia sin comprobarlo.**
 
-> ✅ **Rotura activa**: `get_anime_episode_servers` devuelve `[]` porque el marcador `var videos = {`
-> ya no aparece en `/ver/{slug}-{n}`. El usuario confirma que **el sitio está caído / en
-> desuso**; no se invierte más esfuerzo en diagnosticarlo. Los otros 4 métodos seguían respondiendo
-> el 2026-07-28.
+> ⚠️ **El sitio ha cerrado**, según el usuario (2026-12-24, **B23** en [12 §4](12-deuda-tecnica-y-roadmap.md)): no se
+> diagnostica. El 2026-07-28, `get_anime_episode_servers` ya devolvía `[]`, porque el marcador `var videos = {` no aparecía
+> en `/ver/{slug}-{n}`.
 
 ---
 
@@ -584,8 +583,7 @@ proveedores falsos (`Boom` lanza excepción, `Empty` devuelve vacío, `Good` dev
 animeav1  (predeterminado)  →  jkanime  →  animeflv
 ```
 
-**JKAnime va antes que AnimeFLV a propósito**: hasta ahora el fallback tenía una sola parada y
-estaba muerta, así que en la práctica no había fallback. Ahora la primera parada funciona.
+**JKAnime va antes que AnimeFLV a propósito**: AnimeFLV ha cerrado, y así la primera parada del fallback funciona.
 
 > ✅ **Trampa**: si `provider_id` **no está registrado**, no se lanza ningún error — simplemente no se
 > antepone nadie y se prueban todos en orden de registro. Con `strict=True` eso significa que se usa
@@ -715,22 +713,21 @@ sitios en marcha:
 | `one-piece-heroines` | los otros dos | resuelto, similitud **1.00** |
 
 **El umbral 0.75 no ha necesitado moverse.** Los títulos coinciden literalmente entre sitios mucho más
-a menudo de lo que se suponía —los tres normalizan igual el título de MyAnimeList—, así que el margen
-sobra. Lo que el umbral protege no es la variación ortográfica sino los **falsos positivos de saga**
-(«One Piece» vs. «One Piece Film: Red»), y para eso 0.75 ya es holgado.
+a menudo de lo que se suponía —los tres normalizan igual el título de MyAnimeList—. Protege de los
+**falsos positivos de saga** («One Piece» vs. «One Piece Film: Red»), no de la variación ortográfica.
 
-🔴 **Corrección del 2026-10-26: para las temporadas no era holgado.** Cada temporada es un anime aparte
-en los dos sitios, y como texto se parecen más que el umbral: «Kusuriya no Hitorigoto» frente a «… 2nd
-Season» da 0.80, y la 2.ª frente a la 3.ª, 0.939. Ningún umbral las separa sin rechazar variantes
-legítimas, así que ahora las separan los **números** del título ([regla R19](10-invariantes-y-trampas.md)).
-✅ Relocalizando las 46 filas de la biblioteca en el otro proveedor, **0** cambian de elección
-respecto al criterio anterior.
+🔴 **Las temporadas no las separa ningún umbral.** Cada una es un anime aparte en los dos sitios, y
+como texto se parecen más que 0.75: «Kusuriya no Hitorigoto» frente a «… 2nd Season» da 0.80, y la 2.ª
+frente a la 3.ª, 0.939. Las separan los **números** del título ([regla R19](10-invariantes-y-trampas.md)).
+✅ Relocalizando las 46 filas de la biblioteca en el otro proveedor, **0** cambian de elección respecto a
+comparar sin ellos.
 
 ✅ **AnimeAV1 y JKAnime comparten casi siempre el slug** (2026-11-08): de 11 filas de AnimeAV1
 buscadas en JKAnime, las 11 dan el mismo `anime_id`. AnimeFLV sí difiere (`jujutsu-kaisen-tv` frente a
 `jujutsu-kaisen`, `one-piece-gyojin-touhen` frente a `-tou-hen`). Consecuencia para probar la
 [trampa 13](10-invariantes-y-trampas.md): desviar el desplegable entre AnimeAV1 y JKAnime casi nunca
-parte la identidad, porque la fila se encuentra con el slug de la ficha. Para provocar el aviso de
+permite duplicar la fila, porque la clave es la misma. El aviso en ámbar y «Actualizar a …» sí salen:
+`__has_split_identity()` compara también el proveedor. Para provocar el aviso de
 duplicado hay que usar una fila de AnimeFLV.
 
 ⚠️ **Lo que sigue sin verificarse**: un título que difiera **de verdad** entre sitios (un nombre
@@ -915,9 +912,9 @@ cualquier otra excepción de `matches()` o `resolve()` y devuelve `None`.
 Netu, VidHide y StreamTape en AnimeAV1; Okru en JKAnime. Mega está bloqueado de verdad (cifrado de
 extremo a extremo); el resto, **aplazado** ([12 §4](12-deuda-tecnica-y-roadmap.md)).
 
-⚠️ **Okru llega con ruta relativa** (`/jkokru.php?u=…`). Hasta la fase 1 se abría tal cual y el
-navegador no sabía resolverla; ahora `JKAnime.get_anime_episode_servers()` la hace absoluta con
-`urljoin(f"{BASE_URL}/", …)` («B2» del plan del reproductor, que no es el B2 de [12 §4](12-deuda-tecnica-y-roadmap.md)). Sin un `Okru` real a mano, se verificó con HTML sintético.
+⚠️ **Okru llega con ruta relativa** (`/jkokru.php?u=…`), que el navegador no sabe resolver:
+`JKAnime.get_anime_episode_servers()` la hace absoluta con
+`urljoin(f"{BASE_URL}/", …)`. Sin un `Okru` real a mano, se verificó con HTML sintético.
 
 ⚠️ **Cuesta en CPU**: el AV1 1080p de zilla y MP4Upload no tiene decodificación por hardware en la
 máquina de pruebas (GTX 1070) y va por software (dav1d): **0,2-0,33 núcleos**, sin un fotograma

@@ -59,19 +59,11 @@ Ninguna abierta.
 | # | Problema | Dónde |
 |---|---|---|
 | B11 | **Los iconos de la sidebar son de origen desconocido** (los dos GIF de carga se borraron el 2026-12-25), y muy probablemente incompatibles con la GPL-3.0 del proyecto. ⚠️ **No crece**: el rediseño no añadió ni un PNG — sus diez glifos se dibujan con PIL | `resources/images/utils/` |
-| **B14** | **Hosters que siguen abriendo el navegador.** El reproductor solo resuelve zilla («HLS»), MP4Upload, y Desu, Magi y Desuka de JKAnime. **Aplazados**: Voe, Byse, YourUpload, StreamTape, VidHide, UPNShare, DoodStream y Netu; **bloqueado de verdad**: Mega (cifrado de extremo a extremo); y Okru, que solo llega en JKAnime. Funcionan —abren el navegador, como antes del plan—, pero llevan ↗. Cobertura medida el 2026-09-24: los resueltos cubren **7/7** episodios muestreados en cada proveedor | `APIs/resolvers/registry.py` · receta en [11 §9](11-playbooks.md), tabla en [05 §9](05-proveedores-y-scraping.md) |
+| **B14** | **Hosters que siguen abriendo el navegador.** El reproductor solo resuelve zilla («HLS»), MP4Upload, y Desu, Magi y Desuka de JKAnime. **Aplazados**: Voe, Byse, YourUpload, StreamTape, VidHide, UPNShare, DoodStream y Netu; **bloqueado de verdad**: Mega (cifrado de extremo a extremo); y Okru, que solo llega en JKAnime. Funcionan —abren el navegador—, pero llevan ↗. Cobertura medida el 2026-09-24: los resueltos cubren **7/7** episodios muestreados en cada proveedor | `APIs/resolvers/registry.py` · receta en [11 §9](11-playbooks.md), tabla en [05 §9](05-proveedores-y-scraping.md) |
 | **B23** | **AnimeFLV ha cerrado**, según el usuario (2026-12-24). Sigue registrado: quien lo tenga en su fila espera sus fallos (unos 10 s) antes de que conteste otro. En la biblioteca del usuario hay 12 filas suyas. **Decidido no tocarlo de momento** | `main_window.py`, `animeflv.py` |
 | **B26** | **Con más de unas 250 obras en «Viendo» o 290 en «Pendientes» (200 y 235 al 125 %), las últimas no se alcanzan desplazando**: solo con el buscador. Tk no coloca nada más allá de 32 768 píxeles. Ya pasaba, pero antes la aplicación se rompía primero ([regla R34](10-invariantes-y-trampas.md)). Arreglo: correr las filas dentro de la lista, como hace `ChapterList`, y encadenarse al desplazamiento de la página | `row_cascade.py` |
 | **B28** | **Con el desplegable en otro proveedor, abrir un anime cuya fila ya es de ese proveedor lo busca de nuevo por título**: dos peticiones de más con un identificador que valía, y sin aprovechar lo que trajo el refresco. `provider_for_saved_anime()` da por desviación cualquier diferencia con el de referencia, sin mirar la fila. 📖 Sin reproducir | `main_window.py`, `anime_window.py` (`open_saved_anime`) |
 | **B29** | **Con un vídeo abierto la aplicación ocupa 520-640 MB, con picos de 730-770** ✅ (medido el 2026-11-11). Unos 200 son el búfer por defecto de mpv, 150 + 50 MiB. Con `demuxer_max_bytes` y `demuxer_max_back_bytes` en 32 y 16 MiB, ⚠️ se estiman 360-490. A cambio, retroceder más de un minuto volvería a pedir datos, y hay que probarlo con un hoster lento ([regla R15](10-invariantes-y-trampas.md)) | `video_player.py` (`mpv.MPV(…)`) |
-
-> **B12 — hasta dónde llevar el refresco** (abierto el 2026-09-01, cerrado el 2026-10-27). Se
-> descartaron dos salidas: refrescar solo la fila del `SidePanel` (que ya se salvaba casi siempre por
-> estar en la banda) y refrescar toda la biblioteca en cada arranque (~36 peticiones, «Finalizados»
-> incluido). Se eligió «Viendo» + «Pendientes» con **un servicio común** en vez de copiar el patrón de
-> la banda dos veces más. La antigua advertencia de «no refrescar al arrancar» se refería a
-> **retrasar** el arranque: el refresco de ahora empieza con la portada ya pintada
-> ([03 §11](03-flujos-de-ejecucion.md)).
 
 > **B11 — origen de los recursos gráficos** (abierto el 2026-08-17). El proyecto pasó a GPL-3.0 ese
 > día (`bec0fbc` + sección «Licencia» del `README.md`), y eso convierte la procedencia de los recursos
@@ -175,6 +167,11 @@ Ninguna abierta.
 | C5 · C8 | Nombres `show_*` mezclados en las vistas · `-> (bool, list)` como anotación | 2026-10-27 | Privados y en inglés · `Tuple[bool, list]` |
 | C10 · C11 | El `README.md` describía funciones y ficheros que no existían · la BD del desarrollador viajaba en el `.exe` | 2026-08-18 · 2026-08-17 | Contrastado con el código · con A3 |
 
+> **B12 — hasta dónde llega el refresco.** Se descartaron refrescar solo la fila del `SidePanel`, que ya se salvaba casi
+> siempre por estar en la banda, y refrescar toda la biblioteca en cada arranque (~36 peticiones, «Finalizados» incluido). Va
+> en «Viendo» y «Pendientes», con **un servicio común**, y empieza con la portada ya pintada para no retrasar el arranque
+> ([03 §11](03-flujos-de-ejecucion.md)).
+
 > Los identificadores retirados —todos los `A`, y los `B` y `C` de esta tabla— **no se reutilizan**: otros documentos los
 > citan.
 
@@ -253,6 +250,9 @@ había concedido ninguna licencia y el código era, por defecto, «todos los der
 | L5 | Reclamos falsos corregidos | `README.md` | Ver §3: «100 % offline» y «sin dependencias web» en una app que vive del scraping |
 | L4b | **Seis componentes más** en `THIRD-PARTY-NOTICES.txt` (fase 5 del reproductor, 2026-10-20): `python-mpv` y libmpv, que son nuevos, y **cuatro que ya viajaban** en el `.exe` sin aviso —brotli 1.1.0 (MIT), PySocks 1.7.1 (BSD-3), pyparsing 3.1.4 (MIT) y el `pkg_resources` de setuptools 63.2.0 (MIT)—. Contrastado contra el `PYZ-00.toc` del build nuevo **y** del anterior: los cuatro ya faltaban antes | raíz → `dist/` | Se descubrieron al contrastar el binario, no `requirements.txt` |
 | L4c | **La §6 de la GPL para `libmpv-2.dll`**: los avisos dan la versión exacta y los enlaces al fuente de mpv (`6fd80b2003`), FFmpeg (`7d14defcc`) y la receta de compilación (`mpv-winbuild-cmake`, etiqueta `20260923`), **más una oferta de facilitar el fuente** si esos enlaces caen, pidiéndolo en las *Issues* del repositorio. `LEEME.txt` remite ahí. ✅ **Corregido el 2026-10-21**: decía que la receta daba «la versión exacta de cada biblioteca», y **no la da** (L12). Ahora cada biblioteca lleva su origen y su versión, exacta o reconstruida | `THIRD-PARTY-NOTICES.txt`, `LEEME.txt` | La DLL es GPL y viaja en binario: la §6 obliga a dar acceso al fuente correspondiente. ⚠️ **La oferta compromete al autor**: el usuario decidió el 2026-10-21 **mantenerla** (en vez de alojar copias). Cumplirla es posible porque cada versión está identificada |
+| L6 | Descargo de responsabilidad sobre el origen de los datos, con qué sale de la máquina y los créditos a los sitios y a los grupos de traducción (2026-12-24) | `LEEME.txt`, `README.md` | — |
+| L10 | **Avisos íntegros de lo que va dentro de libmpv y de `pkg_resources`** (2026-10-21). La sección de libmpv la genera `tools/actualizar_libmpv.py` entre marcas: lista cada biblioteca con origen, versión y nota, y reproduce **144 textos propios** (avisos MIT/BSD/ISC/zlib…, deduplicados) y **una sola copia** de cada licencia estándar (GPL-2.0, LGPL-2.0/2.1/3.0, Apache-2.0, MPL-2.0; la GPL-3.0 es el `LICENSE`). Los 9 paquetes de `pkg_resources` (versiones de su `vendored.txt`) van en la sección de setuptools | `THIRD-PARTY-NOTICES.txt` | Son **89** fuentes, más 3 submódulos y 71 crates de Rust (las de `subrandr`), y no se reproducían |
+| L11 | La receta de FFmpeg, leída en la etiqueta `20260923` (commit `05a60b3c`): `--enable-gpl --enable-version3`, sin `--enable-nonfree` (2026-10-21). La DLL lo confirma: lleva x264 y x265 y no lleva `fdk-aac` | `THIRD-PARTY-NOTICES.txt` | Se había leído de `master` |
 
 ### Compatibilidad de licencias ✅
 
@@ -287,12 +287,9 @@ Dos apuntes que costaron una comprobación extra:
 | # | Pendiente | Gravedad |
 |---|---|---|
 | **B11** | Origen desconocido de los iconos de la barra lateral → probable incompatibilidad con la GPL (§4 🟡) | 🟡 |
-| ~~L6~~ | ~~Descargo de responsabilidad sobre el origen de los datos~~ ✅ **Hecho el 2026-12-24**, en `LEEME.txt` y `README.md`, con qué sale de la máquina y los créditos a los sitios y a los grupos de traducción | — |
 | L7 | Cabeceras `SPDX-License-Identifier` de una línea en los `.py` | 🟢 cosmético |
 | L8 | Diálogo «Acerca de» con versión, copyright y licencia — lo sugiere el propio apéndice de la GPL para programas con GUI | 🟢 |
 | L9 | El generador de `THIRD-PARTY-NOTICES.txt` vive en el scratchpad, no en el repo. La fase 5 usó otro, `notices_add.py`, que **añade** secciones en vez de regenerar desde cero: tampoco está en el repo. ✅ **La sección de libmpv sí tiene generador en el repo desde el 2026-10-21**: `tools/actualizar_libmpv.py` (ver L10). Lo de Python sigue a mano | 🟢 el fichero caduca al tocar `requirements.txt` |
-| ~~**L10**~~ | ~~**No se reproducen íntegros** los avisos de las ~45 bibliotecas enlazadas **dentro** de libmpv ni los de los paquetes que `pkg_resources` lleva vendorizados~~ ✅ **Cerrado el 2026-10-21.** Eran **89** fuentes, no ~45, más 3 submódulos y 71 crates de Rust (las de `subrandr`). La sección de libmpv la genera ahora `tools/actualizar_libmpv.py` entre marcas: lista cada biblioteca con origen, versión y nota, y reproduce **144 textos propios** (avisos MIT/BSD/ISC/zlib…, deduplicados) y **una sola copia** de cada licencia estándar (GPL-2.0, LGPL-2.0/2.1/3.0, Apache-2.0, MPL-2.0; la GPL-3.0 es el `LICENSE`). Los 9 paquetes de `pkg_resources` (versiones de su `vendored.txt`) van íntegros en la sección de setuptools. `THIRD-PARTY-NOTICES.txt`: 2 460 → 16 810 líneas | — |
-| ~~**L11**~~ | ~~**La receta de FFmpeg se leyó de `master`**~~ ✅ **Cerrado el 2026-10-21**: leída en la etiqueta `20260923` (commit `05a60b3c`): `--enable-gpl --enable-version3`, sin `--enable-nonfree`. La DLL lo confirma: lleva x264 y x265 y no lleva `fdk-aac` | — |
 | **L12** | **Las versiones de las bibliotecas de la DLL son reconstruidas, no certificadas.** La receta clona cada una en la punta de su rama al compilar y no lo anota (ni la release ni la compilación de CI lo publican). La herramienta toma el último commit de esa rama **anterior al arranque de la compilación**; ✅ **coincide con el hash real de mpv y de FFmpeg** en las dos releases probadas (`20260923` y `20261020`), que son los únicos que se pueden contrastar. Los avisos lo dicen así y mantienen la **oferta escrita** como respaldo. La única forma de tenerlas certificadas sería compilar la DLL con versiones fijas | 🟢 asumido y declarado |
 | **L13** | **No se ha auditado la compatibilidad de cada biblioteca por separado**: la del conjunto (GPL-3.0) se apoya en que FFmpeg se configura con `--enable-version3` y en las licencias de los ficheros. Casos a mirar si algún día importa: `davs2` (GPL-2, sin comprobar si «o posterior») y los submódulos, que pueden ser solo de pruebas | 🟢 |
 

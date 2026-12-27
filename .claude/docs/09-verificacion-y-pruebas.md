@@ -251,26 +251,15 @@ nueva `CONFIG`, BD desde cero, idempotencia y rollback ante SQL inválido.
 
 ## 3c. Cómo se verificó la columna `provider_id` *(2026-08-16)*
 
-**351 comprobaciones en 8 scripts, 0 fallos.** Todos en el scratchpad de la sesión —**no en el
-repo**—, todos sobre una **copia** de la BD real. Lo que se reaprovecha son las técnicas de abajo, no los ficheros.
-
-| Script | Comprobaciones | Qué cubre |
-|---|---:|---|
-| `test_fase1.py` | 31 | `AnimeProviderId` / `ProviderInfo`, `provider_info()`, validación de `__init_subclass__`, los 3 proveedores registrando bien |
-| `test_fase2.py` | 50 | la columna: esquema, migración sobre copia, serialización, `update_anime_provider_id` |
-| `test_fase3.py` | 20 | estampado (`__stamp_provider`) en las 3 formas de resultado + autorrelleno |
-| `test_fase4.py` | 44 | `provider_for_saved_anime()` y los 4 casos del orden de prioridad |
-| `test_fase5.py` | 26 | el proveedor visible en las vistas y en la ficha |
-| `test_buscador.py` | 49 | `filter_animes_by_title`, `match_animes_from_search`, `SavedAnimeSearch` |
-| `test_fase6.py` | 105 | migración de identidad, aviso de duplicado, movimiento de pósters |
-| `test_fase6_gui.py` | 26 | **CTk real** (`withdraw()`): los 4 estados del bloque de proveedor, su posición en el grid y el `wraplength` |
+Con 351 comprobaciones sobre una **copia** de la BD real, sin fallos. Los guiones eran de una sesión y no se conservan: si
+hacen falta, se reescriben. Lo que se reaprovecha son las técnicas.
 
 ### Las cinco técnicas que hicieron falta
 
 1. **Dobles de las dependencias que no se pueden ejercitar sin usuario.** `MessageBoxFalso` registra
    qué diálogo se abriría y devuelve la respuesta programada; `HiloFalso` ejecuta el `target` en el
    acto, así que un flujo con hilo + `after()` se prueba de forma **síncrona y determinista**.
-2. **CTk real, pero con la ventana oculta.** `root.withdraw()` + `get_anime_image` parcheada (⚠️ desde el 2026-10-21 se llama `download_poster` y solo la usa la ficha) permite
+2. **CTk real, pero con la ventana oculta.** `root.withdraw()` y `download_poster` parcheada permiten
    comprobar el layout de verdad —a qué `row`/`column` fue cada widget— sin abrir una ventana.
    ⚠️ En una ventana oculta `winfo_width()` no vale: hay que **capturar el ancho en el momento de
    pintar**, no leerlo después.
@@ -283,12 +272,8 @@ repo**—, todos sobre una **copia** de la BD real. Lo que se reaprovecha son la
    renombrado» sobre un anime que no está en ninguna categoría **pasa siempre**, porque no hay nada
    que renombrar. Un `check` previo de «la fila de prueba está en alguna categoría» es lo que destapó
    dos comprobaciones vacías.
-5. **Demostrar el bug antes de arreglarlo.** La sección 6b de `test_fase6.py` construye el viewer
-   **como estaba** y comprueba que un solo clic crea la fila duplicada. Sin eso, «lo arreglé» es una
-   afirmación sin respaldo.
-
-> ⚠️ **Estos scripts no están en el repo y no son una suite.** No hay `TESTS/` del proyecto y esto no
-> lo cambia: son verificaciones de una sesión. Si el siguiente cambio los necesita, se reescriben.
+5. **Demostrar el bug antes de arreglarlo.** Se construye el viewer **como estaba** y se comprueba que
+   un solo clic crea la fila duplicada. Sin eso, «lo arreglé» es una afirmación sin respaldo.
 
 ---
 
@@ -429,21 +414,22 @@ u.download_animes_poster(d, animes[:1]); print("tras purga:", sorted(os.listdir(
 
 ## 6. Prueba de humo con GUI
 
+🔴 **Esta orden abre las bibliotecas reales, y el arranque escribe en ellas**: en cuanto contesta una portada se refrescan
+«Viendo» y «Pendientes», y a la fila que tenga capítulos nuevos se le escribe la columna `episodes`
+([03 §11](03-flujos-de-ejecucion.md)). Para una prueba que no pueda tocarlas, la copia de [§6j](#6j-medir-fugas-de-memoria-widgets-e-imágenes-2026-10-21).
+
 ```powershell
 cd "D:\Proyectos Python\BibliotecaAnime"
 biblio_anime_env\Scripts\python.exe -u src/app.py *> <scratchpad>\gui_smoke.log
 # en otra consola, tras ~20 s:
 Get-Process python | Select-Object Id, MainWindowTitle
-Stop-Process -Id <id>
+Stop-Process -Id <id>      # solo si es la tuya: §8
 ```
 
-✅ **Verificado el 2026-07-28**: la ventana abre con título «Mi Biblioteca de Anime» —hoy «Mi
-Biblioteca»—, el arranque
-completa y no hay traceback.
+🔴 `Get-Process` no distingue tu instancia de la del usuario: antes de parar nada, mira de quién es ([§8](#8-limpieza)).
 
-🔴 **Así se lanza sobre las bibliotecas reales, y el arranque ya no se limita a leer**: desde la 0.7.0, en cuanto contesta
-una portada se refrescan «Viendo» y «Pendientes», y a la fila que tenga capítulos nuevos se le escribe la columna `episodes`
-([03 §11](03-flujos-de-ejecucion.md)). Para una prueba que no pueda tocarlas, la copia de [§6j](#6j-medir-fugas-de-memoria-widgets-e-imágenes-2026-10-21).
+✅ **Verificado el 2026-07-28**: la ventana abre —hoy se titula «Mi Biblioteca»—, el arranque
+completa y no hay traceback.
 
 ---
 
@@ -515,11 +501,11 @@ los cuatro estados, título y póster.
 
 **3) El repintado, con la raíz de Tk oculta.** `root = ctk.CTk(); root.withdraw()`, se construye la
 `ResumeBand` **real** con filas leídas en modo `ro`, y se lee el resultado del widget en vez de
-mirarlo: `band.grid_slaves(row=1, column=i)[0]` da la tarjeta, y dentro, el pie y la barra.
-✅ `update_item()` —entonces `update_record()`— con una fila de un episodio más → el pie pasa de «… de 10» a «… de 11» y la barra
+mirarlo: `band.grid_slaves(row=1, column=i)[0]` da la tarjeta. Es un `PaintedFrame` sin hijos
+([regla R33](10-invariantes-y-trampas.md)): el pie y la barra se leen de `tarjeta.item.progress` o de los ítems de su lienzo.
+✅ `update_item()` con una fila de un episodio más → el pie pasa de «… de 10» a «… de 11» y la barra
 de 0,90 a 0,8182; con un `anime_id` que no está en la banda devuelve `False` y **no toca ninguna
-tarjeta**. ⚠️ Hoy la tarjeta es un `PaintedFrame` sin hijos ([regla R33](10-invariantes-y-trampas.md)): el pie y la barra ya
-no son widgets, y se leen de `tarjeta.item.progress` o de los ítems de su lienzo.
+tarjeta**.
 
 Cuatro detalles que costaron un intento cada uno:
 
@@ -800,13 +786,13 @@ lo pinte.
 
 **El arnés**, en el scratchpad y nunca en el repo:
 
-1. **Copia de las dos BD** en un *sandbox* y **`get_resource_path` desviado** a él **antes** de
+1. **Copia de las tres BD** en un *sandbox* y **`get_resource_path` desviado** a él **antes** de
    importar ningún módulo de la GUI: nueve módulos hacen `from utils.utils import get_resource_path`
    y se quedan con la función que hubiera al importarse. Así se lanza el `MainWindow` **del `src/`
    real**, no una copia, y abrir fichas o terminar episodios —que **escriben**— cae en la copia.
 2. `webbrowser.open` **interceptado** (se apunta la URL), para comprobar la degradación sin abrir
    pestañas en el navegador del usuario.
-3. `sha256` de la BD real **antes y después**.
+3. `sha256` de `DB_Animes.db` y `DB_Mangas.db`, las reales, **antes y después**.
 4. **Clics de verdad** (`SetCursorPos` + `mouse_event`), pero **solo** si `WindowFromPoint` da una
    ventana de este proceso **y** `winfo_containing(x, y)` es el widget o uno de sus descendientes; si
    no, se anota como descartado. `Esc` solo si el primer plano es nuestro.
@@ -849,7 +835,8 @@ Así se encontraron y se cerraron las [reglas R16-R18](10-invariantes-y-trampas.
 
 **Montaje**: un script en el scratchpad que copia `resources/` a un sandbox, parchea
 `utils.utils.get_resource_path` para todas las rutas `resources*` y **comprueba con `assert`** que las
-dos BD apuntan al sandbox. Después construye `MainWindow` y la maneja con `after()`, sin teclas
+tres BD apuntan al sandbox; la de manga también, porque el arranque la busca por su cuenta (`has_mangas()`, que usa el
+`get_resource_path` de `gui.media_mode`). Después construye `MainWindow` y la maneja con `after()`, sin teclas
 sintéticas: `navigate_to()`, `open_saved_anime()`, `change_appearance_mode_event()`,
 `state("zoomed")` y un `VideoPlayer` con `av://lavfi:testsrc2` a volumen 0.
 
@@ -942,7 +929,7 @@ arranques, y lo nuevo de la 0.5.0 tiene caminos que en vivo casi nunca salen (se
 reintento).
 
 1. **App sobre copia**, como §6j: `resources/` copiado al sandbox, `get_resource_path` desviado y
-   `assert` de que **las dos** BD apuntan allí. Recuento y `sha256` de la real antes y después.
+   `assert` de que **las tres** BD apuntan allí. Recuento y `sha256` de las dos bibliotecas reales antes y después.
 2. **Sin precarga ni refresco**: se sustituyen `__preload_recent_animes_info` y
    `EpisodeRefresher.refresh` por funciones vacías, y los estrenos salen de un *pickle* guardado en el
    primer arranque.

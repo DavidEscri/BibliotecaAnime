@@ -375,8 +375,7 @@ constante**, no la última página real.
 
 ## 8. Obtención de servidores de un episodio
 
-✅ **Fuera del hilo de Tkinter desde el 2026-09-24** (fase 2 del reproductor): era la **deuda nº 1**
-del roadmap y el último sitio de la GUI que salía a la red desde el hilo de la interfaz. Lo dispara el
+✅ **Fuera del hilo de Tkinter desde el 2026-09-24.** Lo dispara el
 usuario al pulsar la fila, abrir la ficha por un episodio
 ([§12](#12-abrir-la-ficha-por-un-episodio-2026-09-01)) y cambiar de episodio desde el reproductor
 ([§13](#13-reproducir-un-episodio-dentro-de-la-aplicación-2026-10-20)).
@@ -816,8 +815,8 @@ sequenceDiagram
   mayor hueco del bucle de Tk es **0,26 s** (0,39 en el `.exe`), lo que ya costaba montar el panel.
   Con la DLL ya revisada, «Cargando las librerías» se ve ~0,3 s la primera vez de cada sesión
   ([regla R24](10-invariantes-y-trampas.md)).
-- **Marcar como visto escribe en la biblioteca real**, y es una decisión del usuario (2026-10-20,
-  punto 1 del plan). Solo si el anime **ya tiene fila** —nunca crea una—, con la **identidad de la
+- **Marcar como visto escribe en la biblioteca real**, y es una decisión del usuario
+  (2026-10-20). Solo si el anime **ya tiene fila** —nunca crea una—, con la **identidad de la
   fila guardada** (`persistence_anime_id`, [trampa 13](10-invariantes-y-trampas.md)) y la semántica
   acumulativa de siempre ([trampa 7](10-invariantes-y-trampas.md)). Si ya estaba visto, no se
   reescribe, pero la franja «Marcado como visto · N de M» sale igual.
@@ -1003,7 +1002,7 @@ sequenceDiagram
 4. **No guardado** → hilo daemon con `get_anime_info_with_provider(slug, provider_id, strict=True)`
    —el slug es de este proveedor—; la respuesta se descarta si el usuario ha ido a otro sitio (R32).
 
-La ficha nueva abre **siempre en «Episodios»** (P2) con «← Volver a <título>» arriba. **Volver**
+La ficha nueva abre **siempre en «Episodios»** con «← Volver a <título>» arriba. **Volver**
 reconstruye la anterior llamando al `reopen` de su `SheetVisit`, que lleva dentro su `AnimeInfo` y su fila: **0 peticiones**, también en «Episodios». Cambiar de vista por la barra lateral crea
 una ficha sin historial: la cadena desaparece sola, sin estado en el hub.
 
@@ -1070,7 +1069,7 @@ sequenceDiagram
   da muy poco. Cinco clics seguidos son una. Volver a algo ya buscado, ninguna.
 - **Vacío no es fallo**: `None` ha fallado y `[]` no hay. El gestor de anime no los distingue: de un género siempre hay algo, así que vacío es
   un fallo; de dos, se mira si el sitio contesta por el primero.
-- **Lo que se quita**: lo **finalizado** (P4), la propia obra y su franquicia conocida. Lo guardado se busca por slug y luego por título
+- **Lo que se quita**: lo **finalizado**, la propia obra y su franquicia conocida. Lo guardado se busca por slug y luego por título
   (`find_saved_duplicate`), y lo demás lleva su sello, como en «Buscar» (`library_status()`).
 - **Abrir una recomendación** es el mismo `__open_related()` de §16: fila guardada si la hay.
 - **Cambiar el desplegable** es `restart()`: otra búsqueda por los mismos géneros.

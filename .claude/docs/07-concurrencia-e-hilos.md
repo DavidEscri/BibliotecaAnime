@@ -265,8 +265,8 @@ de resolver, y la ficha enseña «Cargando las librerías del reproductor» hast
 
 ### ❌ NO
 
-1. **No hagas HTTP en el hilo de Tkinter.** Congela la ventana entera. Desde el 2026-09-24 **no
-   queda ningún sitio que lo haga**; que siga así.
+1. **No hagas HTTP en el hilo de Tkinter.** Congela la ventana entera. **No queda ningún sitio que
+   lo haga**; que siga así.
 2. **No añadas `time.sleep()` en el hilo de UI.** Ver §5.
 3. **No crees ni configures widgets desde un hilo daemon** (§4, C1 y C2).
 4. **No asumas que `winfo_width()` es correcto** justo después de crear un widget: devuelve `1`

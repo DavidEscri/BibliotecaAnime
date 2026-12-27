@@ -516,8 +516,8 @@ la barra diagonal del icono «sin conexión».
    destino **`vendor`**, no `'.'`: `load_mpv()` la busca en `get_resource_path("vendor")`, que en el
    `.exe` es `_internal/vendor` ([trampa 12e](10-invariantes-y-trampas.md)). Suma **~115 MB** a
    `dist/` (38 → 153 MB el 2026-10-20).
-3. ✅ **`datas` ya no empaqueta datos de usuario.** Desde el 2026-08-17 contiene **solo**
-   `resources/images/utils`. No vuelvas a añadir `resources/DB` ni las carpetas de pósters: la app
+3. ✅ **`datas` no lleva datos de usuario**: contiene **solo**
+   `resources/images/utils`. No añadas `resources/DB` ni las carpetas de pósters: la app
    las crea sola en el primer arranque, y empaquetarlas distribuye la biblioteca personal del
    desarrollador ([10 § trampa 12c](10-invariantes-y-trampas.md)).
 4. Revisa que toda carpeta nueva de recursos **de solo lectura** esté en `datas`.

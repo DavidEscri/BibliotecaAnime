@@ -29,8 +29,8 @@ Petición del usuario, literal en lo esencial:
 1. **Desplegable de proveedor** — un selector al estilo del de apariencia (claro/oscuro/sistema) para
    elegir qué proveedor de anime se usa.
 2. **Predeterminado persistido entre arranques** — y para eso, **una base de datos nueva llamada
-   `DB_user.db`** donde guardar preferencias y configuraciones del usuario. Hoy la única preferencia
-   prevista es el proveedor predeterminado.
+   `DB_user.db`** donde guardar preferencias y configuraciones del usuario. Las que hay hoy, en
+   [§4](#4-esquema-de-db_userdb).
 3. **Cambio de proveedor por anime, incluso dentro del propio viewer** — «por si se quieren usar sus
    servidores o catálogo».
    > 🗑️ **Revocado por el usuario el 2026-08-06**, una vez que el pin dejó la selección de la sidebar
@@ -117,50 +117,32 @@ enum `UserSettingKey` (las claves no son *strings* sueltos) y con métodos con n
 
 ### D3 — La preferencia global fija el predeterminado del manager, **con fallback activo**
 
-> ✅ **Superada el 2026-08-06.** La parte de «*+ persistir la preferencia*» **en el mismo gesto** ya
-> no existe: cambiar el desplegable es temporal y fijar es el pin ([§12](#12-fase-7--el-pin-de-proveedor-predeterminado)).
-> Lo que **sigue vigente** de esta decisión es que el ámbito global conserva el **fallback**.
-
-**Decidido**: elegir proveedor en la sidebar equivale a
-`AnimeProviderManager.set_default(provider_id)` + persistir la preferencia. **No** se activa
+**Decidido**: elegir proveedor en la sidebar es `AnimeProviderManager.set_default(provider_id)`, **solo para esta
+sesión**; fijarlo como predeterminado es el pin ([§12](#12-fase-7--el-pin-de-proveedor-predeterminado)). **No** se activa
 `strict=True` de forma global.
 
 *Por qué*: por lo explicado en [§2](#2-el-problema-de-fondo-la-identidad-de-un-anime-es-específica-del-proveedor)
 — sin fallback, elegir un proveedor distinto al que sirvió cada anime guardado **rompería el clic** en
 las 4 vistas de estado. Con fallback, degrada a una petición perdida.
 
-*Consecuencia honesta que hay que documentar en la UI*: si el usuario elige AnimeFLV (hoy caído para
-servidores, [05 §2](05-proveedores-y-scraping.md)) puede acabar viendo datos de AnimeAV1 sin saberlo.
-Lo compensa [D4](#d4--el-selector-de-la-ficha-es-stricttrue-y-de-ámbito-local): el selector **de la ficha** muestra qué proveedor sirvió realmente ese anime.
+*Consecuencia honesta que hay que documentar en la UI*: si el usuario elige AnimeFLV, que ha cerrado
+([05 §2](05-proveedores-y-scraping.md)), acaba viendo datos de AnimeAV1 sin haberlo pedido.
+Lo compensa la línea de proveedor de la ficha ([D4](#d4--el-selector-de-la-ficha-es-stricttrue-y-de-ámbito-local)), que dice quién sirvió realmente ese anime.
 
 ### D4 — El selector de la ficha es `strict=True` y de ámbito local
 
-> 🗑️ **Retirada el 2026-08-06: el desplegable de la ficha ya no existe.** En su sitio queda una
-> **etiqueta no interactiva** con el proveedor (`anime_window.py`, `__build_provider_block()`).
-> El motivo lo da [§12](#12-fase-7--el-pin-de-proveedor-predeterminado): con la selección de la sidebar
-> valiendo solo para la sesión, el control de la ficha hacía lo mismo con más código.
->
-> **Lo que sobrevive de D4 y hay que seguir respetando**:
->
-> - `get_anime_episode_servers` sigue llamándose con `provider_id=self.provider_id, strict=True`
->   (`anime_window.py`): los servidores tienen que ser los del proveedor que sirvió **esta** ficha, no
->   los de un fallback silencioso. Y si no hay ninguno, `__show_servers` lo dice en el hueco del episodio.
-> - La etiqueta muestra **quién sirvió realmente** la ficha, no el predeterminado. Es lo único que hace
->   visible el fallback de [D3](#d3--la-preferencia-global-fija-el-predeterminado-del-manager-con-fallback-activo), y por eso no se borró junto con el desplegable.
->
-> `strict=True` para los servidores y el ámbito local de `self.provider_id` **no cambian**; lo que
-> desaparece es la capacidad de *cambiar* de proveedor desde la ficha.
+En la ficha **no hay selector**: se retiró el 2026-08-06 ([§12](#12-fase-7--el-pin-de-proveedor-predeterminado)), y en su sitio
+hay una **etiqueta no interactiva** con el proveedor (`anime_window.py`, `__build_provider_block()`). De esta decisión sigue
+en pie:
 
-**Decidido (2026-07-30, ya no vigente)**: el desplegable de `AnimeWindowViewer` usa `strict=True` en
-todas sus llamadas, **no** toca el predeterminado global y **no** se persiste. Al abrir otra ficha se
-vuelve a partir del predeterminado.
+- `get_anime_episode_servers` se llama con `provider_id=self.provider_id, strict=True`
+  (`anime_window.py`): los servidores tienen que ser los del proveedor que sirvió **esta** ficha, no
+  los de un fallback silencioso. Y si no hay ninguno, `__show_servers` lo dice en el hueco del episodio.
+- La etiqueta muestra **quién sirvió realmente** la ficha, no el predeterminado. Es lo único que hace
+  visible el fallback de [D3](#d3--la-preferencia-global-fija-el-predeterminado-del-manager-con-fallback-activo).
 
-*Por qué `strict`*: si el usuario pide explícitamente «los servidores de X» y el fallback le sirve los
-de Y, el selector **miente**. Aquí el silencio del fallback es un defecto, no una virtud.
-
-*Por qué no persistir*: es una acción exploratoria («a ver si este otro sitio tiene servidores que
-funcionen»), no una preferencia. Persistirla convertiría un clic de curiosidad en un cambio de
-configuración global.
+*Por qué `strict`*: si se piden «los servidores de X» y el fallback sirve los de Y, la ficha **miente**. Aquí el silencio
+del fallback es un defecto, no una virtud.
 
 ### D5 — Identidad de **visualización** vs. identidad de **persistencia**
 
@@ -385,8 +367,8 @@ otro sitio, el aviso en ámbar ([06 §8](06-gui-y-vistas.md)).
 clic en una vista de estado use directamente el proveedor correcto en vez de depender del fallback
 ([§2](#2-el-problema-de-fondo-la-identidad-de-un-anime-es-específica-del-proveedor)).
 
-Esta sección conserva **lo que se decidió y por qué**. Lo entregado, con sus desviaciones respecto a
-este plan, está en [§14](#14-fase-8--la-columna-provider_id-2026-08-16).
+Esta sección conserva **lo que se decidió y por qué**. Lo entregado está en
+[§14](#14-fase-8--la-columna-provider_id-2026-08-16).
 
 ### 🔴 Orden de prioridad — decidido por el usuario el 2026-08-06, implementado el 2026-08-16
 
@@ -417,22 +399,6 @@ no pierde funcionalidad: se cambia en la sidebar y se abre el anime.
 `resolve_anime_in_provider()` ([D6](#d6--resolución-cross-provider-por-búsqueda-de-título--similitud)) — el método que la fase 7 dejó sin ningún llamante en la
 GUI. ✅ **Aquí volvió**, y en dos sitios: `open_saved_anime()` (`anime_window.py`) y el botón
 «Actualizar a …».
-
-### Lo que costó de verdad, frente a lo estimado
-
-| Estimado el 2026-08-06 | Lo que pasó |
-|---|---|
-| «Un miembro **al final** de `AnimeField` → `ALTER TABLE ADD COLUMN`» | ❌ Fue **en la posición 2**, con reconstrucción de tabla. La identidad de la fila pesaba más que el ahorro ([04 §2](04-modelo-de-datos.md)) |
-| «`to_db_dict` / `from_db_dict` / `from_anime_info` a mano» | ✅ Exacto, más un helper `_provider_id_from_db` para degradar valores desconocidos |
-| «Dejar las 25 filas a `NULL` y tratarlo como desconocido» | ✅ Se hizo así, **y además** se rellenan solas al abrirlas. Hoy quedan **0 filas a `NULL`** sin haber escrito ningún script de migración de datos |
-| «Cero escrituras de datos, cero riesgo» | ⚠️ Cierto para la columna, pero la fase acabó incluyendo una operación que **sí** reescribe filas: la migración de un anime a otro proveedor ([§14](#14-fase-8--la-columna-provider_id-2026-08-16)) |
-| «Probar sobre una copia de `DB_Animes.db`» | ✅ Las 8 tandas de comprobaciones corren sobre copia |
-
-*Lo que no se había previsto*: que el proveedor tuviera que dejar de ser una cadena para ser un enum
-(`AnimeProviderId`, [04 §1b](04-modelo-de-datos.md)). En cuanto el dato se persiste, «`"animeflv"`
-suelto» deja de valer: hay que poder decir qué valores son legales y qué pasa con los que ya no lo
-son. Eso tocó los 3 proveedores y todas las firmas del manager, y fue **la mitad del trabajo de la
-fase**.
 
 ---
 
@@ -480,8 +446,7 @@ echar un vistazo a otro catálogo te reescribía la preferencia guardada.
 | **Pulsar el pin estando ya fijado** | **Desfija**: `set_default_provider_id(None)`. El proveedor en uso **no cambia**; solo deja de recordarse |
 | **Arranque** | Se lee la preferencia, se aplica y el desplegable nace con ella; el pin nace marcado |
 
-Esto **sustituye** la parte de persistencia inmediata de [D3](#d3--la-preferencia-global-fija-el-predeterminado-del-manager-con-fallback-activo). El resto de D3 (el ámbito global
-conserva el **fallback**) no cambia.
+El ámbito global conserva el **fallback** ([D3](#d3--la-preferencia-global-fija-el-predeterminado-del-manager-con-fallback-activo)).
 
 **Estado visual del pin** — se distingue por **color**, no por relleno frente a contorno:
 
@@ -580,14 +545,3 @@ Ninguno de los dos se detectó probando; los dos los reportó el usuario al usar
 datos que ves) frente a `En tu biblioteca: Y` (de quién es tu fila). Iguales → una sola línea, con «· En tu biblioteca» en
 gris (desde el 2026-12-24; antes eran dos). Distintos → la segunda línea, en ámbar con ⚠, porque entonces los botones de estado y el póster
 escriben en algo distinto de lo que tienes delante ([trampa 13](10-invariantes-y-trampas.md)).
-
-### Lo que se hizo distinto de lo planeado
-
-| Planeado | Lo que se hizo | Por qué |
-|---|---|---|
-| Columna al final de `AnimeField` | En la **posición 2** | Es identidad; va con `anime_id` ([04 §2](04-modelo-de-datos.md)) |
-| `PROVIDER_ID` sigue siendo `str` | **Enum `AnimeProviderId`** | Un dato que se persiste necesita valores legales y una degradación definida para los que dejen de serlo |
-| Filas antiguas a `NULL` para siempre | Se **autorrellenan** al abrirlas | Sale gratis: al abrir la ficha ya se sabe quién sirve ese slug |
-| Solo elegir proveedor al abrir | + migrar la fila + avisar de duplicados | Elegir proveedor destapa que el mismo anime puede acabar dos veces en la biblioteca; sin salida, la funcionalidad creaba un problema nuevo |
-| — | **Buscador local de la biblioteca** | El buscador de las 4 vistas cruzaba por slug y perdía animes según el proveedor puesto ([regla R6](10-invariantes-y-trampas.md)). Apareció al probar la fase 5 |
-| — | `provider_for_saved_anime` mide la desviación contra una **referencia capturada en `__init__`** | El predeterminado vivo del manager lo cambia el propio desplegable: comparar contra él daría «nunca hay desviación» |

@@ -62,8 +62,7 @@ self.anime_provider_mgr.register(JKAnimeSingleton())    # 2026-08-06
 self.anime_provider_mgr.register(AnimeFLVSingleton())
 ```
 
-**JKAnime va en medio a propósito**: hasta entonces el fallback tenía una sola parada y estaba en
-desuso, así que en la práctica no existía.
+**JKAnime va en medio a propósito**: detrás queda AnimeFLV, que ha cerrado (**B23**).
 
 Ese predeterminado **lo puede cambiar el usuario**, y desde el 2026-08-06 son **dos gestos distintos**
 en la sidebar:
@@ -74,7 +73,7 @@ en la sidebar:
   `MainWindow.__init__` lo aplica con `set_default()` antes de la primera petición. Azul = lo que usas
   es tu predeterminado (en el manga, su acento); gris = desviación temporal.
 
-La ficha de detalle **ya no permite cambiar de proveedor**: muestra quién sirvió realmente esos datos
+La ficha de detalle **no permite cambiar de proveedor**: muestra quién sirvió realmente esos datos
 —lo que hace visible el fallback— y, si el anime está guardado, **de quién es tu fila**.
 
 **Desde el 2026-08-16 cada fila de `ANIMES` recuerda su proveedor** (`provider_id`), y eso cambia cómo se

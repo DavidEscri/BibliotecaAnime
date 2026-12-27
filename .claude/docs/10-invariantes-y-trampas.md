@@ -74,7 +74,7 @@ guardado desde un proveedor u otro queda **al revés** en BD.
 **Síntoma**: `anime_record.episodes[0]` es el último episodio, no el primero. Lógicas de «por dónde
 voy» que salen invertidas.
 
-⚠️ **Ampliación 2026-08-16 — la asimetría muerde al escribir código nuevo.** Ahora hay dos orígenes
+⚠️ **La asimetría muerde al escribir código nuevo.** Hay dos orígenes
 para la lista de episodios y **solo uno de ellos debe invertirse**:
 
 | Origen | ¿Invertir? | Por qué |
@@ -288,7 +288,7 @@ antepone `get_resource_path("vendor")` a `os.environ["PATH"]` —y la pasa a
 
 Y en el `.exe` esa ruta es `_internal/vendor`, por la misma mecánica que la **12d**: el destino de
 `binaries` cae dentro de `_internal/`. De ahí que el `.spec` diga `('vendor/libmpv-2.dll', 'vendor')`
-y no `'.'`, como proponía el plan. Con `'.'` la DLL acabaría en `_internal/` a secas y `load_mpv()` no
+y no `'.'`. Con `'.'` la DLL acabaría en `_internal/` a secas y `load_mpv()` no
 la vería sin tocar `src/` (⚠️ esa variante no se compiló).
 
 **Síntoma observable**: **ningún error**. El `.exe` arranca perfecto, la ficha monta el panel del
@@ -339,7 +339,7 @@ desmarcado una fila distinta de la que ve la vista.
 
 #### Tres formas de partir la identidad
 
-Con la columna `provider_id` hay **tres** formas de partir la identidad, no una:
+Son **tres**:
 
 | Cómo | Slugs | Quién lo provoca |
 |---|---|---|
@@ -347,25 +347,17 @@ Con la columna `provider_id` hay **tres** formas de partir la identidad, no una:
 | **Desviación del desplegable** | **distintos** | el usuario, eligiendo otro proveedor en la sidebar |
 | **Migración a medias** | — | imposible hoy: `__confirm_and_migrate` reconstruye la ficha entera al terminar |
 
-La segunda es nueva y es la peligrosa: `open_saved_anime()` **re-localiza el anime por título** en el
+La peligrosa es la segunda: `open_saved_anime()` **re-localiza el anime por título** en el
 proveedor elegido (`anime_window.py`), así que `anime_info.id` es directamente el slug de otro
 sitio.
 
-> 🔴 **Esto reintrodujo el bug una vez, durante la propia fase 4.** `open_saved_anime()` construía el
-> viewer con el `AnimeInfo` resuelto y **sin** pasar la fila, así que la identidad de persistencia
-> pasaba a ser el slug desviado: la ficha mostraba el anime como no guardado y cualquier botón de
-> estado insertaba una **fila duplicada**. Se detectó al implementar la fase 6 y se arregló añadiendo
-> el parámetro `anime_record` al constructor. ✅ Reproducido en `test_fase6.py` §6b: con
-> el constructor antiguo, **un solo clic** crea la fila duplicada.
+🔴 **Por eso, quien abra una ficha de un anime que puede venir de otro proveedor está obligado a pasar
+`anime_record=`.** Sin él, `AnimeWindowViewer` asume que lo que ve es lo que hay guardado: cierto si el anime
+no está en la biblioteca, falso al abrir desde ella o un resultado de «Buscar» que ya tienes. ✅ Ya pasó una
+vez: la ficha lo mostraba como no guardado y **un solo clic** en un estado creaba la **fila duplicada**.
 
-**La regla nueva**: quien abra una ficha de un anime que **puede venir de otro proveedor** está
-obligado a pasar `anime_record=`. Sin él, `AnimeWindowViewer` asume que lo que ve es lo que hay
-guardado — cierto si el anime no está en la biblioteca, falso al abrir desde ella o un resultado de «Buscar» que ya
-tienes.
-
-**Ahora se ve en pantalla**: la ficha muestra `⚠ En tu biblioteca: <proveedor>` en ámbar cuando las dos
-identidades no coinciden ([06](06-gui-y-vistas.md)). Es la primera vez que esta trampa tiene un
-síntoma visible **antes** de romper algo.
+**Se ve en pantalla**: la ficha muestra `⚠ En tu biblioteca: <proveedor>` en ámbar cuando las dos
+identidades no coinciden ([06](06-gui-y-vistas.md)).
 
 ✅ Verificado el 2026-07-30 sobre una copia de la BD real (25 filas): tras cambiar de proveedor y
 pulsar los 8 botones de estado, siguen habiendo 25 filas y ninguna con el slug del otro proveedor.
@@ -672,8 +664,7 @@ de `END_TOLERANCE_S` = 15 s, lo trata como error (`on_error` → navegador) y **
 —mismo padre, misma celda, `lift()`— **sí** se ve (92 %), y opaco, porque Tk no tiene transparencia
 por widget.
 
-Esto **corrige** a la investigación, que decía «ningún widget encima del vídeo». Es lo que hace
-posibles las tarjetas: en `VideoPlayer`, `__card_frame` es hermano de `__surface` dentro de
+Es lo que hace posibles las tarjetas: en `VideoPlayer`, `__card_frame` es hermano de `__surface` dentro de
 `__stage`. La de «Cargando» va **encima** de la superficie mapeada, porque mpv necesita la ventana
 puesta para crear su salida de vídeo. Las tarjetas finales sí quitan la superficie
 (`grid_remove()`).
@@ -695,7 +686,7 @@ opaco. Lo que tenga que flotar sobre la imagen a pantalla completa son ventanas 
 
 ### 27. El ratón y el teclado sobre el vídeo llegan a Tk, no a mpv 🔴 ✅
 
-**Por qué**: al revés de lo que esperaba el plan. Con `input-vo-keyboard` encendido **o** apagado,
+**Por qué**: con `input-vo-keyboard` encendido **o** apagado,
 39-40 de 40 `<Motion>` sobre el vídeo llegan al frame de Tk; `Esc` y `q` los recibe `bind_all`; los
 *bindings* de mpv y su propiedad `mouse-pos` **no reciben nada** (✅ fase 0). Además, libmpv trae
 **apagados** `input-default-bindings`, `input-vo-keyboard` y `osc`: no hay atajos propios, ni `Esc`,
@@ -772,7 +763,7 @@ ella.
 
 ## Relaciones y franquicia
 
-Las trae el plan de la 0.5.0 (temporadas, relacionados y «Te puede interesar»). Las de **parseo**
+Temporadas, relacionados y «Te puede interesar» (0.5.0). Las de **parseo**
 —cada sitio anuncia las relaciones a su manera, y equivocarse no da error, sino relacionados de
 menos o una franquicia mal montada— están con su sitio, en [05 §3 y §3b](05-proveedores-y-scraping.md),
 y la del mismo slug en el otro proveedor, en [05 §5b](05-proveedores-y-scraping.md). Aquí queda la

@@ -216,9 +216,9 @@ medio.
 
 ---
 
-## 4. `SidebarButton` ya no es un widget
+## 4. `SidebarButton` no es un widget
 
-📖 `utils/buttons/utilsButtons.py`. Desde la fase 1 es una **clase llana** que solo describe un
+📖 `utils/buttons/utilsButtons.py`. Es una **clase llana** que solo describe un
 destino:
 
 ```python
@@ -229,8 +229,7 @@ class SidebarButton:
     def show_frame()               # lo implementa cada vista
 ```
 
-El constructor es `SidebarButton(text, command, icon)` desde la 0.6.0; los `row`, `column` y `parent_frame` que se
-conservaban por compatibilidad ya no existen.
+El constructor es `SidebarButton(text, command, icon)`.
 
 ⚠️ **Si necesitas el destino como widget, no existe.** Lo que hay es el `_NavItem` de la barra.
 
@@ -244,7 +243,7 @@ Dos piezas, y ninguna es un botón pese al nombre del fichero: `filter_items_by_
 
 ## 5. Ciclo de vida de una vista
 
-**Cambió el 2026-10-28 (B13): las vistas ya no se rehacen en cada visita.**
+**Las vistas se conservan: no se rehacen en cada visita** (desde el 2026-10-28, B13).
 
 ```
 sidebar → _NavItem.__handle_click → Sidebar.__on_item_click
@@ -281,9 +280,8 @@ sidebar → _NavItem.__handle_click → Sidebar.__on_item_click
    0 estrecha. **Toda vista que reparta peso tiene que deshacerlo.** Hoy no lo hace ninguna: las páginas y las dos fichas usan
    solo la columna 0, y `SheetHeader` pone a cero las demás al entrar, por si acaso
    ([trampa 19](10-invariantes-y-trampas.md)).
-2. **El `time.sleep(0.1)` tras `clear_frame()` desapareció.** Solo estaba para que `winfo_width()` no
-   valiera 1 al calcular columnas; hoy `show_view()` mide la página recién creada y `PosterGrid` recalcula al cambiar
-   de ancho ([regla R12](10-invariantes-y-trampas.md)). **No lo reintroduzcas.**
+2. **No hace falta ningún `time.sleep()` tras `clear_frame()`, y no lo pongas**: `show_view()` mide la página recién creada
+   y `PosterGrid` recalcula al cambiar de ancho ([regla R12](10-invariantes-y-trampas.md)).
 
 ---
 
@@ -302,8 +300,8 @@ UNA fila** de la rejilla y dibuja en su lienzo el póster, el sello, el título 
 un hueco libre opcional (`extra_builder`). Así añadir o quitar una línea no toca ningún índice.
 
 **Cómo decide cuántas columnas** (2026-09-02): `columns_that_fit()` divide su ancho —medido y
-pasado a escala 1 con `Metrics.to_logical()`— entre `póster + GRID_GAP_X`. El parámetro `columns` dejó de fijar el número y ahora es solo la **referencia
-del diseño**: se usa mientras la rejilla todavía no se puede medir, y de ella sale el tamaño de página
+pasado a escala 1 con `Metrics.to_logical()`— entre `póster + GRID_GAP_X`. El parámetro `columns` no fija el número: es la **referencia
+del diseño**, que se usa mientras la rejilla todavía no se puede medir, y de ella sale el tamaño de página
 inicial de la vista.
 
 🔴 **La vista tiene que colocarla con `sticky="ew"`.** No es cosmético: con `sticky="w"` el widget se
@@ -506,7 +504,7 @@ distingue:
 
 **Rejilla donde se mira, cascada donde se decide.**
 
-**Las columnas ya no son un número fijo: salen del ancho** (2026-09-02). Los 6 y 5 de la tabla son
+**Las columnas no son un número fijo: salen del ancho** (2026-09-02). Los 6 y 5 de la tabla son
 lo que da la cuenta a 1440, que es el tamaño con el que se diseñó; maximizado a 1920 son **8 y 7**, y
 con Windows al 125 %, donde esa pantalla mide 1536, **6 y 5** (con la barra plegada, 7 y 6).
 Y con ellas se mueve el tamaño de página, porque la regla del diseño —«dos filas llenas, nunca una
@@ -532,9 +530,9 @@ que el usuario lo haya pedido ([03 §11](03-flujos-de-ejecucion.md), [regla R9](
 construirse**: tras un refresco, la fila capturada tendría el recuento viejo y «Seguir por el N»
 abriría el episodio equivocado.
 
-**«Viendo» y «Pendientes» ya no llevan al anime, llevan al episodio** (2026-09-01). Sus tres
+**«Viendo» y «Pendientes» no llevan al anime, llevan al episodio** (2026-09-01). Sus tres
 acciones dicen un episodio concreto en su propio texto —«Episodio N →», «Seguir por el N» y
-«Empezar»— y ahora lo cumplen: la ficha se abre con esa fila desplegada y sus servidores a la vista.
+«Empezar»— y lo cumplen: la ficha se abre con esa fila desplegada y sus servidores a la vista.
 El número sale del mismo `resume_progress()` que escribió el texto. **«Empezar» además fuerza el
 orden ascendente**, y «Viendo» **no**: con un anime largo servido de mayor a menor, forzarlo dejaría
 el episodio fuera de los 25 que se pintan ([03 §12](03-flujos-de-ejecucion.md)).
@@ -613,8 +611,7 @@ demás, en [14 §6](14-manga.md).
 
 ### La lista de episodios
 
-**`EpisodeRow`** sustituye al viejo botón de ancho completo que repetía «<título> - Episodio N»
-veinticinco veces. Ahora dice solo «Episodio N» y reparte el resto entre una línea de estado y el
+**`EpisodeRow`** dice solo «Episodio N», sin repetir el título, y reparte el resto entre una línea de estado y el
 interruptor «Visto».
 **Las filas van en las posiciones PARES de la rejilla y los servidores en la impar de debajo**:
 desplegarlos no empuja nada, y la fila impar mide cero mientras está vacía.
@@ -645,7 +642,7 @@ Tres decisiones que no se ven leyendo la firma:
   de «Empezar», donde el episodio 1 ya se veía. 🔴 `CTkScrollableFrame` no expone el desplazamiento en
   customtkinter 5.2.2: se usa su `_parent_canvas`.
 
-**El corte de 25 episodios sigue en pie**, pero ahora **la lista lo dice** («Se muestran 25 de
+**La lista enseña 25 episodios como mucho, y lo dice** («Se muestran 25 de
 1 174 episodios · usa "Ir al episodio…"»), que es lo que convierte el buscador de al lado en la
 salida evidente. **La lista no se reordena al abrir** ([trampa 6](10-invariantes-y-trampas.md)), y el
 botón de orden dice **el orden que llega del proveedor**: no es el mismo en todos.
@@ -678,14 +675,14 @@ que se abren:
 
 - **Carrusel** (`SeasonCarousel`): 5 a la vista, la actual lo más centrada posible, flechas que avanzan
   **de una en una** con contador «3–7 de 7» y que se apagan en su extremo; si la franquicia cabe, sin
-  flechas (P6, P7). Mientras se recorre, enseña lo conocido y **un hueco más allá de cada vecino**, con
+  flechas. Mientras se recorre, enseña lo conocido y **un hueco más allá de cada vecino**, con
   «recorriendo la franquicia…»: el servicio no da el total.
 - **Otros**, en tarjetas de 300 px mínimo (`RelatedGrid`), agrupados en Películas · Series y ONA ·
-  OVAs y especiales · Versiones alternativas · Sin formato (P3). Una segunda secuela o precuela sale
+  OVAs y especiales · Versiones alternativas · Sin formato. Una segunda secuela o precuela sale
   aquí con su tipo.
 - **Formato** (`format_chip()`, dibujado con PIL): borde continuo si lo dice un proveedor, discontinuo
   si se dedujo del título, punteado («…») mientras se pide; «¿?» si no se supo. Las **siglas** del
-  proveedor solo si no es el que sirve la ficha (P8).
+  proveedor solo si no es el que sirve la ficha.
 - **Sellos** de estado en cada tarjeta, buscados en las **listas del hub** (sin leer la BD) con
   `library_status()`, la regla de «Buscar».
 - **Pósters**: AnimeAV1 los da en la relación; JKAnime no, así que sus «otros» van **sin póster** y los
@@ -710,8 +707,8 @@ eligió el usuario:
 
 **Toda ficha se abre arriba del todo**, venga de donde venga ([regla R27](10-invariantes-y-trampas.md)).
 
-**Abrir un relacionado o una recomendación** reemplaza la ficha y deja **«← Volver a <título>»** arriba
-(P2). Si está guardado, se abre **su fila** con `open_saved_anime(..., history=…)` (trampa 13); si no,
+**Abrir un relacionado o una recomendación** reemplaza la ficha y deja **«← Volver a <título>»** arriba.
+Si está guardado, se abre **su fila** con `open_saved_anime(..., history=…)` (trampa 13); si no,
 se pide en un hilo con `strict=True`. Volver reconstruye la anterior desde su `SheetVisit`, **sin red** y por su
 pestaña; vale también para volver al otro medio.
 

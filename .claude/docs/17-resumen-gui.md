@@ -99,10 +99,10 @@ Arranque:
 
 **La barra lateral** la construye y la mantiene `gui/components/sidebar.py`. Se **pliega** (224 → 84 px)
 y recuerda su estado en `DB_user.db`. Los destinos van en este orden: **Inicio**, que es la misma vista en los dos medios · Nuevos lanzamientos ·
-Favoritos · Viendo · Pendientes · Finalizados · Buscar — **ninguno lleva ya la palabra «Anime»**.
+Favoritos · Viendo · Pendientes · Finalizados · Buscar — **ninguno lleva la palabra «Anime»**.
 El título es el **selector de medio** (0.6.0).
 
-🔴 **`SidebarButton` ya no es un widget** (`utils/buttons/utilsButtons.py`): es una clase llana que
+🔴 **`SidebarButton` no es un widget** (`utils/buttons/utilsButtons.py`): es una clase llana que
 solo describe el destino (`sidebar_text`, `sidebar_command`, `sidebar_icon(size)`). Quien pinta es `Sidebar`; si necesitas
 el destino como widget, **no existe**.
 
@@ -173,9 +173,8 @@ servidores a la vista y la ventana desplazada **solo si la fila no cabía**. El 
 episodios se aplica sobre la lista **tal y como llega**, así que con One Piece por el 1164 forzarlo a
 ascendente lo dejaría fuera. Cuando el episodio cae fuera del corte, se enseña **él solo** con sus
 botones de navegación, como al buscarlo a mano ([`docs/03 §12`](03-flujos-de-ejecucion.md)).
-✅ La petición de servidores que esto dispara al abrir la ficha **ya no va en el hilo de Tkinter**
-(2026-09-24): la fila dice «Buscando servidores…» mientras llega. El `after(50 ms)` se queda, con otro
-motivo: medir dónde cae la fila con la ficha ya pintada.
+✅ La petición de servidores que esto dispara al abrir la ficha va en un hilo: la fila dice «Buscando
+servidores…» mientras llega. El `after(50 ms)` es para medir dónde cae la fila con la ficha ya pintada.
 
 🔴 **Las fichas de `GenreChips` se colocan con `place()`, así que el componente lleva a mano la cuenta
 del ancho** — y esa cuenta incluye lo que `CTkButton` reserva por dentro. Quedarse corto no encoge la
@@ -328,7 +327,7 @@ carpetas de sus estados activos y solo en ésas, porque la BD mueve estados por 
 
 **El reproductor acoplado** (2026-09-24 a 2026-10-20):
 
-- **Pulsar un servidor ya no es `webbrowser.open()`.** `__play_video()` monta el panel si hace falta,
+- **Pulsar un servidor lo reproduce dentro.** `__play_video()` monta el panel si hace falta,
   enseña «Cargando», resuelve en un hilo daemon y carga el medio en `VideoPlayer`. Si no hay
   resolutor, si no resuelve, si libmpv no carga o si el medio da error (`end-file` con `reason=4`),
   **abre el navegador** y lo dice en el recuadro del vídeo, ofreciendo otro servidor que sí se vea.
@@ -371,7 +370,6 @@ carpetas de sus estados activos y solo en ésas, porque la BD mueve estados por 
 
 🔴 **Encima del vídeo sí se ve un widget de Tk, si es hermano del frame de mpv y opaco**; uno **hijo**
 queda tapado. Y **el ratón y el teclado sobre el vídeo llegan a Tk, no a mpv**: los atajos, el cursor y
-la barra se resuelven en Tk ([trampas 26 y 27](10-invariantes-y-trampas.md)). Las dos corrigen
-lo que daba por hecho la investigación previa. Detalle completo en
+la barra se resuelven en Tk ([trampas 26 y 27](10-invariantes-y-trampas.md)). Detalle completo en
 [`docs/06 §12`](06-gui-y-vistas.md) y el flujo, con el hilo de cada paso, en
 [`docs/03 §13`](03-flujos-de-ejecucion.md).

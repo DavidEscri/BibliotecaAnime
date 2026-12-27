@@ -21,6 +21,7 @@ Toda afirmación de comportamiento va marcada:
 | ✅ | **Verificado en ejecución** en esta máquina (scripts en [09-verificacion-y-pruebas.md](09-verificacion-y-pruebas.md)). Cada afirmación lleva su fecha donde importa |
 | 📖 | **Leído en el código**, con ancla `fichero.py` → método, función o clase, **sin número de línea**, pero no ejecutado |
 | ⚠️ | **Sin verificar / suposición** — trátalo como hipótesis |
+| 🔴 | Regla o trampa que, si se rompe, falla en silencio o daña algo. No mide la gravedad: si toca la biblioteca del usuario o congela la aplicación, lo dice su texto |
 
 ---
 

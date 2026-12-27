@@ -193,7 +193,7 @@ siguiente.
 class AnimeFormat(Enum):          # models.py — los textos («Serie»…) son cosa de la GUI
     SERIES = "series"; MOVIE = "movie"; OVA = "ova"; SPECIAL = "special"; ONA = "ona"
 
-class AnimeRelationType(Enum):    # models.py — solo cuatro, a propósito (P3/P8)
+class AnimeRelationType(Enum):    # models.py — solo cuatro, a propósito
     PREQUEL = "prequel"; SEQUEL = "sequel"; ALTERNATIVE = "alternative"; OTHER = "other"
 
 @dataclass
@@ -232,7 +232,7 @@ La interfaz, hoy, no distingue los dos vacíos: con cualquiera de ellos la pesta
 
 **`ProviderInfo.short_name`** (`models.py`): las siglas del proveedor (`AV1`, `JK`, `FLV`), campo
 **sin default** —solo lo construye `provider_info()` desde `PROVIDER_SHORT_NAME`—. La GUI marca con
-ellas lo que aporta un proveedor **distinto** del que sirve la ficha (P8), sin literales que mantener.
+ellas lo que aporta un proveedor **distinto** del que sirve la ficha, sin literales que mantener.
 
 ---
 

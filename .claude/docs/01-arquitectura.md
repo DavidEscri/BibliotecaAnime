@@ -172,8 +172,7 @@ self.anime_provider_mgr.register(JKAnimeSingleton())    # 2026-08-06
 self.anime_provider_mgr.register(AnimeFLVSingleton())
 ```
 
-> ✅ **JKAnime se registró en medio a propósito** (2026-08-06). Hasta entonces el fallback tenía una
-> sola parada y estaba en desuso, así que en la práctica no existía. Cambiar este orden cambia a
+> ✅ **JKAnime va en medio a propósito**: detrás queda AnimeFLV, que ha cerrado. Cambiar este orden cambia a
 > quién se recurre cuando el predeterminado falla.
 
 **Import dentro de una función, a propósito** 📖: `MainWindow` importa `gui.manga.manga_hub` al entrar en el
@@ -217,9 +216,8 @@ conserva mientras no cambie su firma, y `clear_frame()` la esconde. Solo la fich
 ([06 §5](06-gui-y-vistas.md)).
 
 ### I6 — Nada de HTTP en el hilo de Tkinter
-📖 Toda petición va en un hilo daemon. ✅ **Sin excepciones desde el 2026-10-21**: la última que
-quedaba —el póster de la ficha cuando no estaba en disco, que nadie había contado— salió con la
-auditoría de rendimiento. La anterior, los servidores de un episodio, con la fase 2 del reproductor. Ver
+📖 Toda petición va en un hilo daemon. ✅ **Sin excepciones desde el 2026-10-27**: lo último en salir fueron los pósters que
+bajaban los `add_to_*` de la ficha (B7, [12 §4](12-deuda-tecnica-y-roadmap.md)). Ver
 [07](07-concurrencia-e-hilos.md), que lleva el inventario de hilos y la regla aparte del hilo de mpv.
 
 ### I7 — El cwd es irrelevante
@@ -281,18 +279,16 @@ medios se resuelve en la fuente o con un parámetro del componente, **nunca copi
 | 2 | `AnimeProviderId.JKANIME` | **Primer fallback** | Los 5 métodos responden; 50/50 comprobaciones ([09 §3d](09-verificacion-y-pruebas.md)) |
 | 3 | `AnimeProviderId.ANIMEFLV` | Último fallback | ❌ **Cerrado**, según el usuario (2026-12-24, **B23**). En julio daba listados y ficha, y `get_anime_episode_servers` devolvía `[]` |
 
-**El orden de registro ya no es lo único que decide.** Un anime **guardado** se abre por el
+**El orden de registro no es lo único que decide.** Un anime **guardado** se abre por el
 proveedor que consta en su fila, y una desviación del desplegable gana a las dos cosas
 ([13 §8](13-selector-de-proveedor.md)). El orden de registro sigue mandando en lo no guardado
 —portada, búsquedas— y como último recurso cuando falla el proveedor pedido.
 
-⚠️ **Registrar un proveedor exige ahora un miembro en `AnimeProviderId`** (`models.py`), o el
+⚠️ **Registrar un proveedor exige un miembro en `AnimeProviderId`** (`models.py`), o el
 módulo no importa. El `value` de ese miembro **se persiste** en la biblioteca del usuario: es una
 decisión permanente ([11 §3](11-playbooks.md)).
 
-Hasta la llegada de JKAnime
-(2026-08-06) el fallback tenía una sola parada y era precisamente esa, así que **en la práctica no
-existía**. Detalle de los tres en [05 §2 y §3b](05-proveedores-y-scraping.md).
+Detalle de los tres en [05 §2 y §3b](05-proveedores-y-scraping.md).
 
 **Los seis de manga** los registra `MangaHub`, en su orden de preferencia: LeerCapitulo, ManhwaWeb,
 HeavenManga, MangaDex, InManga y AnimeBBG. 🔴 **Ahí no hay *fallback***: una obra se busca en todos y se junta
@@ -338,11 +334,6 @@ stdlib y de esos siete paquetes.
 GitHub— y se descarga siguiendo el paso 4 del `README.md`. `python-mpv` la busca en `%PATH%`
 ([trampa 12e](10-invariantes-y-trampas.md)). Sin ella la app funciona igual, pero todo servidor se
 abre en el navegador (I11).
-
-> **Histórico**: hasta 2026-07-28 `searchAnimes.py` hacía `from attr import dataclass`, del
-> paquete **`attrs`**, que no estaba declarado y solo existía en el entorno como transitiva de
-> `selenium`. Se sustituyó por `dataclasses` de la stdlib. Ver
-> [12 §4 → Resuelto](12-deuda-tecnica-y-roadmap.md).
 
 ---
 

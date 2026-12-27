@@ -540,7 +540,7 @@ Primera entrada: la barra cambia ya y la página dice «Abriendo tu biblioteca d
 
 ### 4.4 · Cambiar de medio
 
-`MainWindow.set_mode()` cierra el panel abierto, cambia el `MediaContext` de la barra y enseña la portada de ese medio. El último se guarda en `last_media_mode`, en un hilo, y es en el que se arranca. Arrancando en manga no se pide nada de anime: los estrenos llegan la primera vez que se pasa a él (`HomeState.is_loading`).
+`MainWindow.set_mode()` cierra el panel abierto, cambia el `MediaContext` de la barra y enseña la portada de ese medio. El último se guarda en `last_media_mode`, en un hilo, y es en el que se arranca. Arrancando en manga no se piden los estrenos de anime: llegan la primera vez que se pasa a él (`HomeState.is_loading`). Los episodios de lo que se sigue sí se miran, desde «Inicio» (§7.6).
 
 🔴 **Lo que llega tarde de un modo no se pinta en el otro**: quien vaya a abrir una ficha o a cambiar de vista desde un hilo mira antes `main_window.current_media`. Lo hace la recarga de estrenos; las fichas de anime lo llevan ya en la [regla R32](10-invariantes-y-trampas.md), que vale también para un cambio de vista. Lo que solo repinta su propia página conservada no hace falta que mire nada.
 
