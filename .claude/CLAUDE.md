@@ -16,10 +16,10 @@ internamente lo pedido usando [`.claude/COMO-PEDIR-TAREAS.md`](COMO-PEDIR-TAREAS
    automáticas desde el 2026-07-30 (`validate_db_integrity()`, `docs/11 §2`), pero la BD del usuario
    tiene datos reales — hay que declarar el esquema bien y probar sobre una **copia**. Sigue siendo lo
    primero que hay que aclarar, y lo que más cambia el tamaño del trabajo.
-3. **Ficheros exactos y frontera de alcance.** Las 4 vistas de estado son casi idénticas línea por
-   línea: decide si la tarea afecta a una o a las cuatro. Y **¿anime, manga o los dos?**: las vistas y
+3. **Ficheros exactos y frontera de alcance.** Las 4 vistas de estado siguen el mismo patrón
+   y comparten componentes: decide si la tarea afecta a una o a las cuatro. Y **¿anime, manga o los dos?**: las vistas y
    las piezas de la ficha son las mismas.
-4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (**46** trampas y **35** reglas con su
+4. **¿Es una trampa conocida?** Coteja con `docs/10-invariantes-y-trampas.md` (trampas y reglas, con su
    síntoma) **antes** de investigar desde cero; si lo que falla es un sitio o un hoster, también con
    `docs/05` (o `docs/14`, si es de manga), y si es un script de verificación o una medición, con `docs/09 §6m`.
 5. **Nivel de verificación** — ejecutar la GUI · script en el scratchpad · solo lectura. No hay
@@ -215,8 +215,8 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
 - **Idioma**: identificadores en inglés; comentarios, `print` de log y textos de UI en **español** (con tildes).
 - **Cabecera de módulo obligatoria**: todo `.py` empieza con `__author__`, `__subsystem__`, `__module__`,
   `__version__` e `__info__`.
-- **Singletons** (solo en el anime; lo del manga lo crea `MangaHub`): `AnimeFLVSingleton`, `AnimeAV1Singleton`, `AnimesPersistenceSingleton`,
-  `AnimeProviderManagerSingleton`. Son clases envoltorio cuyo `__new__` devuelve la instancia real (no la envoltura),
+- **Singletons**: son 14 —los nueve proveedores, los dos gestores y las tres persistencias— y la lista está en
+  [`docs/08 §4`](docs/08-convenciones-y-estilo.md). Los del manga los pide `MangaHub`. Son clases envoltorio cuyo `__new__` devuelve la instancia real (no la envoltura),
   por lo que se anotan con el tipo real: `mgr: AnimeProviderManager = AnimeProviderManagerSingleton()`.
 - **Métodos privados**: prefijo `__` (name mangling).
 - **Type hints**: se mezcla `typing` (`List`, `Optional`, `Union`) con sintaxis 3.10 (`AnimeInfo | None`). El proyecto
@@ -227,8 +227,8 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
 
 ## Notas de mantenimiento
 
-- **`MiBibliotecaAnime.spec`**: `hiddenimports` tiene **118** nombres desde el 2026-12-26 —los 117 módulos de `src/` y
-  `mpv`, que `video_player.py` importa **dentro** de `load_mpv()` y el análisis estático no ve—. ✅ Auditado con AST en las
+- **`MiBibliotecaAnime.spec`**: `hiddenimports` lleva todos los módulos de `src/` y
+  `mpv` —que `video_player.py` importa **dentro** de `load_mpv()` y el análisis estático no ve—. ✅ Auditado con AST en las
   dos direcciones: todos resuelven a ficheros reales y **ningún módulo queda sin declarar** salvo `app.py`, que es el script
   de entrada. 🔴 **Todo módulo nuevo bajo `src/` hay que declararlo aquí**, o el `.exe` compila y revienta: al arrancar o,
   si es del manga, al entrar en ese modo.
@@ -286,7 +286,7 @@ Añadir un sitio, diagnosticar uno roto y qué pasa si un capítulo no abre: [`d
   desde el 2026-09-24, los **15 glifos del reproductor** y su aro de «Cargando» (`player_icon()`).
   Todos se supermuestrean a 8x y se reducen con LANCZOS —sin eso un trazo diagonal sale dentado— y se
   cachean como `CTkImage` con variante clara y oscura. Receta en
-  [`docs/11 §5`](docs/11-playbooks.md). ⚠️ El pin se distingue por **color** (azul/gris), no por
+  [`docs/11 §5`](docs/11-playbooks.md). ⚠️ El pin se distingue por **color** (azul/gris; en el manga, su acento/gris), no por
   relleno vs. contorno: la silueta contorneada es ilegible a los 20×20 a los que se pinta.
 - ⚠️ **Los ~7 iconos de la sidebar son de origen desconocido** y
   probablemente incompatibles con la GPL del proyecto. Sus metadatos (512×512, `Software:
@@ -334,7 +334,7 @@ medidas— es temporal y se borra al cerrarse: lo que haya que recordar se pasa 
 excepción es el arnés de pruebas, `plan-manga/arnes/`, con los datos que lee ([`docs/09 §6n`](docs/09-verificacion-y-pruebas.md)).
 
 **Antes de tocar cualquier cosa, lee [`docs/10-invariantes-y-trampas.md`](docs/10-invariantes-y-trampas.md)**
-— **46** trampas con su síntoma observable y **35** reglas que sostienen arreglos. Lo que no es
+— las trampas, con su síntoma observable, y las reglas que sostienen arreglos. Lo que no es
 del código vive en su documento: el comportamiento de los sitios y los hosters, en
 [`docs/05`](docs/05-proveedores-y-scraping.md); lo que engaña a un script de verificación o a una
 medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
@@ -344,16 +344,16 @@ medición, en [`docs/09 §6m`](docs/09-verificacion-y-pruebas.md).
 | [docs/README.md](docs/README.md) | Índice, mapa de lectura «si tocas X, lee Y», cómo mantenerlo vivo |
 | [docs/01-arquitectura.md](docs/01-arquitectura.md) | Capas, dependencias permitidas/prohibidas, invariantes de diseño |
 | [docs/02-mapa-de-modulos.md](docs/02-mapa-de-modulos.md) | Ficha por módulo: API pública, dependencias, efectos secundarios |
-| [docs/03-flujos-de-ejecucion.md](docs/03-flujos-de-ejecucion.md) | Los **18** flujos en diagramas de secuencia, con el hilo de cada paso |
+| [docs/03-flujos-de-ejecucion.md](docs/03-flujos-de-ejecucion.md) | Los **17** flujos en diagramas de secuencia, con el hilo de cada paso |
 | [docs/04-modelo-de-datos.md](docs/04-modelo-de-datos.md) | `AnimeInfo` vs `AnimeRecord`, esquema real de `ANIMES`, rangos, estados |
 | [docs/05-proveedores-y-scraping.md](docs/05-proveedores-y-scraping.md) | Contrato, payload de AnimeAV1, selectores de AnimeFLV, fallback, diagnóstico, **las trampas de cada sitio y los hosters de vídeo con sus cabeceras (§9)** |
 | [docs/06-gui-y-vistas.md](docs/06-gui-y-vistas.md) | `MainWindow` como hub, ciclo de vida de una vista, layout, temas |
 | [docs/07-concurrencia-e-hilos.md](docs/07-concurrencia-e-hilos.md) | Qué corre en qué hilo, reglas y carreras conocidas |
 | [docs/08-convenciones-y-estilo.md](docs/08-convenciones-y-estilo.md) | Cabecera obligatoria, singletons, **plantillas copiables** |
 | [docs/09-verificacion-y-pruebas.md](docs/09-verificacion-y-pruebas.md) | Cómo probar cada capa sin GUI; scripts listos; **lo que engaña a un script (§6m)**; checklist manual |
-| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** **46** trampas con síntoma observable y **35** reglas |
+| [docs/10-invariantes-y-trampas.md](docs/10-invariantes-y-trampas.md) | **Empieza por aquí.** Trampas con síntoma observable y reglas |
 | [docs/11-playbooks.md](docs/11-playbooks.md) | Recetas: añadir vista, columna, proveedor, campo, **resolutor**; empaquetar |
-| [docs/12-deuda-tecnica-y-roadmap.md](docs/12-deuda-tecnica-y-roadmap.md) | TODOs con `fichero:línea`, discrepancias, riesgos, roadmap técnico **y licencia/cumplimiento de la distribución (§7)** |
+| [docs/12-deuda-tecnica-y-roadmap.md](docs/12-deuda-tecnica-y-roadmap.md) | TODOs, discrepancias, riesgos, roadmap técnico **y licencia/cumplimiento de la distribución (§7)** |
 | [docs/13-selector-de-proveedor.md](docs/13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14). **Léelo antes de tocar `animeProviderMgr.py`, `main_window.py` o `anime_window.py`** |
 | [docs/14-manga.md](docs/14-manga.md) | **Todo lo propio del manga**: los seis sitios, el lector, `DB_Mangas.db`, el modo manga, la ficha y el cruce con el anime. **Léelo antes de tocar nada con «manga» en el nombre** |
 | [docs/15-resumen-proveedores.md](docs/15-resumen-proveedores.md) | Resumen de `src/APIs/`: contrato, *fallback*, qué proveedor manda, resolutores |

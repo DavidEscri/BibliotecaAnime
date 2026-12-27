@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-26 · rama `feature/claude-md-ligero` |
-| **Última revisión** | 2026-12-26: sale de `.claude/CLAUDE.md`, con el mismo texto, para que no se cargue en cada sesión |
+| **Fecha** | 2026-12-27 |
+| **Última revisión** | 2026-12-27: contrastado con el código. |
 | **Cubre** | `src/dataPersistence/` y `src/utils/db/`, salvo lo del manga ([14](14-manga.md)) |
 
 Es el **resumen** de la capa; el detalle está en los documentos que enlaza. Lo general —protocolo, manga, concurrencia,
@@ -18,7 +18,7 @@ Tres bases de datos SQLite en `resources/DB/`, cada una con su clase derivada de
 
 | BD | Clase | Contenido | Reemplazable |
 |---|---|---|---|
-| `DB_Animes.db` | `AnimesPersistence` | Tabla `ANIMES`: la **biblioteca real del usuario** (28 filas) | ❌ irrecuperable |
+| `DB_Animes.db` | `AnimesPersistence` | Tabla `ANIMES`: la **biblioteca real del usuario** | ❌ irrecuperable |
 | `DB_Mangas.db` | `MangasPersistence` | Seis tablas: la **biblioteca de manga** ([`docs/14 §3`](14-manga.md)). No existe hasta entrar en el modo manga | ❌ irrecuperable |
 | `DB_user.db` | `UserPersistence` | Tabla `USER_SETTINGS` (clave/valor): las preferencias de los dos medios | ✅ se regenera |
 
@@ -41,20 +41,23 @@ Tabla única `ANIMES` en `resources/DB/DB_Animes.db`, creada en el primer arranq
   `to_db_dict()` / `from_anime_info()`. La GUI trabaja con `AnimeRecord` para lo guardado y con `AnimeInfo` para lo que
   viene de la red — no son intercambiables (`anime_record.anime_id` vs `anime_info.id`, `poster_url` vs `poster`).
 - Serialización no obvia:
-  - `genres` y `episodes` → JSON. **`episodes` se guarda invertido** (`list(reversed(...))`).
+  - `genres` y `episodes` → JSON. **`episodes` se guarda invertido** (`list(reversed(...))`) respecto al orden en que
+    llega, que **depende del proveedor** ([trampa 3](10-invariantes-y-trampas.md)).
   - `watched_episodes` → JSON de **rangos comprimidos**: `{1,2,3,5}` se persiste como `[[1,3],[5,5]]`
     (`_episodes_to_ranges` / `_ranges_to_episodes`). Nunca escribas ese campo a mano.
 - **Estados** (`AnimeStatus`): `FAVOURITE` es independiente; `WATCHING`, `FINISHED` y `PENDING` son mutuamente
   excluyentes — activar uno pone los otros dos a 0 (ver `_set_status`). `update_anime_to_not_finished` mueve el anime
   a *pendiente*.
-- `_set_status` **inserta el anime si no existía**; el resto de updates asumen que ya está en BD y devuelven `False`
-  si no.
+- `_set_status` **inserta el anime si no existía**; los demás `update_*` no crean la fila. Si el anime no está, unos
+  devuelven `False` y otros, `True` sin haber cambiado nada (`update_anime_episodes`, `…_not_favourite` y
+  `…_not_pending`): la tabla, en la [trampa 4](10-invariantes-y-trampas.md).
 - **`migrate_anime_identity()`** es la única operación que reescribe la identidad de una fila
-  (`anime_id` + `provider_id`). Conserva `watched_episodes`, `last_watched_episode` y los cuatro
-  estados; sobrescribe título, póster, sinopsis, géneros y episodios. **Se niega a migrar si el
+  (`anime_id` + `provider_id`). Conserva `watched_episodes`, `last_watched_episode`, los cuatro
+  estados y la calificación; sobrescribe título, póster, sinopsis, géneros y episodios. **Se niega a migrar si el
   `anime_id` destino ya lo ocupa otra fila**: no hay `UNIQUE` en la tabla, así que el `UPDATE` pasaría
   sin error y dejaría dos filas del mismo anime ([trampa 15](10-invariantes-y-trampas.md)).
-- `sqlite.py` es una capa mínima: `SqlUtils` abre y cierra una conexión por operación (sin pool), captura las
+- `sqlite.py` es una capa mínima: `SqlUtils` abre y cierra una conexión por operación (sin pool; `DB_Mangas.db` es la
+  excepción, con una abierta y en modo WAL, [14 §3.5](14-manga.md)), captura las
   excepciones y devuelve `bool`. Los errores se imprimen, no se lanzan. `query_sql` recibe la lista de campos y
   devuelve `List[Dict]` mapeando posición → nombre de columna, así que **el orden de `FIELDS` debe coincidir con el
   orden de las columnas de la tabla**.
@@ -73,7 +76,3 @@ columnas presentes en BD que no estén en `SCHEMA` **se descartan** al reconstru
 
 Para añadir una columna o una tabla → `docs/11 §2` y `§2b`. **La migración es automática; actualizar `AnimeRecord`
 (`to_db_dict` / `from_db_dict`) no lo es.**
-
-> **Correcciones a este texto** detectadas al auditarlo (detalle en
-> [docs/12 §3](12-deuda-tecnica-y-roadmap.md)): no todos los `update_*` devuelven `False` si el
-> anime no existe; el orden de `episodes` antes de invertirse **depende del proveedor**.

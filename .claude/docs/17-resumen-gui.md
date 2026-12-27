@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-26 · rama `feature/claude-md-ligero` |
-| **Última revisión** | 2026-12-26: sale de `.claude/CLAUDE.md`, con el mismo texto, para que no se cargue en cada sesión |
+| **Fecha** | 2026-12-27 |
+| **Última revisión** | 2026-12-27: contrastado con el código. |
 | **Cubre** | `src/gui/`, salvo lo del manga ([14](14-manga.md)), y los pósters de `src/utils/utils.py` |
 
 Es el **resumen** de la capa; el detalle está en los documentos que enlaza. Lo general —protocolo, manga, concurrencia,
@@ -13,8 +13,7 @@ convenciones— sigue en [`.claude/CLAUDE.md`](../CLAUDE.md).
 
 ## 3. GUI (`src/gui/`)
 
-**Rediseñada por completo entre el 2026-08-20 y el 2026-08-21** (9 fases). La GUI pasó de 1 800 a **6 800** líneas y ganó
-dos piezas que antes no existían:
+Dos piezas sostienen todo lo demás:
 
 - **`gui/theme.py`** — `Theme` (los tokens de color en tuplas `(claro, oscuro)` + tipografía) y
   `Metrics` (medidas). 🔴 **Ningún color literal fuera de este módulo**; si hace falta uno que no
@@ -34,7 +33,7 @@ dos piezas que antes no existían:
   ventanas de Tk, y cada widget son de dos a cuatro: filas, celdas, estrellas, pestañas y destinos de la barra heredan de
   `PaintedFrame`. Y todo marco transparente lleva `corner_radius=0`, porque si no dibuja esquinas que no se ven
   ([reglas R33 y R34](10-invariantes-y-trampas.md)).
-  🆕 **Lo que se enciende, se desliza o crece pasa por `animator`** (`gui/animation.py`): el dato cambia al momento y lo que tarda
+  **Lo que se enciende, se desliza o crece pasa por `animator`** (`gui/animation.py`): el dato cambia al momento y lo que tarda
   es el dibujo. El fondo de una pieza dibujada se cambia con `_fade_to()`, no con `configure()` ([regla R35](10-invariantes-y-trampas.md)).
   🔴 **Todo widget de CustomTkinter lleva `font=`, aunque no tenga texto** (2026-10-28). Sin ella crea
   su propio `CTkFont` en un ciclo de referencias, y si el recolector lo libera en un hilo recién creado
@@ -100,10 +99,10 @@ Arranque:
 
 **La barra lateral** la construye y la mantiene `gui/components/sidebar.py`. Se **pliega** (224 → 84 px)
 y recuerda su estado en `DB_user.db`. Los destinos van en este orden: **Inicio**, que es la misma vista en los dos medios · Nuevos lanzamientos ·
-Favoritos · Viendo · Pendientes · Finalizados · Buscar — **ninguno lleva ya la palabra «Anime»**.
+Favoritos · Viendo · Pendientes · Finalizados · Buscar — **ninguno lleva la palabra «Anime»**.
 El título es el **selector de medio** (0.6.0).
 
-🔴 **`SidebarButton` ya no es un widget** (`utils/buttons/utilsButtons.py`): es una clase llana que
+🔴 **`SidebarButton` no es un widget** (`utils/buttons/utilsButtons.py`): es una clase llana que
 solo describe el destino (`sidebar_text`, `sidebar_command`, `sidebar_icon(size)`). Quien pinta es `Sidebar`; si necesitas
 el destino como widget, **no existe**.
 
@@ -118,8 +117,8 @@ escritura tiene que acordarse de nada. Se conservan el buscador y la página del
 arriba. ✅ Volver a una vista cuesta **37-136 ms** (eran 226-466). La firma se guarda como **copia**
 ([trampa 37](10-invariantes-y-trampas.md)). Detalle en [`docs/06 §5`](06-gui-y-vistas.md) y
 [`docs/03 §18`](03-flujos-de-ejecucion.md).
-Para una vista nueva: heredar de `SidebarButton`, implementar `show_frame()` con su firma, darle su `DestinationKey`,
-registrarla en `load_sidebar_buttons()` **y declararla en `hiddenimports` del `.spec`**
+Para una vista nueva: heredar de `SidebarButton`, implementar `show_frame()` con su firma, darle su `DestinationKey`
+(y su título en `MANGA_TITLES` y su icono en `_NAV`, o la barra revienta con `KeyError`), registrarla en `load_sidebar_buttons()` **y declararla en `hiddenimports` del `.spec`**
 ([`docs/11 §1`](11-playbooks.md)).
 
 ⚠️ **`clear_frame()` destruye los hijos, no la configuración de rejilla del `content_frame`.** Los
@@ -136,8 +135,8 @@ catálogo.
   depende del proveedor seleccionado; la búsqueda web se **suma** encima y nunca quita resultados
   ([regla R6](10-invariantes-y-trampas.md)).
 - **Enseñan siempre el proveedor de la fila**, porque puede no ser el seleccionado.
-- El acordeón «Abrir filtro de animes» **desapareció de las cuatro**: no está en el diseño y filtrar
-  por género lo que ya es tuyo no aporta. Si el filtrado vuelve, el sitio es `GenreChips`.
+- **No tienen filtro por género**, a propósito: filtrar lo que ya es tuyo no aporta. Si algún día hace falta, el sitio es
+  `GenreChips`.
 
 **Cómo se ve cada vista** — rejilla donde se mira, cascada donde se decide:
 
@@ -174,9 +173,8 @@ servidores a la vista y la ventana desplazada **solo si la fila no cabía**. El 
 episodios se aplica sobre la lista **tal y como llega**, así que con One Piece por el 1164 forzarlo a
 ascendente lo dejaría fuera. Cuando el episodio cae fuera del corte, se enseña **él solo** con sus
 botones de navegación, como al buscarlo a mano ([`docs/03 §12`](03-flujos-de-ejecucion.md)).
-✅ La petición de servidores que esto dispara al abrir la ficha **ya no va en el hilo de Tkinter**
-(2026-09-24): la fila dice «Buscando servidores…» mientras llega. El `after(50 ms)` se queda, con otro
-motivo: medir dónde cae la fila con la ficha ya pintada.
+✅ La petición de servidores que esto dispara al abrir la ficha va en un hilo: la fila dice «Buscando
+servidores…» mientras llega. El `after(50 ms)` es para medir dónde cae la fila con la ficha ya pintada.
 
 🔴 **Las fichas de `GenreChips` se colocan con `place()`, así que el componente lleva a mano la cuenta
 del ancho** — y esa cuenta incluye lo que `CTkButton` reserva por dentro. Quedarse corto no encoge la
@@ -190,7 +188,7 @@ emisión** mentía en la banda «Retomar», en las barras de «Viendo» y en la 
 ([regla R9](10-invariantes-y-trampas.md)). Lo arregla **`EpisodeRefresher`**
 (`gui/episode_refresher.py`), un servicio sin interfaz que vive en `MainWindow.episode_refresher`:
 
-- **Cuándo**: «Inicio» encola «Viendo» + «Pendientes» **cuando ha contestado la primera portada**,
+- **Cuándo**: «Inicio» encola «Viendo» + «Pendientes» **cuando ha contestado la primera portada** y cada vez que se vuelve a ella,
   y la banda, «Viendo» y «Pendientes» piden las suyas **con prioridad** al entrar. Cada fila se
   comprueba **una vez cada 30 min** (`FRESH_FOR_S`), así que cambiar de vista no repite peticiones.
 - **Cómo** (`gui/provider_queue.py`, compartido con el del manga): **un hilo por proveedor**, una petición detrás de otra dentro de cada sitio. Un
@@ -211,7 +209,7 @@ emisión** mentía en la banda «Retomar», en las barras de «Viendo» y en la 
 **relee la fila** antes de escribir —si entretanto cambió de proveedor, el dato ya no es suyo— y
 **se salta las filas sin `provider_id`**. Detalle en [`docs/03 §11`](03-flujos-de-ejecucion.md).
 
-🆕 **El segundo servicio sin interfaz es `FranchiseService`** (`gui/franchise_service.py`, 0.5.0), en
+**El segundo servicio sin interfaz es `FranchiseService`** (`gui/franchise_service.py`, 0.5.0), en
 `MainWindow.franchise_service`. Los sitios solo dan relaciones **de un salto**, así que recorre la línea
 principal (precuela ← anime → secuela) **una petición por temporada**, en un hilo por llamada y con una caché de
 páginas para toda la sesión: Kusuriya desde la S1 son 2 GET, y desde la S3 después, 0. Las peticiones a un mismo
@@ -233,14 +231,14 @@ llegar, `claim_sheet()`; `note_navigation()` va en los gestos, nunca en `show_vi
 secundario revienta con `invalid command name ...!ctkcanvas` al destruir una vista que tenía un
 `<Configure>` encolado.
 
-**`AnimeWindowViewer`** (`gui/anime_window.py`, 2 769 líneas) no es una ventana: reemplaza el contenido
+**`AnimeWindowViewer`** (`gui/anime_window.py`) no es una ventana: reemplaza el contenido
 de `content_frame`. Desde la 0.6.0 **compone piezas** que comparte con la ficha de manga: la carátula de 248 × 372 con
 **los estados encima** (`StatusButtons`: un corazón y, al pie, la sección, que abre su lista), el título, el proveedor, la
 sinopsis y los géneros **alrededor de ella** (`SheetFlow`), la línea de temporadas, la barra de vistos, el panel **«El
 manga»** y las **pestañas**, la primera de las cuales es la lista de episodios (**los 25 primeros**, `[:25]`). Cómo se
 reparte y qué no hay que hacer, en [`docs/06 §8`](06-gui-y-vistas.md).
 
-🔴 **Abrir una ficha no sale más a la red que antes de la 0.5.0** (1 GET en AnimeAV1, GET + POST en JKAnime). La
+🔴 **Abrir una ficha no sale más a la red que antes de la 0.5.0** (1 GET en AnimeAV1; de una a tres peticiones en JKAnime, [`docs/05 §3b`](05-proveedores-y-scraping.md)). La
 línea «◀ Temporada anterior · Temporada siguiente ▶» y las pestañas se montan con lo que ya trae `anime_info`, y
 `TabBar` construye cada pestaña **la primera vez que se abre**:
 
@@ -260,8 +258,8 @@ línea «◀ Temporada anterior · Temporada siguiente ▶» y las pestañas se 
 
 Detalle en [`docs/06 §8`](06-gui-y-vistas.md) y [`docs/03 §16 y §17`](03-flujos-de-ejecucion.md).
 
-🔴 **La sinopsis se normaliza al pintar, no al raspar** (2026-09-02). `wraplength` se recalcula en
-cada `<Configure>` desde el rediseño, pero **no puede deshacer un `\n` que traiga el texto**: Tk lo
+🔴 **La sinopsis se normaliza al pintar, no al raspar** (2026-09-02). `wraplength` se recalcula cada
+vez que la columna cambia de ancho, pero **no puede deshacer un `\n` que traiga el texto**: Tk lo
 respeta siempre, así que la sinopsis conservaba los renglones del proveedor por ancha que fuera la
 ventana —13 de las 35 filas de la biblioteca— mientras el título de al lado sí se reajustaba.
 `wrap_synopsis()` convierte los saltos sueltos en espacio y **conserva los dobles**, que son párrafos
@@ -278,13 +276,11 @@ persistencia—, y si se cancela el aviso el interruptor vuelve a apagarse. Un f
 excluyente no se mueve. **La ficha cambia después de saber si se guardó**, no antes. El reproductor
 sigue sin crear filas ni cambiar estados ([`docs/03 §4`](03-flujos-de-ejecucion.md)).
 
-Lo que cambió con el rediseño: **`EpisodeRow` sustituye al botón de ancho completo** que repetía el
-título del anime veinticinco veces; las filas van en las posiciones **pares** de la rejilla y los
-servidores en la impar de debajo, así que desplegarlos no empuja nada; el corte de 25 **se anuncia en
-pantalla**; y el botón de orden dice **el orden que llega del proveedor**, que no es el mismo en
-todos. La ficha además **refresca los contadores** de la barra al cambiar un estado.
+**La lista de episodios**: una `EpisodeRow` por episodio, en las posiciones **pares** de la rejilla, con los servidores en la impar
+de debajo, así que desplegarlos no empuja nada; el corte de 25 **se anuncia en pantalla**; y el botón de orden dice **el orden que
+llega del proveedor**, que no es el mismo en todos. La ficha **refresca los contadores** de la barra al cambiar un estado.
 
-🆕 **Las filas se dibujan** (`gui/components/episode_row.py`): un lienzo por fila en vez de 15 ventanas de Tk. Qué se pulsa se
+**Las filas se dibujan** (`gui/components/episode_row.py`): un lienzo por fila en vez de 15 ventanas de Tk. Qué se pulsa se
 decide por coordenadas, y `EpisodeRow.__hovered` es un atributo **de clase**, así que no puede haber dos encendidas.
 
 **El proveedor va en una línea**: quién sirve los datos que ves y, si lo está, «· En tu biblioteca». La segunda —**⚠ en
@@ -293,8 +289,8 @@ decide por coordenadas, y `EpisodeRow.__hovered` es un atributo **de clase**, as
 ⚠️ Maneja **dos identidades del mismo anime** y confundirlas duplica filas en la biblioteca del usuario:
 `anime_info` / `provider_id` son las del proveedor que sirvió la ficha, mientras que
 `persistence_anime_id` / `persistence_poster_url` / `persistence_provider_id` salen de la **fila
-guardada** y **no cambian mientras la ficha está en pantalla**. Toda operación de BD y de póster usa las
-segundas, vía `__persistence_anime_info()`. Es la [trampa 13](10-invariantes-y-trampas.md).
+guardada** y **no cambian mientras la ficha está en pantalla** (la URL del póster, hoy, sale de la ficha: **C17**). Toda
+operación de BD y de póster usa las segundas, vía `__persistence_anime_info()`. Es la [trampa 13](10-invariantes-y-trampas.md).
 
 🔴 **Quien abra una ficha de algo que puede estar en la biblioteca tiene que pasar `anime_record=`** al
 constructor. Omitirlo reintrodujo el bug durante la fase 4 del 2026-08-16: con el desplegable desviado,
@@ -308,8 +304,8 @@ distinto en cada sitio y la comprobación por `anime_id` no lo detecta.
 🔴 **Dos temporadas no son el mismo anime, aunque como texto lo parezcan** (2026-10-26). «Kusuriya no
 Hitorigoto 3rd Season» y «… 2nd Season» se parecen **0,939**: con solo el umbral, la 3.ª heredaba en
 «Buscar» el sello y **la fila** de la 2.ª, y marcarla «Pendiente» sacaba a la 2.ª de «Viendo». Toda
-decisión de identidad por título —`find_saved_duplicate()`, `match_animes_from_search()` y
-`resolve_anime_in_provider()`— pasa por **`AnimeProviderManager.title_similarity()`**, que da 0 si
+decisión de identidad por título —`find_saved_duplicate()`, `match_animes_from_search()`,
+`resolve_anime_in_provider()`, `FranchiseService`…— pasa por **`AnimeProviderManager.title_similarity()`**, que da 0 si
 los números del título no coinciden («2nd», «Season 2» y «II» cuentan igual). `filter_items_by_title()`
 no la usa a propósito: buscar «kusuriya» tiene que devolver las tres
 ([regla R19](10-invariantes-y-trampas.md)).
@@ -331,7 +327,7 @@ carpetas de sus estados activos y solo en ésas, porque la BD mueve estados por 
 
 **El reproductor acoplado** (2026-09-24 a 2026-10-20):
 
-- **Pulsar un servidor ya no es `webbrowser.open()`.** `__play_video()` monta el panel si hace falta,
+- **Pulsar un servidor lo reproduce dentro.** `__play_video()` monta el panel si hace falta,
   enseña «Cargando», resuelve en un hilo daemon y carga el medio en `VideoPlayer`. Si no hay
   resolutor, si no resuelve, si libmpv no carga o si el medio da error (`end-file` con `reason=4`),
   **abre el navegador** y lo dice en el recuadro del vídeo, ofreciendo otro servidor que sí se vea.
@@ -374,7 +370,6 @@ carpetas de sus estados activos y solo en ésas, porque la BD mueve estados por 
 
 🔴 **Encima del vídeo sí se ve un widget de Tk, si es hermano del frame de mpv y opaco**; uno **hijo**
 queda tapado. Y **el ratón y el teclado sobre el vídeo llegan a Tk, no a mpv**: los atajos, el cursor y
-la barra se resuelven en Tk ([trampas 26 y 27](10-invariantes-y-trampas.md)). Las dos corrigen
-lo que daba por hecho la investigación previa. Detalle completo en
+la barra se resuelven en Tk ([trampas 26 y 27](10-invariantes-y-trampas.md)). Detalle completo en
 [`docs/06 §12`](06-gui-y-vistas.md) y el flujo, con el hilo de cada paso, en
 [`docs/03 §13`](03-flujos-de-ejecucion.md).

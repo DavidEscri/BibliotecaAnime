@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
-| **Última revisión** | 2026-12-25: §1.3 y §5.4, «Te puede interesar» por tipo de obra; §1.11, las obras explícitas que su sitio no marca; antes, §7, «Inicio». 2026-12-24 (**versión 0.6.0**): leído entero al publicarlo. Las trampas que son de Tk pasan a [10](10-invariantes-y-trampas.md) (38-45), y lo que comparten las dos fichas, a [06 §8](06-gui-y-vistas.md) |
+| **Fecha** | 2026-12-27 |
+| **Última revisión** | 2026-12-27: contrastado con el código |
 | **Cubre** | `APIs/manga/`, `APIs/metadata/`, los `manga_*` de `APIs/common/`, `dataPersistence/` (los cuatro de manga), `gui/manga/` y sus componentes, `utils/site_client.py` y `utils/covers.py` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
-El manga es la aplicación de siempre con otra fuente de datos: comparte la barra, cinco de las seis vistas y las piezas de
+El manga es la aplicación de siempre con otra fuente de datos: comparte la barra, «Inicio», cinco de las otras seis vistas y las piezas de
 la ficha ([01 I13](01-arquitectura.md)). Aquí está **solo lo que es suyo**.
 
 | Si quieres… | Ve a |
@@ -152,7 +152,7 @@ En los demás: ManhwaWeb y AnimeBBG los apartan ellos; HeavenManga lo dice en la
 ### 1.7 · Si un sitio deja de funcionar
 
 1. Mirar la consola: `[leercapitulo] Fallo en 'get_manga_info': …`. «No contesta» es la red; «no tiene la forma esperada» o «algo que no se entiende», un cambio en su web; «rechaza la petición», un veto: **no insistir**.
-2. **Si ha cambiado de dominio**, está en un solo punto: `BASE_URL` (y `API_URL` en ManhwaWeb). LeerCapitulo lo ha hecho tres veces.
+2. **Si ha cambiado de dominio**, está en un solo punto: `BASE_URL` (y `API_URL` en ManhwaWeb y MangaDex). LeerCapitulo lo ha hecho tres veces.
 3. Si ha cambiado de forma, comparar una página de hoy con lo que busca su módulo.
 4. 🔴 **Si pone un reto, se retira.** No se resuelve ni se suplanta a un navegador.
 5. **Si ha cambiado los ids**, no hay que hacer nada: §1.8.
@@ -171,13 +171,13 @@ hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar 
 1. Su miembro en `MangaProviderId`, en el puesto en que se prefiere. El `value` no se cambia nunca.
 2. `APIs/manga/<sitio>/<sitio>.py`, con los tres métodos obligatorios y su `SiteClient`. `chapters` va en la ficha solo si llega en la misma petición; si no, `get_chapters()`.
 3. `CAPABILITIES`: `LATEST` lo pone en el desplegable, `GENRES` en la búsqueda por género, `FORMATS` saca el desplegable de «Te puede interesar», `VOLUMES` y `PAGE_SIZES` son de §5.4 y §2b.6. Con `GENRES`, también `can_combine()`.
-4. Lo que no sea de fiar: `DECLARES_STATUS`, `DATES_ARE_REAL`, `CLEAN_WEBSITE`, `LARGE_CATALOGUE`.
+4. Lo que no sea de fiar: `DECLARES_STATUS`, `DATES_ARE_REAL`, `HOSTS_ITS_IMAGES`, `CLEAN_WEBSITE`, `LARGE_CATALOGUE`.
 5. Una línea en `MangaHub.__init__` y otra en `hiddenimports`.
 6. Probarlo con `arnes/proveedores2.py` (`guardado`, `fallos`, `pares` y `red`), y **mirar los títulos y las páginas**: los dos fallos de identidad que ha habido salieron así.
 
 ### 1.11 · Las explícitas que su sitio no marca
 
-🔴 **LeerCapitulo tiene cientos de obras pornográficas marcadas solo como `ecchi` o `smut`**, las mismas etiquetas que llevan obras corrientes. La regla la aprobó el usuario el 2026-12-25 y acierta sus 23 veredictos (`investigacion/adultos/`):
+🔴 **LeerCapitulo tiene cientos de obras pornográficas marcadas solo como `ecchi` o `smut`**, las mismas etiquetas que llevan obras corrientes. La regla la aprobó el usuario el 2026-12-25 y acierta sus 23 veredictos:
 
 > No se enseña lo que está en el catálogo `smut` o `ecchi` de LeerCapitulo si en AniList hay obras con **ese título exacto**, que no sean novela, y **todas** son `isAdult` y además **coreanas** o con el género **`Hentai`**. Si no la tiene, si no hay acuerdo o si aún no se ha preguntado, **se enseña**.
 
@@ -442,7 +442,7 @@ Columnas de `MANGAS` que no se explican solas:
 | `auto_finish_declined` | Con qué número se pulsó «Deshacer» | `undo_auto_finish()` |
 | `publication_status`, `final_chapter`, `publication_reopened_at` | El veredicto de `publication_verdict()`. Lo que declara cada sitio está en su vínculo | `save_union()` |
 | `not_found_in` | Dónde se buscó y no estaba, con la fecha | `mark_not_found()` |
-| `rejected_links` | Lo que el usuario dijo que no es esta obra | `remove_link()` |
+| `rejected_links` | Lo que el usuario dijo que no es esta obra | `remove_link()`, `reject_link()` |
 | `resume_hidden` | Quitada de «Retomar». Vuelve sola al leer | `set_resume_hidden()` |
 | `volumes` | El tomo de cada capítulo: `{"10": [[48,49]]}`. Se pide una vez por obra, al abrir su ficha, si está en MangaDex. Es parcial | `save_volumes()` |
 | `anilist_status`, `anilist_checked_at` | Si AniList la da por acabada: un voto más del veredicto. Se mira como mucho cada 7 días, al abrir su ficha | `save_anilist_status()` |
@@ -540,11 +540,11 @@ Primera entrada: la barra cambia ya y la página dice «Abriendo tu biblioteca d
 
 ### 4.4 · Cambiar de medio
 
-`MainWindow.set_mode()` cierra el panel abierto, cambia el `MediaContext` de la barra y enseña la portada de ese medio. El último se guarda en `last_media_mode`, en un hilo, y es en el que se arranca. Arrancando en manga no se pide nada de anime: los estrenos llegan la primera vez que se pasa a él (`HomeState.is_loading`).
+`MainWindow.set_mode()` cierra el panel abierto, cambia el `MediaContext` de la barra y enseña la portada de ese medio. El último se guarda en `last_media_mode`, en un hilo, y es en el que se arranca. Arrancando en manga no se piden los estrenos de anime: llegan la primera vez que se pasa a él (`HomeState.is_loading`). Los episodios de lo que se sigue sí se miran, desde «Inicio» (§7.6).
 
 🔴 **Lo que llega tarde de un modo no se pinta en el otro**: quien vaya a abrir una ficha o a cambiar de vista desde un hilo mira antes `main_window.current_media`. Lo hace la recarga de estrenos; las fichas de anime lo llevan ya en la [regla R32](10-invariantes-y-trampas.md), que vale también para un cambio de vista. Lo que solo repinta su propia página conservada no hace falta que mire nada.
 
-🔴 **Las páginas de los dos modos se conservan** (D18). ✅ Medido con las doce vistas visitadas: 149 MB frente a los 118 de solo anime, sin crecer en 225 cambios. Soltarlas al cambiar dejaría 134, pero alternar pasaría de 249 a 422 ms y cada vista habría que rehacerla. Si algún día no caben, esa es la palanca.
+🔴 **Las páginas de los dos modos se conservan.** ✅ Medido con las doce vistas visitadas: 149 MB frente a los 118 de solo anime, sin crecer en 225 cambios. Soltarlas al cambiar dejaría 134, pero alternar pasaría de 249 a 422 ms y cada vista habría que rehacerla. Si algún día no caben, esa es la palanca.
 
 ### 4.5 · La portada
 
@@ -571,7 +571,7 @@ Primera entrada: la barra cambia ya y la página dice «Abriendo tu biblioteca d
 
 ### 4.8 · El refresco de capítulos
 
-Al entrar en la portada, «Leyendo» o «Pendientes». «Finalizados», no.
+Al entrar en la portada, «Leyendo» o «Pendientes», y desde «Inicio» (`check_news()`, §7.2). «Finalizados», no.
 
 - Un vínculo por obra, **el más adelantado**, y como mucho 12 peticiones por pasada, empezando por lo que lleva más sin mirarse. Lo mirado hace menos de 30 minutos no se pide, tampoco tras reiniciar (`checked_at`).
 - **Antes se mira la portada, que ya está pagada**: lo que no sale en ella y se miró después de su novedad más antigua sigue igual. A quien abre la app dos veces al día le ahorra casi todo.
@@ -596,7 +596,7 @@ Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403
 | Carátulas | 1 que reparte entre 4 | Igual |
 | Refresco | 1 por sitio (`ProviderQueue`) | `after(0, …)` |
 | Obras explícitas (§1.11) | 1, mientras quede algo que averiguar | `MangaHub.post()`, solo si hay que quitar algo que se tiene delante |
-| Guardar el último modo | 1, **sin** `daemon` | No |
+| Guardar una preferencia: el último modo (`MainWindow`) y las de `MangaHub.remember()` | 1 por escritura, **sin** `daemon` | No |
 
 Escriben en la BD desde un hilo solo `save_latest()` y `save_provider_state()`, que no leen antes de escribir. Todo lo demás, desde Tk.
 
@@ -644,8 +644,8 @@ Se abre siempre por `MangaHub`:
 
 | Entrada | Para qué |
 |---|---|
-| `open_work(work_id, chapter=, ascending=, read=)` | Algo de la biblioteca. Pinta lo guardado en el acto, con red o sin ella |
-| `open_found(infos, chapter=, read=)` | Algo que ha dado un sitio. Si ya está guardado, abre **su fila** |
+| `open_work(work_id, chapter=, ascending=, history=, read=, tab=)` | Algo de la biblioteca. Pinta lo guardado en el acto, con red o sin ella |
+| `open_found(infos, chapter=, read=, history=, tab=)` | Algo que ha dado un sitio. Si ya está guardado, abre **su fila** |
 
 Con `read=True`, cualquiera de las dos abre además ese capítulo en el lector. Lo hacen los botones que dicen por dónde seguir («Seguir leyendo», «Capítulo 49 →», «Seguir por el 49», «Empezar») y los capítulos de la portada.
 
@@ -724,6 +724,9 @@ Lo demás, en §2b.
 | Primera ficha de una obra nueva | 1 | `MangaHub.post()` |
 | Completarla | 1 por sitio | Igual |
 | Páginas de un capítulo | 1 | Igual, con número de petición |
+| Si otro sitio lo tiene en páginas sueltas (§2b.6) | 1 por visita | `MangaHub.post()` |
+| Los tomos (`get_volumes()`), las carátulas de «Relacionados» y volver a juntar un sitio | 1 cada uno | Igual |
+| El puente (`MediaBridge`) y su búsqueda a mano | 1 por búsqueda | Igual |
 | Los géneros de la obra, al abrir «Te puede interesar» (`MediaBridge.look_up()`) | 1 | `after(0, …)`; si tarda 2,5 s, no se espera |
 | Carátula que no estaba en disco | 1 (`SheetPoster`) | `after(0, …)` |
 | El lector | Los de §2.5 | — |
@@ -792,7 +795,7 @@ Un panel a la derecha de las dos fichas, «El manga» y «El anime». Abrir una 
 4. Con varios, el que se llama como el anime sin su temporada. Si no hay uno solo, elige el usuario.
 5. Dónde se lee: primero en la biblioteca y luego sitio a sitio, en el orden de preferencia, **hasta que uno lo tenga**. La ficha se completa sola con los demás (§5.3).
 
-**Del manga al anime**: la serie más antigua que se llame igual y esté estrenada. Las demás, en «Otra temporada». 🔴 Si otra tiene **vez y media más público** que la primera no es una continuación, sino otra versión, y se pregunta: a una segunda temporada siempre la sigue menos gente. ✅ Separa las dos *Fullmetal Alchemist*, *Hunter × Hunter* y *Fruits Basket*, y no *Overlord*, *Kimetsu* ni *Dragon Ball*. Un resultado solo vale si su id de MyAnimeList, o su año, coincide.
+**Del manga al anime**: la serie más antigua que se llame igual y esté estrenada. Las demás, en «Otra temporada». 🔴 Si otra tiene **vez y media más público** que la primera no es una continuación, sino otra versión, y se pregunta: a una segunda temporada siempre la sigue menos gente. ✅ Separa las dos *Fullmetal Alchemist*, *Hunter × Hunter* y *Fruits Basket*, y no *Overlord*, *Kimetsu* ni *Dragon Ball*. Un resultado solo vale si coincide su id de MyAnimeList; si falta alguno de los dos, si el año no se va en más de uno o no se sabe.
 
 ✅ 19 de 19 animes con el `malId` y 15 de 15 mangas al revés; por título, 16 de 19, y los otros tres dicen que no se sabe. **Ningún cruce equivocado.** ⚠️ La regla del público se escribió viendo esos casos.
 
@@ -826,7 +829,7 @@ Al guardar una obra, o al abrir una guardada, `MediaBridge.identify()` la busca 
 
 ### 6.6 · Pasar de un medio a otro
 
-`MainWindow.enter_media()` cambia de medio **sin enseñar ninguna vista ni pedir la portada**; ninguna queda marcada en la barra. La portada de anime que falte se pide al ir a verla. Mientras llega la ficha, la página dice «Abriendo «X»…» y deja volver; si no se puede abrir, vuelve sola.
+`MainWindow.enter_media()` cambia de medio **sin enseñar ninguna vista ni pedir la portada**; ninguna queda marcada en la barra, salvo «Inicio» si se abre desde allí. La portada de anime que falte se pide al ir a verla. Mientras llega la ficha, la página dice «Abriendo «X»…» y deja volver; si no se puede abrir, vuelve sola.
 
 ### 6.7 · Peticiones y medidas
 
@@ -859,6 +862,7 @@ No está hecho. **Falta un dato**: en qué capítulo acaba cada temporada. Lo pu
 ### 6.10 · Probarlo
 
 `.claude/plan-manga/arnes/`: `puente13.py informe`, las reglas contra las respuestas guardadas. `gui_puente.py`, la app: `cruces`, `ida`, `vuelta`, `corregir` (y otra vez con `--sigue`, tras reiniciar), `caida`, `identidad`, `pereza`, `reparto` y `fugas`, sin red y a la vez; `real`, con ella.
+
 ---
 
 ## 7. «Inicio»: lo tuyo de los dos medios
@@ -945,4 +949,4 @@ Lo de siempre: 30 minutos sin repetir, y el manga lo recuerda entre sesiones (`c
 
 ### 7.9 · Probarlo
 
-`.claude/plan-manga/arnes/gui_inicio.sh`: `seguir`, `nuevo` (y su reinicio), `mudanza`, `pereza`, `caida`, `navegar` y `fugas`, sin red y a la vez; `gui_inicio.py fotos`, las capturas. `arranque.py`, los tiempos, a solas.
+`.claude/plan-manga/arnes/gui_inicio.sh`: `seguir`, `nuevo` (y su reinicio), `calma`, `mudanza`, `pereza`, `caida`, `navegar` y `fugas`, sin red y a la vez; `gui_inicio.py fotos`, las capturas. `arranque.py`, los tiempos, a solas.

@@ -2,16 +2,16 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
-| **Última revisión** | 2026-12-25 (**0.8.1**): §3 y §16, la ficha que llega tarde se descarta. 2026-12-25 (**0.8.0**): §17, «Te puede interesar» por los géneros que caracterizan a la obra. 2026-12-25 (**0.7.0**): §1 reescrito, el arranque sin pantalla de carga; §11 y §18, con «Inicio». 2026-12-24 (**versión 0.6.0, el manga**): §3a, §3c, §6 y §7 reescritos —describían las vistas de antes del rediseño—, §1, §3d, §5, §11 y §16-§18 al día con las fuentes y las piezas de la ficha, y **§19**, cambiar de medio. Los flujos del manga están en [14](14-manga.md). Los diagramas ya no llevan números de línea |
-| **Cubre** | `main_window.py`, `anime_window.py`, `franchise_service.py`, `tab_bar.py`, `franchise_cards.py`, `recentAnimes.py`, `resume_card.py`, `searchAnimes.py`, las 4 vistas de estado, `animeProviderMgr.py`, `animesPersistence.py`, `utils.py`, `video_player.py`, `APIs/resolvers/` |
+| **Fecha** | 2026-12-27 |
+| **Última revisión** | 2026-12-27: contrastado con el código |
+| **Cubre** | `main_window.py`, `anime_window.py`, `franchise_service.py`, `tab_bar.py`, `franchise_cards.py`, `recentAnimes.py`, `resume_card.py`, `searchAnimes.py`, las 4 vistas de estado, `animeProviderMgr.py`, `animesPersistence.py`, `utils.py`, `video_player.py`, `APIs/resolvers/`, `anime_source.py`, `start_view.py`, `recommendations_tab.py` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 **Convención de hilos**: 🖥️ = hilo de Tkinter (UI) · 🧵 = hilo daemon · ⚙️ = worker del `ThreadPoolExecutor` · 🎞️ = hilo de eventos de mpv (`MPVEventHandlerThread`).
 
 ---
 
-## 1. Arranque: lo guardado primero y la red después 🆕 *(reescrito el 2026-12-25, versión 0.7.0)*
+## 1. Arranque: lo guardado primero y la red después *(reescrito el 2026-12-25, versión 0.7.0)*
 
 ✅ Verificado. «Inicio» se pinta con lo guardado; hasta la 0.6.0 se esperaba a los estrenos detrás de una pantalla de carga.
 
@@ -79,25 +79,25 @@ sequenceDiagram
 ```
 
 📖 `main_window.py`. El código justifica la ausencia de `Lock`: asignar un
-elemento de lista es atómico en CPython. ✅ Con AnimeAV1 cada `get_anime_info` tarda ~0,5 s → los 20
-recientes ≈ 10 s de precarga en serie.
+elemento de lista es atómico en CPython. ✅ Con AnimeAV1, los 20 recientes en serie tardan ~3 s (2,95 medidos el
+2026-10-27, con la conexión reutilizada: [07 §1c](07-concurrencia-e-hilos.md)).
 
 ---
 
 ## 3. Clic en un anime → ficha de detalle
 
-Hay **tres** caminos, según la vista. 🆕 Desde el 2026-08-16 los tres son **asíncronos** y los tres
+Hay **tres** caminos, según la vista. Desde el 2026-08-16 los tres son **asíncronos** y los tres
 vuelven al hilo de Tkinter con `after(0, …)`; lo que cambia es **cómo se decide el proveedor**.
 
 | Vista | Proveedor | Por qué |
 |---|---|---|
-| **3a** Recientes | el que trajo la portada (`anime_clicked.provider_id`) | el slug es suyo |
+| **3a** Recientes | el que trajo la portada (el `provider_id` del estreno) | el slug es suyo |
 | **3b** Las 4 de estado | `provider_for_saved_anime()` — puede re-resolver por título | el slug es del proveedor que **guardó la fila** |
 | **3c** Buscador | el que sirvió el resultado | el slug es de **ese** sitio |
 
-🆕 **Y desde el 2026-09-01, con qué episodio se abre.** `open_saved_anime()` acepta `focus_episode=`
+**Y desde el 2026-09-01, con qué episodio se abre.** `open_saved_anime()` acepta `focus_episode=`
 y `force_ascending=`, que solo usa **3b**: las tres acciones que prometen un episodio en su texto
-dejan la ficha abierta por él. Eso es el [§12](#12-abrir-la-ficha-por-un-episodio--2026-09-01); aquí
+dejan la ficha abierta por él. Eso es el [§12](#12-abrir-la-ficha-por-un-episodio-2026-09-01); aquí
 no cambia nada más — sin esos parámetros el flujo es exactamente el de antes.
 
 ### 3a. Desde «Nuevos lanzamientos»
@@ -107,12 +107,12 @@ estreno (sinopsis, géneros y episodios), la ficha se pinta **en el acto**. Si n
 espera, un hilo con `get_anime_info_with_provider(id, provider_id=el del estreno)` y vuelta con `after(0, …)`. Si todos
 fallan, `show_anime_info_error()`, y **no** se abre con lo que había: su falta de datos es justo lo que trajo hasta aquí.
 
-🆕 *(0.8.1)* Al volver se **reclama** con `main_window.claim_sheet()`: si entretanto se ha ido a otra vista, a otra ficha o al
+*(0.8.1)* Al volver se **reclama** con `main_window.claim_sheet()`: si entretanto se ha ido a otra vista, a otra ficha o al
 manga, ni se pinta ni se avisa ([regla R32](10-invariantes-y-trampas.md)). Vale para las tres entradas de esta sección.
 
-### 3b. Desde favoritos / finalizados / viendo / pendientes 🆕
+### 3b. Desde favoritos / finalizados / viendo / pendientes
 
-📖 `open_saved_anime()` (`anime_window.py:316-394`). Las cuatro vistas se limitan a llamarlo.
+📖 `open_saved_anime()` (`anime_window.py`). Las cuatro vistas se limitan a llamarlo.
 
 ```mermaid
 sequenceDiagram
@@ -128,8 +128,9 @@ sequenceDiagram
     MW->>MW: número = await_sheet(clave)#59; cursor="watch"
     MW->>MW: anime_record = get_anime_by_anime_id(anime_id)
     MW->>MW: provider_id, hay_desviación = provider_for_saved_anime(record.provider_id)
+    Note over MW: sin desviación y con la ficha recién traída por el refresco<br/>(cached_info(), §11), se abre con ella y no se pide nada
     MW->>MW: update_idletasks()
-    MW->>T: Thread(_load_and_show).start()
+    MW->>T: start_thread(_load_and_show)
     alt hay desviación (el desplegable difiere de la referencia)
         T->>MGR: resolve_anime_in_provider(referencia, provider_id)
         Note over T,MGR: 2 peticiones: buscar por título + traer la ficha
@@ -184,39 +185,40 @@ sequenceDiagram
     DB-->>P: fila | ninguna
     alt existe en BD
         AW->>AW: __is_saved = True#59; __saved_provider_id = record.provider_id
-        opt la fila no declara proveedor 🆕
+        opt la fila no declara proveedor
             AW->>P: update_anime_provider_id(id, persistence_provider_id)
             P->>DB: UPDATE ANIMES SET provider_id = ?
         end
-        AW->>P: si la sirve el proveedor de la fila y len(episodes) difiere → update_anime_episodes()
+        AW->>P: si la sirve el proveedor de la fila, trae episodios y len(episodes) difiere → update_anime_episodes()
+        AW->>AW: episode_news.mark_seen(): lo que hay hoy deja de ser nuevo
         AW->>P: get_watched_episodes(id)
         AW->>AW: watched_status[ep.id] = ep.id in watched
     end
     AW->>AW: __display_anime_info()
     AW->>FS: __build_poster() → find_cached_poster_path(persistence_anime_id)
     alt póster en alguna de las 6 carpetas de estado/caché
-        FS-->>AW: load_rounded_image() a 248 × 372
+        FS-->>AW: cover_or_placeholder() a 248 × 372
     else no está en ninguna
-        AW->>AW: cuadro gris, y la ficha sigue pintándose
-        AW->>NET: 🆕 hilo daemon: download_poster(persistence_poster_url), timeout 10
-        NET-->>AW: after(0) → configure(image=round_image(...)) si la etiqueta sigue viva
+        AW->>AW: relleno con el icono del medio, y la ficha sigue pintándose
+        AW->>NET: SheetPoster, en un hilo daemon: download_poster(persistence_poster_url), timeout 10
+        NET-->>AW: after(0) → la carátula aparece con fade_label() si la etiqueta sigue viva
     end
     AW->>AW: __build_provider_block() → una línea, o dos si tu fila es de otro sitio
     AW->>AW: StatusButtons sobre la carátula · __build_seen_bar() · __build_tabs()
 ```
 
-🆕 **El autorrelleno del proveedor ocurre aquí**, y **solo si la columna estaba a `NULL`**: si la fila
+**El autorrelleno del proveedor ocurre aquí**, y **solo si la columna estaba a `NULL`**: si la fila
 ya declara proveedor, cambiarlo es una decisión explícita del usuario (el botón «Actualizar a …»), no
 algo que deba pasar por el hecho de abrir la ficha. Ver [04 §8](04-modelo-de-datos.md).
 
 ⚠️ El póster se pide con `__persistence_anime_info()`, no con `anime_info`: así sigue encontrando el
 `{anime_id}.jpg` ya cacheado aunque se esté mostrando la ficha de otro proveedor.
 
-🆕 **Desde el 2026-10-28 la lista de episodios vive en una pestaña** (`__build_tabs`), y lo que pinta
+**Desde el 2026-10-28 la lista de episodios vive en una pestaña** (`__build_tabs`), y lo que pinta
 la ficha al mostrarse no sale a la red: la línea de temporadas de la cabecera y las pestañas
 «Temporadas y relacionados» y «Te puede interesar» se montan con lo que ya trae `anime_info`. Lo que
-piden a la red lo piden **al abrirse** ([§16](#16-la-pestaña-temporadas-y-relacionados-y-abrir-un-relacionado--2026-10-28)
-y [§17](#17-te-puede-interesar--2026-10-28)). 🆕 *(0.6.0)* Lo mismo el panel «El manga» de la
+piden a la red lo piden **al abrirse** ([§16](#16-la-pestaña-temporadas-y-relacionados-y-abrir-un-relacionado-2026-10-28)
+y [§17](#17-te-puede-interesar-2026-10-28-por-género-2026-12-25)). *(0.6.0)* Lo mismo el panel «El manga» de la
 derecha: abrir la ficha no pregunta nada, se busca al pulsar ([14 §6](14-manga.md)).
 
 ---
@@ -284,37 +286,37 @@ sequenceDiagram
     participant FS as resources/images/{estado}/
 
     U->>AW: el corazón, o una sección de la lista del pie (StatusButtons) → __toggle_status(WATCHING)
-    AW->>AW: __confirm_save(WATCHING)  🆕
+    AW->>AW: __confirm_save(WATCHING)
     AW->>P: update_anime_to_watching(__persistence_anime_info())
     P->>P: _set_status(info, WATCHING, True)
     P->>DB: SELECT * WHERE anime_id = ?
     alt no existe → INSERT
         Note over DB: episodes se guarda INVERTIDO (to_db_dict)
     else ya existe → UPDATE
-        Note over P,DB: 🆕 si provider_id estaba a NULL, se anota de paso
+        Note over P,DB: si provider_id estaba a NULL, se anota de paso
         Note over DB: is_watching=?, is_finished=0, is_pending=0
     end
     AW->>AW: flags locales + __after_status_change()
-    AW-)FS: sync_saved_posters_async(persistence, info) — hilo daemon 🆕
+    AW-)FS: sync_saved_posters_async(persistence, info) — hilo daemon
     Note over FS: relee la fila; copia o descarga a las carpetas<br/>de sus estados activos y borra de las demás
 ```
 
-**Tabla de transiciones** ✅ verificada (líneas de `animesPersistence.py`):
+**Tabla de transiciones** ✅ verificada (`animesPersistence.py`):
 
-| Acción | `fav` | `watch` | `fin` | `pend` | Línea |
-|---|---|---|---|---|---|
-| `update_anime_to_favourite` | **1** | = | = | = | — |
-| `update_anime_to_not_favourite` | **0** | = | = | = | — |
-| `update_anime_to_watching` | = | **1** | **0** | **0** | — |
-| `update_anime_to_not_watching` | = | **0** | = | `is_pending` previo | — |
-| `update_anime_to_finished` | = | **0** | **1** | **0** | — |
-| `update_anime_to_not_finished` | = | `is_watching` previo | **0** | **1** | — |
-| `update_anime_to_pending` | = | **0** | **0** | **1** | — |
-| `update_anime_to_not_pending` | = | = | = | **0** | — |
+| Acción | `fav` | `watch` | `fin` | `pend` |
+|---|---|---|---|---|
+| `update_anime_to_favourite` | **1** | = | = | = |
+| `update_anime_to_not_favourite` | **0** | = | = | = |
+| `update_anime_to_watching` | = | **1** | **0** | **0** |
+| `update_anime_to_not_watching` | = | **0** | = | `is_pending` previo |
+| `update_anime_to_finished` | = | **0** | **1** | **0** |
+| `update_anime_to_not_finished` | = | `is_watching` previo | **0** | **1** |
+| `update_anime_to_pending` | = | **0** | **0** | **1** |
+| `update_anime_to_not_pending` | = | = | = | **0** |
 
-⚠️ **`remove_from_*` no crea el anime**: usan `_update_flag`, un `UPDATE` puro; si el
-anime no está en BD, ✅ `update_sql` devuelve `True` sin haber tocado nada. `add_to_*` sí lo insertan
-(`_set_status:628-636`).
+⚠️ **`remove_from_*` no crea el anime**. Si no está en BD, `…_not_watching` y `…_not_finished` devuelven `False`, y
+`…_not_favourite` y `…_not_pending`, que son un `UPDATE` puro (`_update_flag`), ✅ devuelven `True` sin haber tocado
+nada. `add_to_*` sí lo insertan (`_set_status`).
 
 ✅ **El póster sigue a la fila, no al botón** (desde el 2026-10-27, cierra B7). Tras cualquier
 `add_to_*` / `remove_from_*`, `sync_saved_posters_async()` relee la fila en un hilo daemon y deja
@@ -357,7 +359,7 @@ sequenceDiagram
 ```
 
 - En el manga, `on_page` puede llegar **varias veces**, una por sitio, y la rejilla solo añade ([14 §4.6](14-manga.md)).
-- 🆕 **Toda búsqueda y todo cambio de página vuelven arriba** (2026-12-24): el paginador está al final, y la página
+- **Toda búsqueda y todo cambio de página vuelven arriba** (2026-12-24): el paginador está al final, y la página
   nueva empezaría a verse por donde acababa la otra.
 - La última búsqueda se conserva en `main_window.last_search_instance`.
 - ✅ `last_page` real observado: 50 en AnimeAV1. Con dos géneros, AnimeAV1 los combina con **O**.
@@ -373,11 +375,10 @@ constante**, no la última página real.
 
 ## 8. Obtención de servidores de un episodio
 
-✅ **Fuera del hilo de Tkinter desde el 2026-09-24** (fase 2 del reproductor): era la **deuda nº 1**
-del roadmap y el último sitio de la GUI que salía a la red desde el hilo de la interfaz. Lo dispara el
+✅ **Fuera del hilo de Tkinter desde el 2026-09-24.** Lo dispara el
 usuario al pulsar la fila, abrir la ficha por un episodio
-([§12](#12-abrir-la-ficha-por-un-episodio--2026-09-01)) y cambiar de episodio desde el reproductor
-([§13](#13-reproducir-un-episodio-dentro-de-la-aplicación--2026-10-20)).
+([§12](#12-abrir-la-ficha-por-un-episodio-2026-09-01)) y cambiar de episodio desde el reproductor
+([§13](#13-reproducir-un-episodio-dentro-de-la-aplicación-2026-10-20)).
 
 📖 `anime_window.py`.
 
@@ -396,7 +397,7 @@ sequenceDiagram
     else
         AW->>AW: __open_servers_frame(ep)
         Note over AW: hueco con «Buscando servidores…», fila con la misma línea<br/>y un número de despliegue (__servers_request_seq)
-        AW->>T: Thread(_fetch, daemon=True)
+        AW->>T: start_thread(_fetch)
         Note over AW: el bucle de eventos sigue libre: hueco máximo de 0,03 s ✅
         T->>MGR: get_anime_episode_servers(ep.anime, ep.id, provider_id=…, strict=True)
         MGR->>P: GET de la página del episodio
@@ -455,18 +456,16 @@ flowchart TD
 
 | Hecho | Resultado |
 |---|---|
-| Tamaño en disco | exactamente **130×185 JPEG** |
+| Tamaño en disco | **248×372 JPEG** (`POSTER_CACHE_SIZE`) 📖 |
 | Segunda llamada con los mismos animes | **0,00 s**, `mtime` intacto — no se re-descarga |
 | Llamada con la lista reducida | los pósters sobrantes **se borran** |
 
 ⚠️ **La purga es agresiva**: `download_animes_poster` se usa también para `resources/images/search`
-(`searchAnimes.py`), así que **cada búsqueda borra los pósters de la búsqueda anterior**.
+(`AnimeCatalogSource.search()`, en `anime_source.py`), así que **cada búsqueda borra los pósters de la búsqueda anterior**.
 
-⚠️ **La purga puede fallar en Windows.** ✅ `load_image` (`utils.py`) hace `Image.open(path)` sin
-cerrar y PIL es perezoso: el fichero queda **abierto** mientras viva el `CTkImage` → `os.remove`
-lanza `PermissionError`. Está capturado, así que solo imprime. Además ✅ en la caché real
-del usuario hay un huérfano `Chi.` (0 bytes) que `os.listdir` lista pero `os.remove` no puede borrar
-(`WinError 2`) → **aviso en cada arranque**:
+⚠️ **La purga puede fallar en Windows** si algo tiene el fichero abierto (`PermissionError`). Está capturado, así que
+solo imprime. Además ✅ en la caché real del usuario hay un huérfano `Chi.` (0 bytes) que `os.listdir` lista pero
+`os.remove` no puede borrar (`WinError 2`) → **aviso en cada purga de esa carpeta**:
 
 ```
 No se pudo borrar la imagen Chi.: [WinError 2] El sistema no puede encontrar el archivo
@@ -478,7 +477,7 @@ está verificado**.
 
 ---
 
-## 10. Migrar un anime guardado a otro proveedor 🆕 *(2026-08-16)*
+## 10. Migrar un anime guardado a otro proveedor *(2026-08-16)*
 
 📖 `anime_window.py`. Es el **único flujo que reescribe la identidad de una fila** de la
 biblioteca, y por eso es el que más comprobaciones lleva.
@@ -498,8 +497,8 @@ sequenceDiagram
         AW->>AW: __confirm_and_migrate(self.anime_info, target)
         Note over AW: 0 peticiones: los datos ya están en pantalla
     else X es el seleccionado en la sidebar
-        AW->>AW: cursor="watch"
-        AW->>T: Thread(_resolve).start()
+        AW->>AW: await_sheet(clave)#59; cursor="watch"
+        AW->>T: start_thread(_resolve)
         T->>MGR: resolve_anime_in_provider(referencia, target)
         MGR-->>T: AnimeInfo | None
         T->>AW: after(0, _resolved, …)
@@ -521,7 +520,7 @@ sequenceDiagram
     end
     AW->>U: askyesno con los cambios + «se conservan N episodios vistos»
     U-->>AW: sí
-    AW->>T: Thread(_migrate).start()
+    AW->>T: start_thread(_migrate)
     T->>P: migrate_anime_identity(old_id, anime_info, target)
     P->>P: comprueba OTRA VEZ el destino ocupado
     P-->>T: True | False
@@ -529,7 +528,13 @@ sequenceDiagram
         T->>FS: __move_posters(...) → renombrar, o descargar si no había
     end
     T->>AW: after(0, _done, migrated)
-    AW->>AW: AnimeWindowViewer(mw, anime_info, target).display_anime_info()
+    alt no se pudo
+        AW->>U: showerror «No se pudo actualizar», aunque se haya ido de la ficha
+    else sigue en la ficha: claim_sheet(número)
+        AW->>AW: AnimeWindowViewer(mw, anime_info, target).display_anime_info()
+    else ha ido a otro sitio
+        AW->>AW: reload_shown_view(): la vista puede enseñar la fila vieja
+    end
 ```
 
 **Tres decisiones que se ven en el diagrama y conviene no revertir**:
@@ -544,7 +549,7 @@ sequenceDiagram
 
 ---
 
-## 11. Refrescar los episodios guardados 🆕 *(2026-09-01, ampliado el 2026-10-27)*
+## 11. Refrescar los episodios guardados *(2026-09-01, ampliado el 2026-10-27)*
 
 📖 `gui/episode_refresher.py` (`EpisodeRefresher`), sobre la cola de `gui/provider_queue.py`; las vistas lo piden con
 `source.refresh()`. El del manga es `ChapterRefresher`, con la misma cola ([14 §4.8](14-manga.md)). Es el **único flujo que escribe en la biblioteca
@@ -561,7 +566,7 @@ arreglaba la banda «Retomar», con su propio hilo (`__refresh_resume_episodes`,
 
 | Quién | Cuándo | Qué filas | Prioridad |
 |---|---|---|---|
-| `StartView.set_connection()`, por `check_news()` 🆕 | al contestar la primera portada, sea del medio que sea | «Viendo» + «Pendientes» | normal |
+| `StartView.set_connection()`, por `check_news()` | al contestar la primera portada, sea del medio que sea, y después cada vez que se entra en «Inicio» (`show_frame()`) | «Viendo» + «Pendientes» | normal |
 | `RecentAnimeButton` | al entrar | las ≤3 de la banda | `urgent=True` |
 | `WatchingAnimeButton` | al entrar | todo «Viendo» | `urgent=True` |
 | `PendingAnimeButton` | al entrar | todo «Pendientes», en el orden de pantalla | `urgent=True` |
@@ -578,7 +583,7 @@ sequenceDiagram
     V->>R: refresh(filas, urgent=True)
     Note over R: con el Lock: se salta lo comprobado hace < 30 min,<br/>lo que está en curso, lo que no tiene provider_id<br/>y lo de un proveedor dado por caído.<br/>Lo urgente va delante de la cola de su proveedor
     opt el proveedor X no tenía hilo
-        R->>T: Thread(__work, X).start()
+        R->>T: start_thread(__work, X)
     end
     R-->>V: vuelve en ~1 ms
 
@@ -589,7 +594,7 @@ sequenceDiagram
             Note over T: no se escribe nada.<br/>2 fallos seguidos → X caído 30 min, se vacía su cola
         else con episodios
             T->>T: guarda la ficha para cached_info()
-            T->>R: after(0, __apply, id, X, episodes)
+            T->>R: after(0, __apply, tarea, ficha)
         end
     end
     Note over T: cola vacía → el hilo termina
@@ -640,7 +645,7 @@ es construir la ficha.
 los datos, `__apply()` **igualmente persiste**, y cada suscriptor comprueba `winfo_exists()` antes de
 repintar: la próxima visita leerá el dato bueno.
 
-🆕 *(0.7.0)* **Antes de escribir se anota hasta qué episodio se conocía** (`EpisodeNews.note_known()`): si no, todo lo de un anime
+*(0.7.0)* **Antes de escribir se anota hasta qué episodio se conocía** (`EpisodeNews.note_known()`): si no, todo lo de un anime
 del que no se sabía nada saldría como nuevo ([14 §7.4](14-manga.md)). Y «Reintentar» perdona a los sitios dados por caídos
 (`ProviderQueue.forget_failures()`).
 
@@ -649,9 +654,9 @@ peticiones más por arranque.
 
 ---
 
-## 12. Abrir la ficha **por un episodio** 🆕 *(2026-09-01)*
+## 12. Abrir la ficha **por un episodio** *(2026-09-01)*
 
-📖 `anime_window.py:1974` (`__focus_on_episode`) y `:2015` (`__scroll_to_episode`).
+📖 `anime_window.py`: `__focus_on_episode()` y `__scroll_to_episode()`.
 No es un flujo nuevo de red: es el **§3 con un parámetro más**. Lo que cambia es lo que pasa
 *después* de pintar la ficha.
 
@@ -735,7 +740,7 @@ la tabla pasan por ahí.
 
 ---
 
-## 13. Reproducir un episodio dentro de la aplicación 🆕 *(2026-10-20)*
+## 13. Reproducir un episodio dentro de la aplicación *(2026-10-20)*
 
 📖 `anime_window.py` (bloque «Reproductor acoplado»), `video_player.py` entero,
 `main_window.py` y `APIs/resolvers/`. ✅ Recorrido en pantalla en las fases 3, 4 y 5 del
@@ -769,7 +774,7 @@ sequenceDiagram
         Note over AW: si no se puede montar → webbrowser.open(url) y fin
     end
     AW->>VP: stop_media() + show_loading(«Cargando las librerías del reproductor» si libmpv no se ha cargado, si no «Cargando el episodio N»)
-    AW->>T: Thread(_resolve, daemon=True) con número de petición
+    AW->>T: start_thread(_resolve) con número de petición
     opt libmpv sin cargar (mpv_load_finished() es False)
         T->>T: load_mpv() — segundos con una copia nueva de la DLL (regla R24), con el cerrojo de la carga
         T->>AW: after(0, __show_episode_loading) → «Cargando el episodio N», si la petición sigue siendo la última
@@ -810,8 +815,8 @@ sequenceDiagram
   mayor hueco del bucle de Tk es **0,26 s** (0,39 en el `.exe`), lo que ya costaba montar el panel.
   Con la DLL ya revisada, «Cargando las librerías» se ve ~0,3 s la primera vez de cada sesión
   ([regla R24](10-invariantes-y-trampas.md)).
-- **Marcar como visto escribe en la biblioteca real**, y es una decisión del usuario (2026-10-20,
-  punto 1 del plan). Solo si el anime **ya tiene fila** —nunca crea una—, con la **identidad de la
+- **Marcar como visto escribe en la biblioteca real**, y es una decisión del usuario
+  (2026-10-20). Solo si el anime **ya tiene fila** —nunca crea una—, con la **identidad de la
   fila guardada** (`persistence_anime_id`, [trampa 13](10-invariantes-y-trampas.md)) y la semántica
   acumulativa de siempre ([trampa 7](10-invariantes-y-trampas.md)). Si ya estaba visto, no se
   reescribe, pero la franja «Marcado como visto · N de M» sale igual.
@@ -839,7 +844,7 @@ sequenceDiagram
 
     AW->>AW: __adjacent_episode(id, ±1) — por número real, entre TODOS los episodios
     AW->>AW: pliega la fila del que sonaba, despliega la del nuevo (se pinta sola si está fuera del corte de 25)
-    AW->>T: Thread(_load) con número de petición
+    AW->>T: start_thread(_load) con número de petición
     opt libmpv sin cargar (lo normal es que §13 ya lo hiciera)
         T->>T: load_mpv() y después la tarjeta del episodio, como en §13
     end
@@ -872,7 +877,7 @@ terminado.
   marco que se oculta a los 5 s junto con el cursor ([trampa 29](10-invariantes-y-trampas.md)).
   `Esc`, Espacio, ← y → van con `bind_all` y solo mientras dura; el clic sobre el vídeo pausa o
   reanuda ([trampa 27](10-invariantes-y-trampas.md)).
-- **Cerrar el reproductor** pasa siempre por `MainWindow.close_player()`, que llama al
+- **Cerrar el reproductor** pasa siempre por `MainWindow.close_panel()` (`close_player()` es lo mismo), que llama al
   `close_player()` del dueño. Lo disparan «← Volver a la ficha», «Seguir en el navegador», **cambiar
   de vista** (`clear_frame()` lo llama primero) y **cerrar la ventana** (`WM_DELETE_WINDOW`). Así mpv
   nunca se queda sonando debajo de otra vista. ✅ Tras cerrar solo queda `MainThread`.
@@ -881,15 +886,15 @@ terminado.
 
 ## 14. Flujos documentados en otro sitio
 
-- **Cambio de tema claro/oscuro** (`main_window.py`) → [06 §5](06-gui-y-vistas.md).
+- **Cambio de tema claro/oscuro** (`main_window.py`) → [06 §9](06-gui-y-vistas.md).
 - **Semántica interna del fallback entre proveedores** → [05 §5](05-proveedores-y-scraping.md).
 - **Serialización de `episodes` y `watched_episodes`** → [04 §4](04-modelo-de-datos.md).
-- 🆕 **Buscar dentro de la biblioteca** (`SavedSearch`) → [06 §7](06-gui-y-vistas.md).
-- 🆕 Los flujos de la 0.5.0 van **después** de esta sección (§15-§18), para no renumerar.
+- **Buscar dentro de la biblioteca** (`SavedSearch`) → [06 §7](06-gui-y-vistas.md).
+- Los flujos de la 0.5.0 van **después** de esta sección (§15-§18), para no renumerar.
 
 ---
 
-## 15. Recorrer la franquicia y completar formatos 🆕 *(2026-10-28, versión 0.5.0)*
+## 15. Recorrer la franquicia y completar formatos *(2026-10-28, versión 0.5.0)*
 
 📖 `gui/franchise_service.py` (`FranchiseService`, en `MainWindow.franchise_service`). Sin interfaz:
 lo usa la pestaña «Temporadas y relacionados» (§16). Los sitios solo dan relaciones **de un salto**
@@ -905,7 +910,7 @@ sequenceDiagram
     participant MGR as AnimeProviderManager
 
     AW->>FS: request_franchise(anime_info, X, callback)
-    FS->>T: Thread(__walk_and_deliver).start()
+    FS->>T: start_thread(__walk_and_deliver)
     FS-->>AW: vuelve en el acto
     T->>T: walk_franchise(): mete la ficha de partida en la caché
     loop hacia atrás por PREQUEL, luego hacia delante por SEQUEL
@@ -957,7 +962,7 @@ usa «Te puede interesar» (§17) para quitar la franquicia.
 
 ---
 
-## 16. La pestaña «Temporadas y relacionados», y abrir un relacionado 🆕 *(2026-10-28)*
+## 16. La pestaña «Temporadas y relacionados», y abrir un relacionado *(2026-10-28)*
 
 📖 `anime_window.py`: `__build_tabs`, `__build_season_links`,
 `__build_relations_tab`, `__open_related`, `BackLink` (`gui/sheet_history.py`).
@@ -997,7 +1002,7 @@ sequenceDiagram
 4. **No guardado** → hilo daemon con `get_anime_info_with_provider(slug, provider_id, strict=True)`
    —el slug es de este proveedor—; la respuesta se descarta si el usuario ha ido a otro sitio (R32).
 
-La ficha nueva abre **siempre en «Episodios»** (P2) con «← Volver a <título>» arriba. **Volver**
+La ficha nueva abre **siempre en «Episodios»** con «← Volver a <título>» arriba. **Volver**
 reconstruye la anterior llamando al `reopen` de su `SheetVisit`, que lleva dentro su `AnimeInfo` y su fila: **0 peticiones**, también en «Episodios». Cambiar de vista por la barra lateral crea
 una ficha sin historial: la cadena desaparece sola, sin estado en el hub.
 
@@ -1007,7 +1012,7 @@ force_ascending=True)`.
 
 ---
 
-## 17. «Te puede interesar» 🆕 *(2026-10-28; por género, 2026-12-25)*
+## 17. «Te puede interesar» *(2026-10-28; por género, 2026-12-25)*
 
 📖 `RecommendationsTab` (`gui/components/recommendations_tab.py`), que usan las dos fichas y no sabe de proveedores ni de AniList.
 Los géneros que se proponen los prepara `gui/genre_offers.py` con las reglas de `APIs/metadata/genre_rules.py`; qué se aparta lo
@@ -1058,24 +1063,24 @@ sequenceDiagram
 **Quién es la obra**: el manga, por el id guardado o por `pick_manga()`; el anime, por el `malId` de AnimeAV1 o por
 `pick_certain_anime()`, que ante dos iguales **no elige** (`pick_anime()`, la del puente, se queda con la más popular).
 
-- **Qué se cruza** lo dice `can_combine()`: ManhwaWeb y MangaDex, todos; LeerCapitulo, género + tema + demografía; JKAnime, género +
+- **Qué se cruza** lo dice `can_combine()`: ManhwaWeb y MangaDex, todos los que quieras y como mucho una demografía; LeerCapitulo, género + tema + demografía; JKAnime, género +
   demografía; AnimeAV1 y AnimeBBG, uno. Al pulsar uno que no cabe se va lo que estorba, no todo.
 - **Peticiones**: una a AniList, y ninguna si ya se sabe; una búsqueda, dos si tras apartar no llegan a cuatro, y hasta tres si la pareja
   da muy poco. Cinco clics seguidos son una. Volver a algo ya buscado, ninguna.
 - **Vacío no es fallo**: `None` ha fallado y `[]` no hay. El gestor de anime no los distingue: de un género siempre hay algo, así que vacío es
   un fallo; de dos, se mira si el sitio contesta por el primero.
-- **Lo que se quita**: lo **finalizado** (P4), la propia obra y su franquicia conocida. Lo guardado se busca por slug y luego por título
+- **Lo que se quita**: lo **finalizado**, la propia obra y su franquicia conocida. Lo guardado se busca por slug y luego por título
   (`find_saved_duplicate`), y lo demás lleva su sello, como en «Buscar» (`library_status()`).
 - **Abrir una recomendación** es el mismo `__open_related()` de §16: fila guardada si la hay.
 - **Cambiar el desplegable** es `restart()`: otra búsqueda por los mismos géneros.
 
 ⚠️ 2026-12-25, cuántas de las ocho primeras recomiendan también los lectores de AniList, antes → ahora: ManhwaWeb 9 → 20 con «Manga» y 0 → 5 con
-«Todos», en 18 obras; JKAnime 4 → 12 y AnimeAV1 1 → 21, en 10. Pocas obras y un solo día: el método y sus límites, en
-`plan-generos/MEDICION.md`. ✅ Con red, de abrir la pestaña a ver las carátulas, 0,3-0,5 s. Se prueba con `gui_generos.py`.
+«Todos», en 18 obras; JKAnime 4 → 12 y AnimeAV1 1 → 21, en 10. Pocas obras y un solo día: vale para comparar una regla con otra, no
+como tasa de acierto. ✅ Con red, de abrir la pestaña a ver las carátulas, 0,3-0,5 s. Se prueba con `gui_generos.py`.
 
 ---
 
-## 18. Cambiar de vista con la página conservada 🆕 *(2026-10-28, cierra B13)*
+## 18. Cambiar de vista con la página conservada *(2026-10-28, cierra B13)*
 
 📖 `main_window.py`: `ViewPage`, `show_view()`, `clear_frame()`. Hasta el 2026-10-28 cada cambio de
 vista destruía y rehacía todos sus widgets (226-466 ms).
@@ -1121,8 +1126,8 @@ invalidar: si cambió algo, la BD ya no coincide con lo pintado y la vista se re
 | Nuevos lanzamientos | los estrenos y su subtítulo (`HomeState`) + los `LibraryItem` de «Retomar» |
 | Favoritos · Finalizados · Pendientes | la tupla de sus `LibraryItem` (llevan la ruta del póster) |
 | Viendo | lo anterior + últimos vistos (deciden el panel lateral) + avisos (`LibraryNotice`, solo en el manga) |
-| Inicio 🆕 | lo **pintado**, no lo leído: lo que llega de la red cambia textos en su sitio ([14 §7.5](14-manga.md)) |
-| Buscar | `(anime_id, título, 4 estados)` de toda la biblioteca (deciden los sellos) |
+| Inicio | lo **pintado**, no lo leído: lo que llega de la red cambia textos en su sitio ([14 §7.5](14-manga.md)) |
+| Buscar | `(anime_id, título, proveedor, 4 estados)` de toda la biblioteca (deciden los sellos) |
 
 **Se conserva** al volver el texto del buscador local y su filtro, y la página del paginador; el
 desplazamiento **no** (siempre arriba, como antes). ✅ Medido: 37-136 ms al volver, frente a 226-466
@@ -1130,7 +1135,7 @@ desplazamiento **no** (siempre arriba, como antes). ✅ Medido: 37-136 ms al vol
 
 ---
 
-## 19. Pasar del anime al manga, y al revés 🆕 *(2026-12-23, versión 0.6.0)*
+## 19. Pasar del anime al manga, y al revés *(2026-12-23, versión 0.6.0)*
 
 📖 `MainWindow.set_mode()`, `__open_manga()` y `enter_media()`.
 
@@ -1139,8 +1144,8 @@ desplazamiento **no** (siempre arriba, como antes). ✅ Medido: 37-136 ms al vol
    las vistas y se enseña la que se haya pulsado entretanto. ✅ Lo tuyo, a la vista en 454 ms.
 2. **Después**, `set_mode()` cierra el panel abierto, cambia el `MediaContext` de la barra y enseña la portada de ese
    medio, que estaba conservada. ✅ 109-148 ms.
-3. `enter_media()` cambia de medio **para abrir una ficha**: sin enseñar ninguna vista, sin pedir la portada y sin marcar
-   nada en la barra ([14 §6.6](14-manga.md)).
+3. `enter_media()` cambia de medio **para abrir una ficha**: sin enseñar ninguna vista y sin pedir la portada. En la barra solo
+   queda marcada la vista desde la que se abre, si la hay también en ese medio ([14 §6.6](14-manga.md)).
 
 El medio se guarda en `last_media_mode` y es en el que se arranca. 🔴 Quien pinte algo que llega de un hilo mira antes
 `main_window.current_media`.

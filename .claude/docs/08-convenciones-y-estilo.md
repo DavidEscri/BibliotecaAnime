@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
-| **Cubre** | los 111 módulos con contenido de `src/` |
-| **Última revisión** | 2026-12-24 (**versión 0.6.0**): inventario de `__subsystem__` rehecho leyendo las cabeceras y §8 con las carpetas de hoy |
+| **Fecha** | 2026-12-27 |
+| **Cubre** | los módulos con contenido de `src/` |
+| **Última revisión** | 2026-12-27: contrastado con el código |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 
@@ -15,7 +15,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ## 1. Cabecera de módulo — **obligatoria**
 
-✅ Presente en los 111 módulos con contenido, y los 111 con su nombre bien puesto en `__module__` (2026-12-25). Plantilla copiable:
+✅ Presente en todos los módulos con contenido, y todos con su nombre bien puesto en `__module__` (2026-12-27). Plantilla copiable:
 
 ```python
 __author__ = "Jose David Escribano Orts"
@@ -26,7 +26,7 @@ __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __
 ```
 
 Si el módulo necesita explicación de fondo, el **docstring va antes** de la cabecera
-(`models.py`, `animeav1.py:1-13`).
+(`models.py`, `animeav1.py`).
 
 ### Valores reales de `__subsystem__` en uso
 
@@ -58,14 +58,12 @@ el resto va en minúscula. Al añadir un módulo, **copia el `__subsystem__` de 
 |---|---|
 | Nombres de clase, función, variable, módulo | **inglés** (`get_recent_animes`, `watched_episodes`) |
 | Comentarios y docstrings | **español con tildes** |
-| Textos de UI | **español con tildes** (`"Añadir a favoritos"`, `"Buscar episodio..."`) |
+| Textos de UI | **español con tildes** (`"Buscar un anime…"`, `"Pidiendo los estrenos…"`) |
 | Mensajes de `print` | **español con tildes** |
 
-**Excepción deliberada**: los miembros de `AnimeGenreFilter` y `AnimeOrderFilter` van en **español
+**Excepción deliberada**: los miembros de `AnimeGenreFilter`, `MangaGenre` y `AnimeOrderFilter` van en **español
 con tildes** (`ACCIÓN`, `CIENCIA_FICCIÓN`, `ALFABÉTICAMENTE`) porque son vocabulario de dominio; su
-*valor* es el slug ASCII (`"accion"`). 📖 `models.py`.
-
-⚠️ Restos en inglés: los docstrings de `animeflv.py,120-126` y el de `utils.py`.
+*valor* es el slug ASCII (`"accion"`). 📖 `models.py` y `manga_models.py`.
 
 ---
 
@@ -148,14 +146,14 @@ def get_anime_info(self, anime_id: Union[str, int]) -> AnimeInfo | None:   # amb
 ```
 
 - `typing.List/Optional/Union/Dict/Set/Tuple` — mayoritario.
-- Sintaxis 3.10 (`X | None`) — en `animeflv.py:178`, `animeav1.py:177`, `main_window.py,66,70`,
-  `searchAnimes.py`, `anime_window.py,258`.
-- `tuple[int, int]` en minúscula — `utils.py,198`.
+- Sintaxis 3.10 (`X | None`) — en 13 módulos, entre ellos `animeflv.py`, `animeav1.py`, `main_window.py`, `utils.py` y
+  `anime_window.py`.
+- `tuple[int, int]` en minúscula — `utils.py`.
 
 **El proyecto requiere Python 3.10+.** ✅ Entorno verificado: `biblio_anime_env` usa **Python 3.10.6**.
 
-⚠️ Anotaciones incorrectas que conviven con el código: `sqlite.py` declara `-> (bool, list)`, que
-en Python es una **tupla literal**, no un tipo. No lo copies; usa `Tuple[bool, list]`.
+⚠️ Una función que devuelve dos cosas se anota `Tuple[bool, list]`, no `(bool, list)`, que en Python es una **tupla
+literal**, no un tipo.
 
 ---
 
@@ -175,7 +173,7 @@ print(f"{self.anime_info.title} añadido a favoritos.")                    # ani
   cualquier `print` que mencione un proveedor.
 - Acciones del usuario: frase afirmativa en pasado.
 
-⚠️ **Consecuencia de empaquetar**: `MiBibliotecaAnime.spec:60` fija `console=False`, así que en el
+⚠️ **Consecuencia de empaquetar**: `MiBibliotecaAnime.spec` fija `console=False`, así que en el
 `.exe` **todos estos `print` se pierden**. Depurar el ejecutable requiere cambiar temporalmente a
 `console=True`.
 
@@ -203,7 +201,8 @@ from APIs.common.models import AnimeInfo          # imports absolutos con raíz 
 
 ### 7.2 Vista de sidebar nueva
 
-Crea `src/gui/sidebarButtons/<vista>/__init__.py` **vacío** y `<vista>.py`:
+Crea `src/gui/sidebarButtons/<vista>/__init__.py` **vacío** y `<vista>.py`. ⚠️ Este esqueleto está sacado de
+`finishedAnimes.py`, la vista más sencilla, y no se ha ejecutado: si algo no cuadra, manda ese fichero.
 
 ```python
 __author__ = "Jose David Escribano Orts"
@@ -212,85 +211,79 @@ __module__ = "miVista.py"
 __version__ = "0.1"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
-import os
-import time
-from typing import List, Union, Optional
+from typing import List, Optional
 
 import customtkinter as ctk
 
-from APIs.common.models import AnimeInfo
-from APIs.common.animeProviderMgr import AnimeProviderManager, AnimeProviderManagerSingleton
-from dataPersistence.animesPersistence import (AnimesPersistence, AnimesPersistenceSingleton,
-                                               AnimeStatus, AnimeRecord)
-from gui.anime_window import AnimeWindowViewer
+from dataPersistence.library_status import LibraryStatus
+from gui.components.pager import Pager
+from gui.components.poster_grid import PosterGrid, PosterItem
+from gui.components.view_header import ViewHeader
+from gui.library_item import LibraryItem
+from gui.media_mode import DestinationKey
+from gui.media_source import LibrarySource
+from gui.theme import Metrics
 from utils.buttons import utilsButtons
-from utils.utils import load_rounded_image, get_resource_path
 
 
 class MiVistaButton(utilsButtons.SidebarButton):
-    def __init__(self, main_window, icon_path, row, column):
-        icon_path_light = icon_path_dark = os.path.join(icon_path, "mi_icono.png")
-        super().__init__(main_window.sidebar_frame, "MI VISTA", row, column,
-                         self.show_mi_vista, icon_path_light, icon_path_dark)
+
+    ROWS_PER_PAGE: int = 2
+
+    def __init__(self, main_window, library: LibrarySource):
+        super().__init__(library.texts.titles[DestinationKey.MI_VISTA], self.show_frame,
+                         lambda size: library.icon(DestinationKey.MI_VISTA, size))
         self.main_window = main_window
-        self.anime_provider_mgr: AnimeProviderManager = AnimeProviderManagerSingleton()
-        self.animes_persistence: AnimesPersistence = AnimesPersistenceSingleton()
-        self.__episodes_frame: ctk.CTkFrame = None
+        self.library: LibrarySource = library
+        self.__items: List[LibraryItem] = []
+        self.__poster_grid: Optional[PosterGrid] = None
+        self.__pager: Optional[Pager] = None
 
     def show_frame(self):
-        """Punto de entrada programático (lo llama MainWindow)."""
-        self.main_window.clear_frame()
-        self.show_mi_vista()
+        """Reutiliza la página si no ha cambiado nada; si no, la reconstruye."""
+        items = self.library.items(LibraryStatus.FINISHED)          # el estado que toque
+        page = self.main_window.show_view(self, tuple(items))       # la firma: lo que se pinta
+        if page is not None:
+            self.__build(page, items)
 
-    def show_mi_vista(self):
-        self.main_window.clear_frame()
-        time.sleep(0.1)   # patrón heredado — ver 07-concurrencia-e-hilos.md §5 antes de copiarlo
-        self.__display_animes(self.animes_persistence.get_favourite_animes())
+    def __build(self, page: ctk.CTkFrame, items: List[LibraryItem]):
+        """Compone en la página, nunca en content_frame."""
+        self.__items = items
+        ViewHeader(page, self.library.texts.titles[DestinationKey.MI_VISTA],
+                   self.library.subtitle(DestinationKey.MI_VISTA, items)).grid(row=0, column=0, sticky="ew")
+        self.__poster_grid = PosterGrid(page, columns=6, poster_size=Metrics.GRID6_POSTER,
+                                        on_click=self.library.open,
+                                        on_columns_changed=self.__on_columns_changed,
+                                        media=self.library.media)
+        self.__poster_grid.grid(row=1, column=0, sticky="ew", padx=(PosterGrid.OUTER_PAD_X, 0))
+        self.__pager = Pager(page, page_size=self.__poster_grid.columns * self.ROWS_PER_PAGE,
+                             on_page=self.__render_page, accent=self.library.accent)
+        self.__pager.grid(row=2, column=0, sticky="ew", padx=Metrics.CONTENT_PAD_X, pady=(4, 24))
+        self.__pager.set_total(len(items), page=1)
+        self.__render_page(1)
 
-    def __display_animes(self, animes: List[AnimeRecord]):
-        if self.__episodes_frame is not None and self.__episodes_frame.winfo_exists():
-            for widget in self.__episodes_frame.winfo_children():
-                widget.destroy()
-            self.__episodes_frame.destroy()
-        self.__episodes_frame = ctk.CTkFrame(self.main_window.content_frame)
-        self.__episodes_frame.grid(row=5, column=0, padx=10, pady=10, sticky=ctk.EW)
-
-        num_columns = max(1, self.main_window.content_frame.winfo_width() // 150)
-        for index, anime_record in enumerate(animes):
-            row, column = index // num_columns, index % num_columns
-            image = load_rounded_image(get_resource_path(
-                f"resources/images/<categoria>/{anime_record.anime_id}.jpg"), (130, 185))
-            img_label = ctk.CTkLabel(self.__episodes_frame, text="", image=image)
-            img_label.grid(row=row * 2, column=column, padx=10, pady=(20, 0), sticky=ctk.NSEW)
-            img_label.bind("<Button-1>",
-                           lambda e, anime_id=anime_record.anime_id: self.__on_anime_click(anime_id))
-
-            title_label = ctk.CTkLabel(self.__episodes_frame, text=anime_record.title,
-                                       font=ctk.CTkFont(size=14), wraplength=120, justify="center")
-            title_label.grid(row=(row * 2) + 1, column=column, padx=10, pady=(5, 10), sticky=ctk.N)
-
-    def __on_anime_click(self, anime_id: Union[str, int]):
-        anime_clicked: AnimeInfo | None = self.anime_provider_mgr.get_anime_info(anime_id)
-        if anime_clicked is None:          # ← el original NO comprueba esto; hazlo tú
-            print(f"No se pudo obtener la información del anime {anime_id}")
+    def __on_columns_changed(self, columns: int) -> None:
+        if self.__pager is None or not self.__pager.winfo_exists():
             return
-        AnimeWindowViewer(self.main_window, anime_clicked).display_anime_info()
+        self.__pager.set_page_size(columns * self.ROWS_PER_PAGE)
+        self.__render_page(self.__pager.page())
+
+    def __render_page(self, page: int) -> None:
+        start, end = self.__pager.slice_bounds(page)
+        self.__poster_grid.show([PosterItem(key=item.key, title=item.title, poster_path=item.poster_path,
+                                            footer=item.provider_name) for item in self.__items[start:end]])
 ```
 
-Registro en `gui/main_window.py`:
+La biblioteca vacía lleva su `EmptyState`, y el buscador local, su `SavedSearch`: cómo se montan, en `finishedAnimes.py`.
+
+Se registra en el `MediaContext` de cada medio que la tenga, con su miembro en `DestinationKey`:
+`MainWindow.load_sidebar_buttons()` y `MangaHub.build_context()`.
 
 ```python
-self.__mi_vista_button: MiVistaButton = MiVistaButton(self, icon_path, sidebar_button_row + 7,
-                                                      sidebar_button_column)
+DestinationKey.MI_VISTA: MiVistaButton(self, library),      # en destinations=
 ```
 
-⚠️ Por debajo de las 6 vistas, la sidebar coloca ya **cuatro** controles: la etiqueta y el
-desplegable de **proveedor** con su **pin** (`main_window.py`), y la etiqueta y el
-desplegable de **apariencia**. Si añades una séptima vista, **desplaza los cuatro**.
-
-⚠️ Ojo con las filas: `create_sidebar_frame()` da `weight=1` a la fila **8**, que es el espaciador que
-empuja esos controles al fondo. Con `sidebar_button_row = 1`, el primer hueco utilizable por debajo
-del espaciador es `row + 8 == 9`.
+La barra la coloca `Sidebar`: no hay filas que mover. Los demás ficheros que se tocan, en [11 §1](11-playbooks.md).
 
 ### 7.3 Proveedor nuevo
 
@@ -300,7 +293,7 @@ del espaciador es `row + 8 == 9`.
 explícala aquí. Es lo primero que leerá quien tenga que arreglarlo cuando se rompa.)
 """
 __author__ = "Jose David Escribano Orts"
-__subsystem__ = "APIs.misitio"
+__subsystem__ = "APIs.anime.misitio"
 __module__ = "misitio.py"
 __version__ = "0.1"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
@@ -357,24 +350,20 @@ class MiSitioSingleton:
         return MiSitioSingleton.__instance
 ```
 
-> ✅ **Los 3 atributos de clase son obligatorios ya en el esqueleto**: sin ellos, el módulo
+> ✅ **Los 4 atributos de clase son obligatorios ya en el esqueleto**: sin ellos, el módulo
 > **no importa** (`NotImplementedError` desde `__init_subclass__`).
 >
-> 🆕 Y `PROVIDER_ID` tiene que ser un **miembro de `AnimeProviderId`**, no la cadena: el registro
+> Y `PROVIDER_ID` tiene que ser un **miembro de `AnimeProviderId`**, no la cadena: el registro
 > indexa por enum, y `__init_subclass__` lo comprueba también al importar
 > ([05 §1](05-proveedores-y-scraping.md)). El paso 0 del playbook es añadir ese miembro
 > ([11 §3](11-playbooks.md)).
 >
-> **No implementes `provider_info()`**: ya viene de `AnimeProvider` y se construye desde estos tres
+> **No implementes `provider_info()`**: ya viene de `ProviderBase` y se construye desde estos cuatro
 > atributos. Es lo que evita que la GUI mantenga su propia lista de nombres.
 
-> ⚠️ **Fija la codificación** si el sitio no envía `charset` — es el bug real de AnimeAV1
-> ([05 §7](05-proveedores-y-scraping.md)):
-> ```python
-> response = requests.get(url, timeout=10)
-> response.encoding = response.apparent_encoding or "utf-8"
-> soup = BeautifulSoup(response.text, "html.parser")
-> ```
+> ⚠️ **Fija la codificación** si el sitio no envía `charset`: haz pasar **todas** las peticiones por un `_fetch()` de
+> módulo, como el de `animeav1.py`, con `thread_session()` y `timeout`. No uses `apparent_encoding`. El código y el
+> porqué, en [11 §3, paso 4](11-playbooks.md).
 
 ---
 

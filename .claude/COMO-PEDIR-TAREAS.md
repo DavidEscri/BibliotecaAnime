@@ -49,10 +49,10 @@ VERIFICAR:  <ejecutar la GUI / script sin GUI / solo leer / nada>
 
 Ejemplo real y suficiente:
 
-> **QUÉ**: que el póster de la ficha se vea a 195×275 también cuando hay que descargarlo.
-> **DÓNDE**: `utils.py`, es la regla R5.
-> **ALCANCE**: solo esa función, no toques la caché.
-> **VERIFICAR**: con script sin GUI; la GUI la abro yo.
+> **QUÉ**: que el bloque «Proveedor» de la barra no quede 16 px más arriba al plegarla y desplegarla.
+> **DÓNDE**: `sidebar.py`, es la deuda C14.
+> **ALCANCE**: solo `__apply_collapsed_layout()`, no toques el resto de la barra.
+> **VERIFICAR**: midiendo el widget con un script; la GUI la abro yo.
 
 ---
 
@@ -63,7 +63,7 @@ Ejemplo real y suficiente:
 | Campo | Por qué importa **aquí** |
 |---|---|
 | **Objetivo** | «que se lea mejor» ≠ «que deje de congelar la UI» ≠ «que no se repita». Cambian el resultado por completo |
-| **Radio de acción** | «solo este método», «este fichero», «las 4 vistas de estado», «solo en el manga». Las vistas son casi idénticas, y sirven a los dos medios: si no lo dices, no sé si quieres tocar una o las cuatro |
+| **Radio de acción** | «solo este método», «este fichero», «las 4 vistas de estado», «solo en el manga». Las vistas siguen el mismo patrón, y sirven a los dos medios: si no lo dices, no sé si quieres tocar una o las cuatro |
 | **Compatibilidad de datos** | Si el refactor roza `AnimeField`, `AnimeRecord` o la serialización, dime si puede cambiar el formato en BD o tiene que seguir leyendo lo ya guardado |
 | **Verificación** | Sin tests, la única red de seguridad es ejecutar. Dime si quieres que verifique o si prefieres hacerlo tú |
 
@@ -79,22 +79,22 @@ Verifica con [script sin GUI / GUI / no hace falta].
 ### Ejemplos
 
 ✅ **Bien**
-> Extrae la paginación de `searchAnimes.py` a `utilsButtons.py` como widget reutilizable,
-> porque la quiero usar también en favoritos. Radio: esos dos ficheros. No cambies el comportamiento
-> visible. Verifícalo abriendo el buscador.
+> Quita «Anime» del nombre de los ficheros y las clases de las vistas, porque sirven también para el
+> manga (deuda C15). Radio: `gui/sidebarButtons/`, sus `import` y `hiddenimports`. No cambies el
+> comportamiento visible. Verifícalo abriendo las seis vistas.
 
 ❌ **Flojo**
 > Limpia el código del buscador.
 >
-> *(¿limpiar qué? ¿el guard roto de hilos, la duplicación con las vistas de estado, los nombres,
+> *(¿limpiar qué? ¿los nombres, el reparto entre la vista y su fuente, los comentarios,
 > el layout? Acabaré preguntando o eligiendo por ti.)*
 
 ### Trampas que te conviene mencionar
 
-- Si refactorizas **las 4 vistas de estado**, son casi idénticas línea por línea: di si quieres
+- Si refactorizas **las 4 vistas de estado**, siguen el mismo patrón y comparten componentes: di si quieres
   factorizar una base común o mantenerlas separadas. Es una decisión de diseño, no técnica.
-- Si tocas los `time.sleep(0.1)` (hay 7): **no los quites todos de golpe**. Están ahí por el cálculo
-  de columnas. Pídeme uno, verifícalo, y seguimos.
+- Si lo que quieres tocar lo usan los dos medios (una vista, un componente, una pieza de la ficha), di si
+  el cambio vale para el anime, para el manga o para los dos.
 - `.claude/docs/` se desincroniza al refactorizar. Dime si quieres que actualice los documentos
   afectados en el mismo trabajo (te diré cuáles son).
 
@@ -125,19 +125,19 @@ Vive en <vista / ficha / sidebar nueva>.
 ### Ejemplos
 
 ✅ **Bien**
-> En «viendo», que cada anime muestre debajo del título «Cap. 340 de 1171». El dato ya está en BD
-> (`last_watched_episode` y `episodes`), así que **no hace falta migrar nada**. Solo
-> `watchingAnimes.py`. Impleméntalo entero y luego lo pruebo yo.
+> En «Favoritos», que cada anime muestre debajo de la calificación «340 / 1171 vistos». El dato ya está en BD
+> (`watched_episodes` y `episodes`), así que **no hace falta migrar nada**. Solo
+> `favouriteAnimes.py`. Impleméntalo entero y luego lo pruebo yo.
 
 ✅ **Bien (grande, con freno)**
-> Quiero calificación personal de 1 a 5 en favoritos, guardada y con ordenación por ella. Sé que
+> Quiero una nota de texto por anime, que se escriba en la ficha y se guarde. Sé que
 > implica columna nueva en `AnimeField` y que la migración se aplica sola al arrancar.
 > **Diseña primero** el plan y espera mi OK antes de tocar `src/`.
 
 ❌ **Flojo**
-> Añade puntuaciones a los animes.
+> Añade notas a los animes.
 >
-> *(¿del sitio o del usuario? ¿se guardan? ¿dónde se ven? ¿se puede ordenar? Cuatro preguntas.)*
+> *(¿texto libre o etiquetas? ¿se guardan? ¿dónde se ven? ¿se puede buscar por ellas? Cuatro preguntas.)*
 
 ### Regla de oro
 
@@ -198,7 +198,7 @@ antes de tocar nada.
 ### Bugs ya conocidos
 
 Antes de reportar, un vistazo a [`docs/10-invariantes-y-trampas.md`](docs/10-invariantes-y-trampas.md)
-te ahorra tiempo: hay **46** trampas documentadas con su síntoma observable. Si lo que falla es un
+te ahorra tiempo: las trampas están documentadas con su síntoma observable. Si lo que falla es un
 sitio o un hoster —un póster que no es, un servidor que se abre fuera—, mira también
 [`docs/05`](docs/05-proveedores-y-scraping.md), que guarda las trampas de cada sitio. Si tu síntoma
 está ahí, basta con **«arregla la trampa N»**.
@@ -219,7 +219,7 @@ Ejemplos que funcionan bien:
 > consecuencias tiene. No toques código.
 
 > ¿Qué pasa exactamente si añado una columna en medio de `AnimeField`, en mi BD que ya tiene
-> 24 animes? Solo dime.
+> datos? Solo dime.
 
 > Enséñame todo lo que corre fuera del hilo de Tkinter y cuál me puede dar problemas.
 
@@ -234,7 +234,7 @@ empíricamente, regenerar `.claude/docs/`). Es caro. Para retoques, pide directo
 Actualiza docs/<fichero> porque <qué cambió>.
 ```
 
-> Acabo de cambiar `get_anime_image`. Actualiza la reglas R4 y R5 de `docs/10` y la ficha de
+> Acabo de cambiar `find_cached_poster_path()`. Actualiza la regla R4 de `docs/10` y la ficha de
 > `utils.py` en `docs/02`.
 
 Si haces un cambio de código y quieres que la documentación acompañe, **dilo en la misma petición**:
@@ -296,11 +296,11 @@ Frases cortas que cambian mi comportamiento de forma fiable:
 
 | Lo que escribes | Qué falla | Mejor |
 |---|---|---|
-| «arregla el buscador» | Hay 4 problemas distintos ahí; elegiré uno | «arregla el guard de hilos de `searchAnimes.py`, que `.start()` devuelve `None`» |
-| Pegarme 200 líneas de código | Ya lo leo yo, y me quitas contexto útil | Dame la ruta y la línea: `searchAnimes.py:285` |
+| «arregla el buscador» | Hay dos: la vista «Buscar» y el buscador local de las vistas de estado; elegiré uno | «en «Favoritos», el buscador local (`SavedSearch`) no encuentra X, y lo tengo guardado» |
+| Pegarme 200 líneas de código | Ya lo leo yo, y me quitas contexto útil | Dame el fichero y el nombre: `searchAnimes.py`, `__launch_search()` |
 | «haz que funcione como antes» | No sé cómo era antes | Descríbeme el comportamiento, o dime el commit |
 | «añade un campo X» sin decir si persiste | Es la diferencia entre 5 minutos y un cambio de esquema | Dilo en la primera frase |
-| «mejora el rendimiento» | Nada está medido; optimizaría a ciegas | «el arranque tarda ~15 s por la precarga de recientes, ¿se puede paralelizar?» |
+| «mejora el rendimiento» | No sé qué notas lento; optimizaría a ciegas | «abrir la ficha de One Piece tarda más que las demás: mide en qué se va el tiempo» |
 | «revisa todo el proyecto» | Sin foco, el resultado es una lista genérica | «revisa la capa de persistencia buscando pérdidas de datos» |
 | Pedir tests | No hay suite y `TESTS/` es material de terceros | «verifícalo con un script en el scratchpad» |
 
@@ -346,13 +346,13 @@ ciegas fuese inseguro o dejase el trabajo inservible.
 ## 14 · Tres peticiones modelo
 
 **Bug**
-> El buscador a veces muestra resultados duplicados o mezclados si pulso «Buscar» dos veces rápido.
+> Con JKAnime en el desplegable, abrir un anime que ya tengo guardado de JKAnime tarda más que sin desviarlo.
 > Consola limpia. Diagnostica y arregla si es pequeño; si es grande, cuéntamelo antes.
 
 **Funcionalidad pequeña**
-> En la ficha de detalle, muestra «Episodio 340 de 1171» junto al título de la lista de episodios.
+> En la ficha de detalle, junto a «340 de 1171 vistos», di también cuántos quedan.
 > El dato está en BD, no persiste nada nuevo. Solo `anime_window.py`. Hazlo entero.
 
 **Cambio arriesgado**
-> Quiero añadir `user_rating` a la BD. Mi BD tiene 24 animes reales, así que verifica la migración
+> Quiero añadir `user_notes` a la BD. Mi BD tiene animes reales, así que verifica la migración
 > sobre una copia antes de nada. Diseña el plan completo y espera mi OK antes de tocar `src/`.

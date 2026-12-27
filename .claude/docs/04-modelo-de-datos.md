@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `release/0.7.0` |
-| **Última revisión** | 2026-12-25 (**0.7.0**): la preferencia `seen_anime_episodes`. 2026-12-24 (**versión 0.6.0, el manga**): §0 con las tres bases de datos y las preferencias nuevas, y §1c con los tres campos de `AnimeInfo` que usa el puente. **El esquema de `ANIMES` no cambia.** Las tablas de `DB_Mangas.db`, en [14 §3](14-manga.md) |
+| **Fecha** | 2026-12-27 |
+| **Última revisión** | 2026-12-27: contrastado con el código |
 | **Cubre** | `src/APIs/common/models.py`, `src/dataPersistence/animesPersistence.py`, `src/dataPersistence/userPersistence.py`, `src/utils/db/sqlite.py` |
 
 Procedencia: ✅ verificado en ejecución (sobre una **copia** de la BD real, 24-28 filas) · 📖 leído en
@@ -19,8 +19,8 @@ código · ⚠️ sin verificar.
 | BD | Clase | Tablas | Naturaleza |
 |---|---|---|---|
 | `DB_Animes.db` | `AnimesPersistence` | `ANIMES` | La **biblioteca real** del usuario. Irrecuperable: nunca escribir desde un script |
-| `DB_Mangas.db` 🆕 | `MangasPersistence` | `MANGAS`, `MANGA_LINKS`, `CHAPTER_PROGRESS`, `LATEST_SEEN`, `MEDIA_LINKS`, `PROVIDER_STATE` | La **biblioteca de manga**, tan irrecuperable como la primera. No existe hasta entrar en el modo manga. En modo WAL: con la aplicación abierta son **tres** ficheros ([14 §3](14-manga.md)) |
-| `DB_user.db` | `UserPersistence` | `USER_SETTINGS` | Preferencias de los dos medios. **Desechable**: se puede borrar y se regenera vacía |
+| `DB_Mangas.db` | `MangasPersistence` | `MANGAS`, `MANGA_LINKS`, `CHAPTER_PROGRESS`, `LATEST_SEEN`, `MEDIA_LINKS`, `PROVIDER_STATE` | La **biblioteca de manga**, tan irrecuperable como la primera. No existe hasta entrar en el modo manga. En modo WAL: con la aplicación abierta son **tres** ficheros ([14 §3](14-manga.md)) |
+| `DB_user.db` | `UserPersistence` | `USER_SETTINGS` | Preferencias de los dos medios. Si falta, se regenera vacía |
 
 ### `USER_SETTINGS` — clave/valor
 
@@ -48,19 +48,20 @@ Claves declaradas en `UserSettingKey`:
 | `manga_favourites_order` · `manga_pending_order` | como los del anime | ✅ en uso (0.6.0) |
 | `reader_mode` · `reader_width` | cómo se lee, y el ancho de la tira | ✅ en uso (0.6.0) |
 | `returned_manga` | obras que han vuelto y aún no se han leído ([14 §2b.4](14-manga.md)) | ✅ en uso (0.6.0) |
-| `seen_anime_episodes` 🆕 | JSON: el último episodio que se conocía de cada anime que se sigue ([14 §7.4](14-manga.md)) | ✅ en uso (0.7.0) |
+| `seen_anime_episodes` | JSON: el último episodio que se conocía de cada anime que se sigue ([14 §7.4](14-manga.md)) | ✅ en uso (0.7.0) |
 
 > ⚠️ **Frontera enum ↔ texto.** Desde el 2026-08-16 el proveedor es un enum (`AnimeProviderId`, §1b) en
-> todo el código, y solo se convierte a texto en **dos** sitios, los dos de persistencia:
+> todo el código, y solo se convierte a texto en **tres** sitios, los tres de persistencia:
 >
 > | Frontera | Ida | Vuelta |
 > |---|---|---|
 > | `USER_SETTINGS.default_anime_provider` | `main_window.py` (`.value` al guardar el pin) | `main_window.py` (`AnimeProviderId(saved_value)`) |
-> | `ANIMES.provider_id` | `AnimeRecord.to_db_dict` (`animesPersistence.py:97`) | `AnimeRecord._provider_id_from_db` (`:180-196`) |
+> | `ANIMES.provider_id` | `AnimeRecord.to_db_dict` (`animesPersistence.py`) | `AnimeRecord._provider_id_from_db` |
+> | `MEDIA_LINKS.anime_provider_id`, en `DB_Mangas.db` *(0.6.0)* | `MediaLink.to_db_dict` (`manga_records.py`) | `MediaLink.from_db_dict` |
 >
-> Las dos vueltas toleran basura: un valor que ya no corresponde a ningún miembro del enum se ignora
+> Las tres vueltas toleran basura: un valor que ya no corresponde a ningún miembro del enum se ignora
 > con un aviso por consola (preferencia obsoleta → se usa el predeterminado del registro; fila con
-> proveedor desconocido → se trata como si no tuviera). **Nunca lanzan**: un proveedor retirado del
+> proveedor desconocido → se trata como si no tuviera; cruce con uno desconocido → no se lee). **Nunca lanzan**: un proveedor retirado del
 > código no puede impedir arrancar ni leer la biblioteca. ✅ Verificado con valores inventados.
 
 `set_setting()` hace **upsert** (`INSERT … ON CONFLICT(setting_key) DO UPDATE`), así que la primera
@@ -81,7 +82,7 @@ Razonamiento de por qué es una BD aparte y no una tabla de `DB_Animes.db`:
 **No son intercambiables.** `AnimeInfo` es lo que devuelve un proveedor; `AnimeRecord` es una fila de
 `ANIMES`. Confundirlos es el error más frecuente en este repo.
 
-| `AnimeInfo` (`models.py:152-173`) | `AnimeRecord` (`animesPersistence.py:58-258`) | Trampa |
+| `AnimeInfo` (`models.py`) | `AnimeRecord` (`animesPersistence.py`) | Trampa |
 |---|---|---|
 | `id: Union[str,int]` | **`anime_id: str`** | ⚠️ **nombres distintos** |
 | — | `id: Optional[int]` = **PK autoincremental** | ⚠️ `AnimeInfo.id` ≠ `AnimeRecord.id` |
@@ -90,10 +91,12 @@ Razonamiento de por qué es una BD aparte y no una tabla de `DB_Animes.db`:
 | `synopsis: Optional[str]` | `synopsis: Optional[str]` | |
 | `genres: Optional[List[str]]` | `genres: List[str]` (default `[]`) | `None` vs `[]` |
 | **`episodes: Optional[List[EpisodeInfo]]`** | **`episodes: List[int]`** | ⚠️ **objetos vs enteros** |
-| **`provider_id: Optional[AnimeProviderId]`** | **`provider_id: Optional[AnimeProviderId]`** | 🆕 el **único** campo con el mismo nombre y el mismo tipo en los dos |
+| **`provider_id: Optional[AnimeProviderId]`** | **`provider_id: Optional[AnimeProviderId]`** | mismo nombre y mismo tipo en los dos |
 | — | `watched_episodes: Set[int]` | solo en BD |
 | — | `last_watched_episode: int` | solo en BD |
 | — | `is_favourite/is_watching/is_finished/is_pending: bool` | solo en BD |
+| — | `rating: Optional[int]` | solo en BD (§3b) |
+| `format`, `related`, `mal_id`, `year`, `alt_titles` | — | no se persisten (§1c) |
 
 ### Cheatsheet
 
@@ -112,12 +115,12 @@ anime_record.id        # PK de SQLite — NO existe en AnimeInfo
 
 ### Conversión
 
-| Dirección | Método | Línea |
-|---|---|---|
-| `AnimeInfo` → `AnimeRecord` | `AnimeRecord.from_anime_info(info, provider_id=None, is_*=...)` | — |
-| fila BD → `AnimeRecord` | `AnimeRecord.from_db_dict(dict)` | — |
-| `AnimeRecord` → dict para INSERT | `record.to_db_dict()` | — |
-| `AnimeRecord` → `AnimeInfo` | **no existe** ⚠️ | — |
+| Dirección | Método |
+|---|---|
+| `AnimeInfo` → `AnimeRecord` | `AnimeRecord.from_anime_info(info, provider_id=None, is_*=...)` |
+| fila BD → `AnimeRecord` | `AnimeRecord.from_db_dict(dict)` |
+| `AnimeRecord` → dict para INSERT | `record.to_db_dict()` |
+| `AnimeRecord` → `AnimeInfo` | **no existe** ⚠️ |
 
 `from_anime_info()` acepta `provider_id` explícito y, si no se le pasa, **toma el del propio
 `AnimeInfo`**, que es el que estampa el manager al responder (§1b). Quien inserta no tiene
@@ -125,8 +128,8 @@ que acordarse de nada.
 
 > ⚠️ **No hay conversión de vuelta.** Por eso las vistas de favoritos/finalizados/viendo/pendientes,
 > que tienen `AnimeRecord`, siguen haciendo una petición de red al hacer clic en un anime en vez de
-> reutilizar lo que ya tienen en BD. Lo que sí ha cambiado (2026-08-16) es **a quién** se le pide: las
-> cuatro vistas llaman a `open_saved_anime()` (`anime_window.py:316-394`), que usa el `provider_id` de
+> reutilizar lo que ya tienen en BD, salvo que el refresco de episodios acabe de traer su ficha. Lo que sí
+> ha cambiado (2026-08-16) es **a quién** se le pide: las cuatro vistas acaban en `open_saved_anime()` (`anime_window.py`), que usa el `provider_id` de
 > la fila en vez de disparar el fallback a ciegas.
 
 ---
@@ -152,18 +155,18 @@ class ProviderInfo:              # models.py
 
 | Pieza | Dónde vive | Para qué |
 |---|---|---|
-| `AnimeProviderId` | `models.py:16` | Tipo del proveedor en **todas** las firmas, en `AnimeInfo.provider_id` y en la columna `ANIMES.provider_id` |
-| `ProviderInfo` | `models.py:34` | Ficha de identidad que consume la GUI (el desplegable). `frozen` porque describe una constante del código |
-| `AnimeProvider.provider_info()` | `animeProviderMgr.py:19-123` | La construye desde los atributos de clase del proveedor, para que **no exista una lista paralela de nombres** que mantener |
+| `AnimeProviderId` | `models.py` | Tipo del proveedor en **todas** las firmas, en `AnimeInfo.provider_id` y en la columna `ANIMES.provider_id` |
+| `ProviderInfo` | `models.py` | Ficha de identidad que consume la GUI (el desplegable). `frozen` porque describe una constante del código |
+| `AnimeProvider.provider_info()` | `animeProviderMgr.py` | La construye desde los atributos de clase del proveedor, para que **no exista una lista paralela de nombres** que mantener |
 
 **Añadir un proveedor implica añadir un miembro aquí**, además de la clase y el registro. Sin él,
-`__init_subclass__` (`animeProviderMgr.py`) revienta al importar con `NotImplementedError`: el
+`__init_subclass__` (`provider_base.py`) revienta al importar con `NotImplementedError`: el
 registro indexa por enum, así que una cadena suelta registraría el proveedor bajo una clave que nadie
 busca y el fallo no aparecería hasta el primer `get()` fallido. ✅ Verificado.
 
 ### Quién rellena `AnimeInfo.provider_id`
 
-**No los proveedores: el manager.** `call_with_fallback` (`animeProviderMgr.py:204`) llama a
+**No los proveedores: el manager.** `call_with_fallback` (`animeProviderMgr.py`) llama a
 `__stamp_provider()` justo antes de devolver, y sella el `AnimeProviderId` de quien
 realmente respondió sobre cada `AnimeInfo` del resultado. Dos motivos:
 
@@ -179,7 +182,7 @@ resultado (`ServerInfo`) se ignora en silencio.
 
 ---
 
-## 1c. Relaciones y formato — `RelatedAnime`, `AnimeRelationType`, `AnimeFormat` 🆕 *(2026-10-28, versión 0.5.0)*
+## 1c. Relaciones y formato — `RelatedAnime`, `AnimeRelationType`, `AnimeFormat` *(2026-10-28, versión 0.5.0)*
 
 📖 `models.py`. Lo que un proveedor sabe de la **franquicia** de un anime.
 🔴 **No se persiste**: ni `ANIMES` ni `AnimeRecord` ganan columnas. Vive en memoria toda la sesión,
@@ -190,7 +193,7 @@ siguiente.
 class AnimeFormat(Enum):          # models.py — los textos («Serie»…) son cosa de la GUI
     SERIES = "series"; MOVIE = "movie"; OVA = "ova"; SPECIAL = "special"; ONA = "ona"
 
-class AnimeRelationType(Enum):    # models.py — solo cuatro, a propósito (P3/P8)
+class AnimeRelationType(Enum):    # models.py — solo cuatro, a propósito
     PREQUEL = "prequel"; SEQUEL = "sequel"; ALTERNATIVE = "alternative"; OTHER = "other"
 
 @dataclass
@@ -208,13 +211,12 @@ cambie:
 
 | Campo | Valores | Quién lo rellena |
 |---|---|---|
-| `format: Optional[AnimeFormat]` | el formato, o `None` si no se reconoce | la ficha de AnimeAV1 (`category.malId`) y de JKAnime (`li[rel='tipo']`) |
-| `related: Optional[List[RelatedAnime]]` | 🔴 **`[]` = no tiene relacionados · `None` = el proveedor no sabe** | AnimeAV1 y JKAnime dan **siempre** lista en la ficha; AnimeFLV y **todos los listados**, `None` |
+| `format: Optional[AnimeFormat]` | el formato, o `None` si no se reconoce | la ficha de AnimeAV1 (`category.malId`) y de JKAnime (`li[rel='tipo']`, o el «Tipo» de la ficha nueva) |
+| `related: Optional[List[RelatedAnime]]` | 🔴 **`[]` = no tiene relacionados · `None` = el proveedor no sabe** | en la ficha, AnimeAV1 da **siempre** lista; JKAnime, solo con la ficha antigua: la nueva no trae relacionados y da `None` ([05 §3b](05-proveedores-y-scraping.md)). AnimeFLV y **todos los listados**, `None` |
 
-La interfaz distingue los dos vacíos: sin relacionados, la pestaña no aparece; con `None` tampoco,
-pero además el servicio de franquicia ni lo intenta.
+La interfaz, hoy, no distingue los dos vacíos: con cualquiera de ellos la pestaña no aparece, y nada pide la franquicia.
 
-🆕 **Y tres más en la 0.6.0**, para encontrar su manga. Tampoco se persisten:
+**Y tres más en la 0.6.0**, para encontrar su manga. Tampoco se persisten:
 
 | Campo | Qué es | Quién lo rellena |
 |---|---|---|
@@ -228,9 +230,9 @@ pero además el servicio de franquicia ni lo intenta.
 - **Tipos traducidos en el proveedor**: lo que no sea precuela, secuela o versión alternativa es
   `OTHER` ([05 §3 y §3b](05-proveedores-y-scraping.md)).
 
-**`ProviderInfo.short_name`** (`models.py:34-44`): las siglas del proveedor (`AV1`, `JK`, `FLV`), campo
+**`ProviderInfo.short_name`** (`models.py`): las siglas del proveedor (`AV1`, `JK`, `FLV`), campo
 **sin default** —solo lo construye `provider_info()` desde `PROVIDER_SHORT_NAME`—. La GUI marca con
-ellas lo que aporta un proveedor **distinto** del que sirve la ficha (P8), sin literales que mantener.
+ellas lo que aporta un proveedor **distinto** del que sirve la ficha, sin literales que mantener.
 
 ---
 
@@ -247,17 +249,18 @@ class AnimeField(Enum):
     @property
     def sql_type(self) -> str: return self.value[1]
 
-FIELDS      = [f.column   for f in AnimeField]   # :242
-FIELD_TYPES = [f.sql_type for f in AnimeField]   # :243
-PRIMARY_KEY = "id AUTOINCREMENT"                 # :244
+FIELDS      = [f.column   for f in AnimeField]
+FIELD_TYPES = [f.sql_type for f in AnimeField]
+PRIMARY_KEY = "id AUTOINCREMENT"
 ```
 
-**Añadir una columna = añadir un miembro al enum.** Nada más… en una BD *nueva*. Ver §3.
+**Añadir una columna = añadir un miembro al enum.** Una BD que ya existe se migra sola en el siguiente arranque (§3, «Política de
+migraciones»). Lo que no es automático es `AnimeRecord`: su campo, `to_db_dict()` y `from_db_dict()` ([11 §2](11-playbooks.md)).
 
 | Miembro | Columna | Tipo declarado hoy |
 |---|---|---|
 | `ID` | `id` | `INTEGER` (PK autoincremental) |
-| 🆕 `PROVIDER_ID` | `provider_id` | `VARCHAR(50)` — `AnimeProviderId.value`, o `NULL` |
+| `PROVIDER_ID` | `provider_id` | `VARCHAR(50)` — `AnimeProviderId.value`, o `NULL` |
 | `ANIME_ID` | `anime_id` | `VARCHAR(100)` |
 | `TITLE` | `title` | `VARCHAR(100)` |
 | `POSTER_URL` | `poster_url` | `VARCHAR(200)` |
@@ -270,9 +273,10 @@ PRIMARY_KEY = "id AUTOINCREMENT"                 # :244
 | `IS_WATCHING` | `is_watching` | `BOOLEAN` |
 | `IS_FINISHED` | `is_finished` | `BOOLEAN` |
 | `IS_PENDING` | `is_pending` | `BOOLEAN` |
+| `RATING` | `rating` | `INTEGER` (§3b) |
 
 > ⚠️ **El orden de `AnimeField` debe coincidir con el de las columnas físicas.** Todas las consultas
-> son `SELECT *` y `SqlUtils.query_sql` (`sqlite.py:137-169`) empareja `fila[i] → FIELDS[i]` **por
+> son `SELECT *` y `SqlUtils.query_sql` (`sqlite.py`) empareja `fila[i] → FIELDS[i]` **por
 > posición**. Si se descuadra, los valores acaban en la clave equivocada **sin error alguno**.
 > ✅ Hoy coinciden — reverificado el 2026-08-16 tras insertar `PROVIDER_ID` **en segunda posición**,
 > que es el caso peligroso (columna nueva en medio, no al final: obliga a reconstruir la tabla).
@@ -288,7 +292,7 @@ motor de migración una sola vez, y era justo lo que ese motor existía para pod
 
 ## 3. Esquema **real** de la tabla `ANIMES`
 
-✅ Extraído con `PRAGMA table_info` de la BD real del usuario **el 2026-08-16**, ya migrada:
+✅ Extraído con `PRAGMA table_info` de la BD real del usuario el 2026-08-16, ya migrada, más `rating`, que llegó el 2026-08-20:
 
 ```sql
 CREATE TABLE "ANIMES" (
@@ -303,7 +307,7 @@ CREATE TABLE "ANIMES" (
 Coincide **exactamente** con `AnimeField`, en orden y en tipos declarados. Las comillas de `"ANIMES"`
 son la firma de una tabla reconstruida por `validate_db_integrity()`.
 
-### 3b. `rating` — la calificación personal 🆕 *(2026-08-20, rediseño fase 5)*
+### 3b. `rating` — la calificación personal *(2026-08-20, rediseño fase 5)*
 
 `RATING = ("rating", "INTEGER")` es el **decimoquinto** miembro de `AnimeField` y va **al final** a
 propósito: así `validate_db_integrity()` lo resuelve por la vía barata —`ALTER TABLE ADD COLUMN`, sin
@@ -319,7 +323,7 @@ reconstruir la tabla ni mover datos— en vez de por la cara, que es lo que toc�
 
 ✅ **Migración ejecutada de verdad sobre la biblioteca real el 2026-08-20**: **29 filas antes y 29
 después**, y las **14 columnas anteriores × 29 filas = 406 valores idénticos**, comparados uno a uno
-**por nombre de columna**. La copia previa quedó en `resources/DB/backups/DB_Animes_20260820_224943.db`.
+**por nombre de columna**.
 
 ⚠️ Como con cualquier campo nuevo: **la migración es automática, la serialización no**. `rating` hubo
 que añadirlo a mano a `to_db_dict()` y a `from_db_dict()` ([11 §2](11-playbooks.md)).
@@ -335,10 +339,10 @@ reconstrucción completa de la tabla, no `ALTER TABLE`).
 | Filas antes / después | **25 / 25** — ninguna perdida ✅ |
 | Columnas de datos (las 12 que no son `provider_id`) | idénticas fila a fila ✅ |
 | `watched_episodes` de `one-piece-tv` (`[[1, 1158]]`) | intacto ✅ |
-| Copia previa | `resources/DB/backups/DB_Animes_20260816_124630.db` (25 filas, **sin** `provider_id`) ✅ |
+| Copia previa | se hizo, en `resources/DB/backups/` ✅ |
 | Segundo arranque | no vuelve a tocar nada ni crea copia — idempotente ✅ (verificado sobre copia en `test_fase1.py`) |
 
-**Estado hoy**: 28 filas, **0 con `provider_id` a `NULL`**; reparto `animeflv` 19 · `animeav1` 8 ·
+**Estado al terminar aquel relleno**: 28 filas, **0 con `provider_id` a `NULL`**; reparto `animeflv` 19 · `animeav1` 8 ·
 `jkanime` 1.
 
 > ⚠️ **Ese reparto no dice de dónde salió cada anime originalmente.** Las 23 filas anteriores a la
@@ -350,7 +354,7 @@ reconstrucción completa de la tabla, no `ALTER TABLE`).
 >
 > Se escribió un barrido de detección previo (`barrido_provider_id.py`, en el scratchpad de la sesión,
 > **no en el repo**) que preguntaba a cada proveedor por el slug en el orden de la aplicación. Su
-> resultado difiere del estado actual justo en esas filas de slug compartido, y por el mismo motivo:
+> resultado difería de ese estado justo en esas filas de slug compartido, y por el mismo motivo:
 > ambos son ciertos, y el primero que responde depende del orden en que se pregunte.
 
 ### Discrepancias históricas BD real ↔ `AnimeField` (migración de 2026-07-30)
@@ -408,8 +412,8 @@ BD ni crea copias.
 
 ### `provider_id` → texto, o `NULL`
 
-📖 `to_db_dict:94` → `self.provider_id.value if self.provider_id else None`.
-`from_db_dict:137` → `_provider_id_from_db()`.
+📖 `to_db_dict` → `self.provider_id.value if self.provider_id else None`.
+`from_db_dict` → `_provider_id_from_db()`.
 
 | En BD | Al leer | Significado |
 |---|---|---|
@@ -429,7 +433,7 @@ importen.
 
 ### `episodes` → JSON **invertido**
 
-📖 `to_db_dict:90` → `list(reversed(self.episodes))`. `update_anime_episodes:519-520` → `[::-1]`.
+📖 `to_db_dict` → `list(reversed(self.episodes))`. `update_anime_episodes` → `[::-1]`.
 `from_db_dict` **no** deshace la inversión.
 
 ✅ **Round-trip verificado — NO conserva el orden:**
@@ -443,7 +447,7 @@ importen.
 
 | Proveedor | Orden de `get_anime_info().episodes` | Tras guardar en BD |
 |---|---|---|
-| **AnimeAV1** | **ascendente** 1…1171 (`animeav1.py:227`) | descendente |
+| **AnimeAV1** y **JKAnime** | **ascendente** 1…1171 (`animeav1.py`, `jkanime.py`) | descendente |
 | **AnimeFLV** | **descendente** 1167…1 (`animeflv.py`) | ascendente |
 
 Es decir: **el orden en BD depende de qué proveedor sirvió el dato**. La inversión solo tiene sentido
@@ -451,7 +455,7 @@ histórico para AnimeFLV. Trampa 3.
 
 ### `watched_episodes` → JSON de **rangos comprimidos**
 
-📖 `_episodes_to_ranges:210-224` / `_ranges_to_episodes:227-236`.
+📖 `_episodes_to_ranges` / `_ranges_to_episodes`.
 
 ✅ Round-trip verificado con conjunto discontinuo:
 
@@ -461,8 +465,8 @@ histórico para AnimeFLV. Trampa 3.
 | `set()` | `[]` | `0` |
 | (real del usuario, `one-piece-tv`) | `[[1, 1158]]` | `1158` |
 
-**Nunca escribas este campo a mano.** Un elemento con longitud ≠ 2 se descarta en silencio
-, y `last_watched_episode` siempre se recalcula como `max(watched)`.
+**Nunca escribas este campo a mano.** Un elemento con longitud ≠ 2 se descarta en silencio,
+y `last_watched_episode` siempre se recalcula como `max(watched)`.
 
 > Este es el campo que `migrate_anime_identity()` **no toca** (§8): es el único dato de la fila que no
 > se puede volver a bajar de ningún sitio.
@@ -471,7 +475,7 @@ histórico para AnimeFLV. Trampa 3.
 
 ## 5. Máquina de estados
 
-📖 `AnimeStatus` —desde la 0.6.0, `LibraryStatus` (`library_status.py`), importado con su nombre de siempre— — el **valor** del enum es el nombre de la columna, y se interpola
+📖 `AnimeStatus` —desde la 0.6.0, `LibraryStatus` (`library_status.py`), importado con su nombre de siempre—: el **valor** del enum es el nombre de la columna, y se interpola
 directamente en el SQL.
 
 ```mermaid
@@ -506,36 +510,35 @@ stateDiagram-v2
 ```
 
 **Invariante**: `is_watching`, `is_finished` e `is_pending` son **mutuamente excluyentes**; activar
-uno pone los otros dos a 0 (`_set_status:457-485`). `is_favourite` es ortogonal.
+uno pone los otros dos a 0 (`_set_status`). `is_favourite` es ortogonal.
 
 ✅ Verificado en la BD real del usuario: **0 filas** con más de uno de los tres activos
 (`SELECT COUNT(*) … WHERE (is_watching+is_finished+is_pending) > 1` → `0`).
-Reparto real: 13 favoritos, 2 viendo, 13 finalizados, 6 pendientes sobre 24 filas.
+Reparto de entonces: 13 favoritos, 2 viendo, 13 finalizados, 6 pendientes sobre 24 filas.
 
-Tabla de transiciones completa con líneas → [03 §5](03-flujos-de-ejecucion.md).
+Tabla de transiciones completa → [03 §5](03-flujos-de-ejecucion.md).
 
 ---
 
 ## 6. Valores de retorno: cuándo `False` significa algo
 
-✅ Verificado. Esto **contradice a `CLAUDE.md`**, que afirma que los updates devuelven `False` si el
-anime no está en BD:
+✅ Verificado. No todos los updates devuelven `False` si el anime no está en BD:
 
 | Método | Anime inexistente | Por qué |
 |---|---|---|
 | `update_watched_episodes` | **`False`** ✅ | comprueba explícitamente |
 | `update_anime_to_not_watching` | **`False`** ✅ | comprueba |
 | `update_anime_to_not_finished` | **`False`** ✅ | comprueba |
-| 🆕 `update_anime_provider_id` | **`False`** ✅ | comprueba |
-| 🆕 `migrate_anime_identity` | **`False`** ✅ | comprueba, y además rechaza el destino ocupado |
+| `update_anime_provider_id` · `update_anime_rating` | **`False`** ✅ | comprueban |
+| `migrate_anime_identity` | **`False`** ✅ | comprueba, y además rechaza el destino ocupado |
 | `update_anime_episodes` | **`True`** ⚠️ | `UPDATE` puro; `update_sql` no mira `rowcount` |
 | `update_anime_to_not_favourite` | **`True`** ⚠️ | `_update_flag`, `UPDATE` puro |
 | `update_anime_to_not_pending` | **`True`** ⚠️ | ídem |
 
 **Regla**: `True` de esta capa significa «el SQL se ejecutó sin excepción», **no** «se modificó una
-fila». `SqlUtils.update_sql` (`sqlite.py:115-135`) nunca consulta `cursor.rowcount`.
+fila». `SqlUtils.update_sql` (`sqlite.py`) nunca consulta `cursor.rowcount`.
 
-Los dos métodos nuevos comprueban a mano **precisamente por eso**: los dos existen para reescribir algo
+`update_anime_provider_id` y `migrate_anime_identity` comprueban a mano **precisamente por eso**: los dos existen para reescribir algo
 que ya está, así que un `True` que en realidad no ha tocado ninguna fila sería una mentira con
 consecuencias (la GUI daría por migrado un anime que sigue igual).
 
@@ -546,32 +549,25 @@ consecuencias (la GUI daría por migrado un anime que sigue igual).
 📖 `get_anime_by_genre_and_order(status, genres, order)`.
 
 ```sql
--- con géneros (:278-284)
+-- con géneros
 SELECT * FROM ANIMES
 WHERE ((genres LIKE '%"accion"%' OR genres LIKE '%"aventura"%') AND is_favourite = 1)
--- sin géneros (:286)
+-- sin géneros
 SELECT * FROM ANIMES WHERE is_favourite = 1
 ```
 
 Si hay géneros **y** el orden es `AnimeOrderFilter.POR_DEFECTO`, ordena por número de géneros
 coincidentes, descendente.
 
-> ✅ **Bug verificado**: el único llamante, `AccordionFilterButton.__apply_filters`
-> (`utilsButtons.py`), pasa `self.selected_order.get()`, que es un **`str`** (`"default"`). La
-> comparación `order != AnimeOrderFilter.POR_DEFECTO` es entonces **siempre `True`** → *return*
-> **la ordenación por coincidencias nunca se aplica desde la GUI**. Con el enum sí
-> funciona.
->
-> ✅ **Resuelto el 2026-10-21**: el método acepta el orden como enum **o** como su `value`, que es
-> como lo maneja el resto del código. Hoy **no tiene llamantes**: `AccordionFilterButton` se fue con
-> el rediseño.
+El orden se acepta como enum **o** como su `value`, que es como lo maneja el resto del código. Hoy el método **no tiene
+llamantes** en `src/`.
 
 ⚠️ El `LIKE` no está parametrizado: los valores se interpolan en el SQL. Hoy es seguro
 porque solo pueden venir de `AnimeGenreFilter`, pero no aceptes ahí texto libre.
 
 ---
 
-## 8. La identidad de una fila, y cómo se reescribe 🆕
+## 8. La identidad de una fila, y cómo se reescribe
 
 Desde el 2026-08-16 una fila tiene **identidad compuesta**: el par (`provider_id`, `anime_id`). Hay
 tres operaciones que la tocan, y conviene no confundirlas.
@@ -580,17 +576,17 @@ tres operaciones que la tocan, y conviene no confundirlas.
 |---|---|---|---|
 | **Anotar** | `update_anime_provider_id` | solo `provider_id` | La fila estaba a `NULL` y ahora se sabe quién sirve su slug |
 | **Migrar** | `migrate_anime_identity` | `provider_id` **y** `anime_id`, más los datos descargables | El usuario pulsa «Actualizar a …» en la ficha |
-| **Insertar** | `_set_status` → `_insert_anime`  | crea la fila entera | Primer estado que se marca sobre un anime nuevo |
+| **Insertar** | `_set_status` → `_insert_anime` | crea la fila entera | Primer estado que se marca sobre un anime nuevo |
 
 ### Autorrelleno: cómo dejaron de existir los `NULL`
 
 No hubo script de migración de datos. El `provider_id` de las filas antiguas se rellena solo, desde
 **dos puertas**, y las dos escriben únicamente si la columna está a `NULL`:
 
-| Puerta | Línea | Cuándo dispara |
+| Puerta | Dónde | Cuándo dispara |
 |---|---|---|
 | Abrir la ficha | `anime_window.py` | Cada vez que se abre un anime guardado |
-| Marcar un estado | `animesPersistence.py:660-661` (dentro de `_set_status`) | Al pulsar favoritos/viendo/… sobre una fila que ya existía |
+| Marcar un estado | `animesPersistence.py` (dentro de `_set_status`) | Al pulsar favoritos/viendo/… sobre una fila que ya existía |
 
 La segunda es redundante con la primera en el flujo normal —para pulsar un estado hay que tener la
 ficha abierta—, y está a propósito: hace que el invariante «*una fila que se toca sabe de dónde
@@ -600,7 +596,7 @@ proveedor ya declarado: cambiarlo es una decisión explícita del usuario, no un
 ### `migrate_anime_identity()` — la única reescritura de identidad
 
 ```
-conserva:      watched_episodes · last_watched_episode · los 4 estados · la PK (id)
+conserva:      watched_episodes · last_watched_episode · los 4 estados · rating · la PK (id)
 sobrescribe:   provider_id · anime_id · title · poster_url · synopsis · genres · episodes
 ```
 
@@ -630,6 +626,6 @@ estados; el destino ocupado devuelve `False` sin tocar nada. ✅ Y **en producci
 ### `get_all_animes()`
 
 📖 `SELECT *` sin filtro. Existe para la detección de duplicados por título
-(`find_saved_duplicate`, `anime_window.py:207-236`), que necesita ver **también** las filas sin ningún
+(`find_saved_duplicate`, `anime_window.py`), que necesita ver **también** las filas sin ningún
 estado activo: siguen ocupando una fila, y si no se miran se acaba creando un duplicado de algo que ya
-está. Es la única consulta de la clase que no filtra por estado ni por id.
+está. La usan también los sellos y la firma de «Buscar», y el puente con el manga. Es la única consulta de la clase que no filtra por estado ni por id.
