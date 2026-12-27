@@ -20,7 +20,7 @@ código · ⚠️ sin verificar.
 |---|---|---|---|
 | `DB_Animes.db` | `AnimesPersistence` | `ANIMES` | La **biblioteca real** del usuario. Irrecuperable: nunca escribir desde un script |
 | `DB_Mangas.db` | `MangasPersistence` | `MANGAS`, `MANGA_LINKS`, `CHAPTER_PROGRESS`, `LATEST_SEEN`, `MEDIA_LINKS`, `PROVIDER_STATE` | La **biblioteca de manga**, tan irrecuperable como la primera. No existe hasta entrar en el modo manga. En modo WAL: con la aplicación abierta son **tres** ficheros ([14 §3](14-manga.md)) |
-| `DB_user.db` | `UserPersistence` | `USER_SETTINGS` | Preferencias de los dos medios. **Desechable**: se puede borrar y se regenera vacía |
+| `DB_user.db` | `UserPersistence` | `USER_SETTINGS` | Preferencias de los dos medios. Si falta, se regenera vacía |
 
 ### `USER_SETTINGS` — clave/valor
 
@@ -322,7 +322,7 @@ reconstruir la tabla ni mover datos— en vez de por la cara, que es lo que toc�
 
 ✅ **Migración ejecutada de verdad sobre la biblioteca real el 2026-08-20**: **29 filas antes y 29
 después**, y las **14 columnas anteriores × 29 filas = 406 valores idénticos**, comparados uno a uno
-**por nombre de columna**. La copia previa quedó en `resources/DB/backups/DB_Animes_20260820_224943.db`.
+**por nombre de columna**.
 
 ⚠️ Como con cualquier campo nuevo: **la migración es automática, la serialización no**. `rating` hubo
 que añadirlo a mano a `to_db_dict()` y a `from_db_dict()` ([11 §2](11-playbooks.md)).
@@ -338,7 +338,7 @@ reconstrucción completa de la tabla, no `ALTER TABLE`).
 | Filas antes / después | **25 / 25** — ninguna perdida ✅ |
 | Columnas de datos (las 12 que no son `provider_id`) | idénticas fila a fila ✅ |
 | `watched_episodes` de `one-piece-tv` (`[[1, 1158]]`) | intacto ✅ |
-| Copia previa | `resources/DB/backups/DB_Animes_20260816_124630.db` (25 filas, **sin** `provider_id`) ✅ |
+| Copia previa | se hizo, en `resources/DB/backups/` ✅ |
 | Segundo arranque | no vuelve a tocar nada ni crea copia — idempotente ✅ (verificado sobre copia en `test_fase1.py`) |
 
 **Estado al terminar aquel relleno**: 28 filas, **0 con `provider_id` a `NULL`**; reparto `animeflv` 19 · `animeav1` 8 ·

@@ -132,7 +132,7 @@ graph TD
 
 ## 2. Dependencias: permitidas y prohibidas
 
-📖 Reglas deducidas de los `import` reales. ✅ Comprobadas con `ast` sobre los 118 módulos el 2026-12-27.
+📖 Reglas deducidas de los `import` reales. ✅ Comprobadas con `ast` sobre todos los módulos el 2026-12-27.
 
 | Desde | Puede importar | **Nunca debe importar** |
 |---|---|---|

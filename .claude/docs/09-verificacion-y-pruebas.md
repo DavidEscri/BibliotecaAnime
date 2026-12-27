@@ -1289,9 +1289,10 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de ocho.
 
 ### 7.10 Estados vacíos 🆕
 
-Solo se ven con la biblioteca vacía o sin red. La receta para provocarlos sin tocar tus datos está en
-[§3](#3-probar-la-persistencia--sobre-una-copia): repuntar las dos persistencias a ficheros nuevos
-del scratchpad **antes** de construir `MainWindow`.
+Solo se ven con la biblioteca vacía o sin red. Para provocarlos sin tocar tus datos, la copia de
+[§6j](#6j-medir-fugas-de-memoria-widgets-e-imágenes-2026-10-21), con **todas** las rutas `resources*` desviadas, y borrar en
+ella los tres `.db` **antes** de construir `MainWindow`. 🔴 No basta con desviar la persistencia del anime y la de las
+preferencias: `has_mangas()` busca `DB_Mangas.db` por su cuenta y el arranque abriría la biblioteca real de manga.
 
 - [ ] Las **6** vistas tienen icono, frase y un botón que lleva a alguna parte.
 - [ ] 🔴 **La portada no dice «no tienes nada»**: dice «No se han podido cargar los estrenos» y
@@ -1417,9 +1418,8 @@ git status    # debe mostrar SOLO lo que tenías antes de empezar
 - `resources/DB/DB_Animes.db` y `DB_Mangas.db` con el `sha256` de antes, si no has lanzado la app sobre ellas.
 - ⚠️ Si has ejecutado la app, `resources/images/recent_animes/` **habrá cambiado** (se re-cachean
   pósters). Está en `.gitignore`, así que no ensucia `git status`.
-- ⚠️ Si has ejecutado la app, `resources/DB/DB_user.db` **existirá** (se crea en el primer arranque).
-  Es desechable y está en `.gitignore`. Para volver al estado prístino basta con borrar sus filas:
-  `DELETE FROM USER_SETTINGS`.
+- 🔴 `resources/DB/DB_user.db` son las preferencias **del usuario**: ni se borra ni se vacía al limpiar. Con ella se van el
+  proveedor fijado, los órdenes, «Retomar» y qué episodios son nuevos. Para probar sin preferencias, sobre una copia.
 - ⚠️ Si has lanzado la app desde un script en segundo plano, **comprueba que no queda ningún proceso
   vivo**: `Get-Process python`. La app no termina sola y una instancia huérfana sigue sirviendo la
   ventana y bloqueando la BD.

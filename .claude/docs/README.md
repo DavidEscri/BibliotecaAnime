@@ -4,7 +4,7 @@
 |---|---|
 | **Fecha** | 2026-12-27 |
 | **Siguiente tarea** | Ninguna ordenada por el usuario. Abiertas: la correspondencia capítulo ↔ episodio, el aviso de nueva temporada (**P5**), **B14** y **B11** — [12 §4 y §6](12-deuda-tecnica-y-roadmap.md) |
-| **Cubre** | los **148** ficheros `.py` de `src/`: **118** con contenido + 30 `__init__.py`, ✅ **todos vacíos** |
+| **Cubre** | todos los ficheros `.py` de `src/`. Los `__init__.py` están vacíos |
 
 `.claude/CLAUDE.md` es el **resumen de entrada** (qué es el proyecto, comandos, prohibiciones
 y, por capas, qué documento leer). Esta carpeta es la **profundidad**: lo que hay que saber antes de tocar algo frágil.
@@ -37,7 +37,7 @@ Toda afirmación de comportamiento va marcada:
 | [07-concurrencia-e-hilos.md](07-concurrencia-e-hilos.md) | Qué corre en qué hilo, reglas y carreras conocidas |
 | [08-convenciones-y-estilo.md](08-convenciones-y-estilo.md) | Cabecera obligatoria, idioma, singletons + **plantillas copiables** |
 | [09-verificacion-y-pruebas.md](09-verificacion-y-pruebas.md) | Cómo arrancar y probar; scripts listos para pegar; **lo que engaña a un script o a una medición (§6m)**; checklist manual |
-| [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) | **Lee esto siempre.** **46** trampas con síntoma observable y **35** reglas que sostienen arreglos. Las de los sitios están en [05](05-proveedores-y-scraping.md); las que engañan a un script, en [09 §6m](09-verificacion-y-pruebas.md) |
+| [10-invariantes-y-trampas.md](10-invariantes-y-trampas.md) | **Lee esto siempre.** Las trampas, con su síntoma observable, y las reglas que sostienen arreglos. Las de los sitios están en [05](05-proveedores-y-scraping.md); las que engañan a un script, en [09 §6m](09-verificacion-y-pruebas.md) |
 | [11-playbooks.md](11-playbooks.md) | Recetas paso a paso con ficheros exactos y checklist |
 | [12-deuda-tecnica-y-roadmap.md](12-deuda-tecnica-y-roadmap.md) | TODOs, discrepancias, riesgos, roadmap técnico **y §7: licencia GPL-3.0 y cumplimiento de la distribución** |
 | [13-selector-de-proveedor.md](13-selector-de-proveedor.md) | Selector de proveedor, `DB_user.db` **y la columna `provider_id`** (§14): decisiones de diseño, qué quedó fuera y **qué está verificado y qué no** |
@@ -97,8 +97,8 @@ Toda afirmación de comportamiento va marcada:
 
 1. **`DB_Animes.db` y `DB_Mangas.db`, en `resources/DB/`, son las bibliotecas reales del usuario.** Nunca escribas en
    ellas desde un script. Copia al scratchpad y parchea `get_resource_path`. Receta en
-   [09-verificacion-y-pruebas.md](09-verificacion-y-pruebas.md). `DB_user.db` (preferencias) sí es
-   desechable: se puede borrar y se regenera ([13 §4](13-selector-de-proveedor.md)).
+   [09-verificacion-y-pruebas.md](09-verificacion-y-pruebas.md). `DB_user.db` se regenera si
+   falta, pero son las preferencias del usuario: tampoco se borra ([13 §4](13-selector-de-proveedor.md)).
 2. **No hay tests, ni linter, ni formateador.** `TESTS/` está en `.gitignore` y contiene material de
    terceros: no es del proyecto. No inventes comandos de test.
 3. **Se lanza como script**, no como módulo: `python src/app.py` desde la raíz. `python -m src.app`

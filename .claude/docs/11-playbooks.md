@@ -250,7 +250,7 @@ la sesión, y un **pin** al lado escribe en `DB_user.db`.
 
 - [ ] El valor se guarda como **texto**; si es booleano o número, la conversión es de quien lee.
 - [ ] Cambiar el widget **sin** confirmar no deja rastro en `DB_user.db`.
-- [ ] La aplicación arranca con `DB_user.db` **borrada** (se regenera vacía).
+- [ ] La aplicación arranca con `DB_user.db` **borrada**, en una copia (se regenera vacía).
 - [ ] La aplicación arranca con la preferencia guardada **inválida** (p.ej. un `provider_id` que ya no
       existe): debe avisar por consola y seguir con el valor por defecto, no petar.
 - [ ] Round-trip: escribir → cerrar → abrir → sigue ahí.
@@ -490,7 +490,7 @@ la barra diagonal del icono «sin conexión».
 
 **Pasos**
 
-1. **Revisa `hiddenimports`.** ✅ **Al día el 2026-12-27**: **118** nombres, los 117 módulos de `src/` y `mpv`, que
+1. **Revisa `hiddenimports`.** ✅ **Al día el 2026-12-27**: todos los módulos de `src/` y `mpv`, que
    `video_player.py` importa dentro de `load_mpv()`. Auditados con AST en las dos direcciones: todos resuelven a un
    fichero real y ningún módulo queda sin declarar, salvo `app.py`, que es el script de entrada. 🔴 **Todo módulo nuevo se
    añade aquí**: `gui.manga` se importa dentro de una función, así que lo que falte no se nota al arrancar, sino al

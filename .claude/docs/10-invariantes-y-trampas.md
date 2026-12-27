@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-12-27 |
-| **Cubre** | los **118** módulos con contenido de `src/` (117 + `app.py`) + `MiBibliotecaAnime.spec` + `requirements.txt` |
+| **Cubre** | los módulos con contenido de `src/` + `MiBibliotecaAnime.spec` + `requirements.txt` |
 | **Última revisión** | 2026-12-27: contrastado con el código |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -246,7 +246,7 @@ directorio que no corresponda a un anime de la lista recibida.
 **a) Todo módulo nuevo bajo `src/` va en `hiddenimports`** 📖
 
 Un módulo de `src/` sin declarar compila sin error y revienta con `ModuleNotFoundError` **al
-arrancar el `.exe`**, no al compilar. Hoy son 118 nombres: los 117 módulos de `src/` —todos salvo
+arrancar el `.exe`**, no al compilar. Van todos los módulos de `src/` —salvo
 `app.py`, que es el script de entrada— y `mpv`, que `load_mpv()` importa dentro de la función. 🔴 **Con el manga el
 síntoma engaña más**: `gui.manga` se importa dentro de una función, así que el `.exe` arrancaría perfecto y fallaría al
 **entrar en el modo manga** o al pulsar «Buscar el manga».

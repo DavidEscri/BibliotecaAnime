@@ -4,7 +4,7 @@
 |---|---|
 | **Fecha** | 2026-12-27 |
 | **Última revisión** | 2026-12-27: inventario, firmas y dependencias, contra el código |
-| **Cubre** | los **148** ficheros `.py` de `src/`: `app.py`, **117** módulos y **30** `__init__.py`, todos vacíos |
+| **Cubre** | todos los ficheros `.py` de `src/`. Los `__init__.py` están vacíos y no se listan |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
 Se cita por el nombre del símbolo, sin número de línea.
@@ -13,129 +13,126 @@ Se cita por el nombre del símbolo, sin número de línea.
 
 ## Inventario
 
-| Ruta | Líneas | Capa |
-|---|---:|---|
-| `src/app.py` | 17 | arranque |
-| `src/APIs/common/animeProviderMgr.py` | 353 | dominio |
-| `src/APIs/common/manga_models.py` | 243 | dominio |
-| `src/APIs/common/manga_provider_mgr.py` | 342 | dominio |
-| `src/APIs/common/manga_rules.py` | 307 | dominio |
-| `src/APIs/common/models.py` | 183 | dominio |
-| `src/APIs/common/provider_base.py` | 288 | dominio |
-| `src/APIs/anime/animeav1/animeav1.py` | 559 | infraestructura · anime |
-| `src/APIs/anime/animeflv/animeflv.py` | 246 | infraestructura · anime |
-| `src/APIs/anime/jkanime/jkanime.py` | 690 | infraestructura · anime |
-| `src/APIs/manga/animebbg/animebbg.py` | 298 | infraestructura · manga |
-| `src/APIs/manga/heavenmanga/heavenmanga.py` | 227 | infraestructura · manga |
-| `src/APIs/manga/inmanga/inmanga.py` | 123 | infraestructura · manga |
-| `src/APIs/manga/leercapitulo/leercapitulo.py` | 435 | infraestructura · manga |
-| `src/APIs/manga/mangadex/mangadex.py` | 377 | infraestructura · manga |
-| `src/APIs/manga/manhwaweb/manhwaweb.py` | 264 | infraestructura · manga |
-| `src/APIs/metadata/adult_rules.py` | 71 | infraestructura · filtro +18 |
-| `src/APIs/metadata/anilist.py` | 306 | infraestructura · puente |
-| `src/APIs/metadata/bridge_rules.py` | 151 | infraestructura · puente |
-| `src/APIs/metadata/genre_rules.py` | 150 | infraestructura · AniList |
-| `src/APIs/metadata/identity_rules.py` | 51 | infraestructura · AniList |
-| `src/APIs/resolvers/base.py` | 67 | resolución |
-| `src/APIs/resolvers/jkplayer.py` | 115 | resolución |
-| `src/APIs/resolvers/mp4upload.py` | 63 | resolución |
-| `src/APIs/resolvers/registry.py` | 63 | resolución |
-| `src/APIs/resolvers/zilla.py` | 54 | resolución |
-| `src/dataPersistence/animesPersistence.py` | 723 | dominio/datos |
-| `src/dataPersistence/chapter_set.py` | 192 | dominio/datos |
-| `src/dataPersistence/library_status.py` | 19 | dominio/datos |
-| `src/dataPersistence/manga_records.py` | 660 | dominio/datos |
-| `src/dataPersistence/mangasPersistence.py` | 809 | dominio/datos |
-| `src/dataPersistence/userPersistence.py` | 505 | dominio/datos |
-| `src/utils/buttons/utilsButtons.py` | 128 | infraestructura |
-| `src/utils/covers.py` | 208 | infraestructura |
-| `src/utils/db/sqlite.py` | 520 | infraestructura |
-| `src/utils/http_session.py` | 34 | infraestructura |
-| `src/utils/site_client.py` | 120 | infraestructura |
-| `src/utils/threads.py` | 46 | infraestructura |
-| `src/utils/utils.py` | 316 | infraestructura |
-| `src/gui/theme.py` | 469 | GUI · tokens |
-| `src/gui/components/anime_row.py` | 517 | GUI · componente |
-| `src/gui/components/blurred_popup.py` | 238 | GUI · componente |
-| `src/gui/components/canvas_board.py` | 319 | GUI · componente |
-| `src/gui/components/chapter_end.py` | 151 | GUI · componente |
-| `src/gui/components/chapter_list.py` | 795 | GUI · componente |
-| `src/gui/components/continue_panel.py` | 201 | GUI · componente |
-| `src/gui/components/counterpart_panel.py` | 327 | GUI · componente |
-| `src/gui/components/cover_motion.py` | 118 | GUI · componente |
-| `src/gui/components/empty_state.py` | 200 | GUI · componente |
-| `src/gui/components/episode_row.py` | 272 | GUI · componente |
-| `src/gui/components/franchise_cards.py` | 661 | GUI · componente |
-| `src/gui/components/genre_chips.py` | 488 | GUI · componente |
-| `src/gui/components/manga_reader.py` | 1 319 | GUI · componente |
-| `src/gui/components/media_icons.py` | 286 | GUI · componente |
-| `src/gui/components/notice_card.py` | 53 | GUI · componente |
-| `src/gui/components/order_menu.py` | 53 | GUI · componente |
-| `src/gui/components/page_pipeline.py` | 601 | GUI · componente |
-| `src/gui/components/pager.py` | 314 | GUI · componente |
-| `src/gui/components/painted_frame.py` | 354 | GUI · componente |
-| `src/gui/components/pick_popup.py` | 174 | GUI · componente |
-| `src/gui/components/poster_cell.py` | 222 | GUI · componente |
-| `src/gui/components/poster_grid.py` | 350 | GUI · componente |
-| `src/gui/components/rating_stars.py` | 229 | GUI · componente |
-| `src/gui/components/reader_controls.py` | 459 | GUI · componente |
-| `src/gui/components/reader_help.py` | 81 | GUI · componente |
-| `src/gui/components/recommendations_tab.py` | 456 | GUI · componente |
-| `src/gui/components/release_section.py` | 230 | GUI · componente |
-| `src/gui/components/resume_card.py` | 241 | GUI · componente |
-| `src/gui/components/row_cascade.py` | 238 | GUI · componente |
-| `src/gui/components/seen_bar.py` | 96 | GUI · componente |
-| `src/gui/components/sheet_flow.py` | 156 | GUI · componente |
-| `src/gui/components/sheet_header.py` | 129 | GUI · componente |
-| `src/gui/components/sheet_poster.py` | 61 | GUI · componente |
-| `src/gui/components/sheet_text.py` | 261 | GUI · componente |
-| `src/gui/components/side_panel.py` | 286 | GUI · componente |
-| `src/gui/components/sidebar.py` | 637 | GUI · componente |
-| `src/gui/components/start_boards.py` | 343 | GUI · componente |
-| `src/gui/components/status_buttons.py` | 396 | GUI · componente |
-| `src/gui/components/status_pill.py` | 234 | GUI · componente |
-| `src/gui/components/tab_bar.py` | 292 | GUI · componente |
-| `src/gui/components/text_line.py` | 77 | GUI · componente |
-| `src/gui/components/video_player.py` | 1 322 | GUI · componente |
-| `src/gui/components/view_header.py` | 80 | GUI · componente |
-| `src/gui/manga/adult_filter.py` | 268 | GUI · manga |
-| `src/gui/manga/bridge_sides.py` | 569 | GUI · manga |
-| `src/gui/manga/chapter_refresher.py` | 256 | GUI · manga |
-| `src/gui/manga/manga_catalog.py` | 537 | GUI · manga |
-| `src/gui/manga/manga_home.py` | 331 | GUI · manga |
-| `src/gui/manga/manga_hub.py` | 408 | GUI · manga |
-| `src/gui/manga/manga_source.py` | 619 | GUI · manga |
-| `src/gui/manga/manga_texts.py` | 200 | GUI · manga |
-| `src/gui/manga/manga_window.py` | 942 | GUI · manga |
-| `src/gui/manga/media_bridge.py` | 534 | GUI · manga |
-| `src/gui/manga/reader_host.py` | 838 | GUI · manga |
-| `src/gui/manga/reading.py` | 144 | GUI · manga |
-| `src/gui/manga/site_list.py` | 72 | GUI · manga |
-| `src/gui/manga/work.py` | 692 | GUI · manga |
-| `src/gui/manga/work_index.py` | 93 | GUI · manga |
-| `src/gui/sidebarButtons/favouriteAnimes/favouriteAnimes.py` | 315 | GUI · vista |
-| `src/gui/sidebarButtons/finishedAnimes/finishedAnimes.py` | 233 | GUI · vista |
-| `src/gui/sidebarButtons/pendingAnimes/pendingAnimes.py` | 285 | GUI · vista |
-| `src/gui/sidebarButtons/recentAnimes/recentAnimes.py` | 151 | GUI · vista |
-| `src/gui/sidebarButtons/searchAnimes/searchAnimes.py` | 435 | GUI · vista |
-| `src/gui/sidebarButtons/watchingAnimes/watchingAnimes.py` | 282 | GUI · vista |
-| `src/gui/animation.py` | 132 | GUI |
-| `src/gui/anime_source.py` | 642 | GUI |
-| `src/gui/anime_window.py` | 2 775 | GUI |
-| `src/gui/episode_news.py` | 75 | GUI |
-| `src/gui/episode_refresher.py` | 131 | GUI |
-| `src/gui/franchise_service.py` | 454 | GUI |
-| `src/gui/genre_offers.py` | 48 | GUI |
-| `src/gui/library_item.py` | 175 | GUI |
-| `src/gui/main_window.py` | 1 221 | GUI |
-| `src/gui/media_mode.py` | 121 | GUI |
-| `src/gui/media_source.py` | 314 | GUI |
-| `src/gui/provider_queue.py` | 168 | GUI |
-| `src/gui/start_view.py` | 334 | GUI |
-| `src/gui/sheet_history.py` | 64 | GUI |
-
-**39 967 líneas** en `app.py` y **117 módulos** (más 30 `__init__.py`, ✅ **todos vacíos**). ✅ Contado el 2026-12-27, línea a línea y
-sin contar los `__init__.py`.
+| Ruta | Capa |
+|---|---|
+| `src/app.py` | arranque |
+| `src/APIs/common/animeProviderMgr.py` | dominio |
+| `src/APIs/common/manga_models.py` | dominio |
+| `src/APIs/common/manga_provider_mgr.py` | dominio |
+| `src/APIs/common/manga_rules.py` | dominio |
+| `src/APIs/common/models.py` | dominio |
+| `src/APIs/common/provider_base.py` | dominio |
+| `src/APIs/anime/animeav1/animeav1.py` | infraestructura · anime |
+| `src/APIs/anime/animeflv/animeflv.py` | infraestructura · anime |
+| `src/APIs/anime/jkanime/jkanime.py` | infraestructura · anime |
+| `src/APIs/manga/animebbg/animebbg.py` | infraestructura · manga |
+| `src/APIs/manga/heavenmanga/heavenmanga.py` | infraestructura · manga |
+| `src/APIs/manga/inmanga/inmanga.py` | infraestructura · manga |
+| `src/APIs/manga/leercapitulo/leercapitulo.py` | infraestructura · manga |
+| `src/APIs/manga/mangadex/mangadex.py` | infraestructura · manga |
+| `src/APIs/manga/manhwaweb/manhwaweb.py` | infraestructura · manga |
+| `src/APIs/metadata/adult_rules.py` | infraestructura · filtro +18 |
+| `src/APIs/metadata/anilist.py` | infraestructura · puente |
+| `src/APIs/metadata/bridge_rules.py` | infraestructura · puente |
+| `src/APIs/metadata/genre_rules.py` | infraestructura · AniList |
+| `src/APIs/metadata/identity_rules.py` | infraestructura · AniList |
+| `src/APIs/resolvers/base.py` | resolución |
+| `src/APIs/resolvers/jkplayer.py` | resolución |
+| `src/APIs/resolvers/mp4upload.py` | resolución |
+| `src/APIs/resolvers/registry.py` | resolución |
+| `src/APIs/resolvers/zilla.py` | resolución |
+| `src/dataPersistence/animesPersistence.py` | dominio/datos |
+| `src/dataPersistence/chapter_set.py` | dominio/datos |
+| `src/dataPersistence/library_status.py` | dominio/datos |
+| `src/dataPersistence/manga_records.py` | dominio/datos |
+| `src/dataPersistence/mangasPersistence.py` | dominio/datos |
+| `src/dataPersistence/userPersistence.py` | dominio/datos |
+| `src/utils/buttons/utilsButtons.py` | infraestructura |
+| `src/utils/covers.py` | infraestructura |
+| `src/utils/db/sqlite.py` | infraestructura |
+| `src/utils/http_session.py` | infraestructura |
+| `src/utils/site_client.py` | infraestructura |
+| `src/utils/threads.py` | infraestructura |
+| `src/utils/utils.py` | infraestructura |
+| `src/gui/theme.py` | GUI · tokens |
+| `src/gui/components/anime_row.py` | GUI · componente |
+| `src/gui/components/blurred_popup.py` | GUI · componente |
+| `src/gui/components/canvas_board.py` | GUI · componente |
+| `src/gui/components/chapter_end.py` | GUI · componente |
+| `src/gui/components/chapter_list.py` | GUI · componente |
+| `src/gui/components/continue_panel.py` | GUI · componente |
+| `src/gui/components/counterpart_panel.py` | GUI · componente |
+| `src/gui/components/cover_motion.py` | GUI · componente |
+| `src/gui/components/empty_state.py` | GUI · componente |
+| `src/gui/components/episode_row.py` | GUI · componente |
+| `src/gui/components/franchise_cards.py` | GUI · componente |
+| `src/gui/components/genre_chips.py` | GUI · componente |
+| `src/gui/components/manga_reader.py` | GUI · componente |
+| `src/gui/components/media_icons.py` | GUI · componente |
+| `src/gui/components/notice_card.py` | GUI · componente |
+| `src/gui/components/order_menu.py` | GUI · componente |
+| `src/gui/components/page_pipeline.py` | GUI · componente |
+| `src/gui/components/pager.py` | GUI · componente |
+| `src/gui/components/painted_frame.py` | GUI · componente |
+| `src/gui/components/pick_popup.py` | GUI · componente |
+| `src/gui/components/poster_cell.py` | GUI · componente |
+| `src/gui/components/poster_grid.py` | GUI · componente |
+| `src/gui/components/rating_stars.py` | GUI · componente |
+| `src/gui/components/reader_controls.py` | GUI · componente |
+| `src/gui/components/reader_help.py` | GUI · componente |
+| `src/gui/components/recommendations_tab.py` | GUI · componente |
+| `src/gui/components/release_section.py` | GUI · componente |
+| `src/gui/components/resume_card.py` | GUI · componente |
+| `src/gui/components/row_cascade.py` | GUI · componente |
+| `src/gui/components/seen_bar.py` | GUI · componente |
+| `src/gui/components/sheet_flow.py` | GUI · componente |
+| `src/gui/components/sheet_header.py` | GUI · componente |
+| `src/gui/components/sheet_poster.py` | GUI · componente |
+| `src/gui/components/sheet_text.py` | GUI · componente |
+| `src/gui/components/side_panel.py` | GUI · componente |
+| `src/gui/components/sidebar.py` | GUI · componente |
+| `src/gui/components/start_boards.py` | GUI · componente |
+| `src/gui/components/status_buttons.py` | GUI · componente |
+| `src/gui/components/status_pill.py` | GUI · componente |
+| `src/gui/components/tab_bar.py` | GUI · componente |
+| `src/gui/components/text_line.py` | GUI · componente |
+| `src/gui/components/video_player.py` | GUI · componente |
+| `src/gui/components/view_header.py` | GUI · componente |
+| `src/gui/manga/adult_filter.py` | GUI · manga |
+| `src/gui/manga/bridge_sides.py` | GUI · manga |
+| `src/gui/manga/chapter_refresher.py` | GUI · manga |
+| `src/gui/manga/manga_catalog.py` | GUI · manga |
+| `src/gui/manga/manga_home.py` | GUI · manga |
+| `src/gui/manga/manga_hub.py` | GUI · manga |
+| `src/gui/manga/manga_source.py` | GUI · manga |
+| `src/gui/manga/manga_texts.py` | GUI · manga |
+| `src/gui/manga/manga_window.py` | GUI · manga |
+| `src/gui/manga/media_bridge.py` | GUI · manga |
+| `src/gui/manga/reader_host.py` | GUI · manga |
+| `src/gui/manga/reading.py` | GUI · manga |
+| `src/gui/manga/site_list.py` | GUI · manga |
+| `src/gui/manga/work.py` | GUI · manga |
+| `src/gui/manga/work_index.py` | GUI · manga |
+| `src/gui/sidebarButtons/favouriteAnimes/favouriteAnimes.py` | GUI · vista |
+| `src/gui/sidebarButtons/finishedAnimes/finishedAnimes.py` | GUI · vista |
+| `src/gui/sidebarButtons/pendingAnimes/pendingAnimes.py` | GUI · vista |
+| `src/gui/sidebarButtons/recentAnimes/recentAnimes.py` | GUI · vista |
+| `src/gui/sidebarButtons/searchAnimes/searchAnimes.py` | GUI · vista |
+| `src/gui/sidebarButtons/watchingAnimes/watchingAnimes.py` | GUI · vista |
+| `src/gui/animation.py` | GUI |
+| `src/gui/anime_source.py` | GUI |
+| `src/gui/anime_window.py` | GUI |
+| `src/gui/episode_news.py` | GUI |
+| `src/gui/episode_refresher.py` | GUI |
+| `src/gui/franchise_service.py` | GUI |
+| `src/gui/genre_offers.py` | GUI |
+| `src/gui/library_item.py` | GUI |
+| `src/gui/main_window.py` | GUI |
+| `src/gui/media_mode.py` | GUI |
+| `src/gui/media_source.py` | GUI |
+| `src/gui/provider_queue.py` | GUI |
+| `src/gui/start_view.py` | GUI |
+| `src/gui/sheet_history.py` | GUI |
 
 ---
 
@@ -183,7 +180,7 @@ la barra, no.
 > «no se sabe». Detalle en [04 §1b](04-modelo-de-datos.md).
 
 > **`format` y `related` no se persisten** (2026-10-28): viven en memoria la sesión. Ver
-> [04 §1c](04-modelo-de-datos.md). Tampoco `mal_id`, `year` ni `alt_titles`. Versión del módulo: **0.6**.
+> [04 §1c](04-modelo-de-datos.md). Tampoco `mal_id`, `year` ni `alt_titles`.
 
 > ⚠️ **Añadir un proveedor obliga a tocar este fichero**, que antes no hacía falta: un miembro más en
 > `AnimeProviderId`. Sin él, la clase del proveedor **no importa** ([11 §3](11-playbooks.md)).
@@ -209,8 +206,6 @@ Los demás de manga en `APIs/common/` —`manga_models.py`, `manga_rules.py`, `m
 
 **Responsabilidad**: contrato `AnimeProvider` (ABC) y fallback (`AnimeProviderManager`). La identidad, el registro y la
 comparación de títulos están desde el 2026-12-23 en `provider_base.py`, y se siguen llamando igual desde aquí: es herencia.
-
-Versión **0.9**.
 
 ### `AnimeProvider`
 
@@ -308,7 +303,7 @@ por defecto. Una preferencia perdida no puede impedir arrancar la aplicación.
 
 ## `src/APIs/anime/animeav1/animeav1.py` — proveedor **por defecto**
 
-**Responsabilidad**: scraping de `animeav1.com` (SvelteKit). **v0.11**.
+**Responsabilidad**: scraping de `animeav1.com` (SvelteKit).
 **Constantes**: `BASE_URL`, `CATALOG_URL=/catalogo`, `MEDIA_URL=/media`,
 `_SVELTE_PAYLOAD_MARKER = "kit.start(app, element, {"`.
 
@@ -353,7 +348,7 @@ es el de la clase base: la misma ficha, con sus 3 reintentos ([trampa 30](10-inv
 
 ## `src/APIs/anime/jkanime/jkanime.py` — segundo del fallback *(nuevo el 2026-08-06)*
 
-**Responsabilidad**: scraping de `jkanime.net` (Laravel). **v0.7**.
+**Responsabilidad**: scraping de `jkanime.net` (Laravel).
 **Constantes**: `BASE_URL`, `SEARCH_URL=/buscar`, `DIRECTORY_URL=/directorio`,
 `EPISODES_AJAX_URL=/ajax/episodes`, `SEARCH_MAX_RESULTS=30`,
 `_GENRE_TRANSLATIONS` (10 excepciones), `_DEMOGRAPHICS` (las cinco que se cruzan con un género), `_ORDER_TRANSLATIONS`.
@@ -422,7 +417,7 @@ fallback ([09 §3d](09-verificacion-y-pruebas.md)).
 El usuario confirma que el sitio está **caído / en desuso**; no se invierte más
 esfuerzo en diagnosticarlo.
 
-**v0.6**. `_SITE_ORDERS` traduce los dos órdenes que aquí se llaman de otra forma. Sin relaciones: su `related` queda en
+`_SITE_ORDERS` traduce los dos órdenes que aquí se llaman de otra forma. Sin relaciones: su `related` queda en
 `None` y la ficha no enseña la pestaña de temporadas.
 
 > ✅ **Asimetría real de pósters**: `get_recent_animes` y `get_anime_info` **prefijan**
@@ -796,7 +791,6 @@ siendo de ese proveedor.
 **Rol**: recorre en segundo plano la **línea principal** de una franquicia (precuela ← anime →
 secuela, salto a salto) y completa el **formato** de los relacionados, con una caché de páginas de
 sesión. Sin interfaz: lo usa la ficha al abrir sus pestañas ([03 §15](03-flujos-de-ejecucion.md)).
-Versión **0.3**.
 
 **API pública** (`FranchiseService`, una instancia en `MainWindow.franchise_service`, creada justo
 detrás de `episode_refresher`):
@@ -834,7 +828,7 @@ lo que llegue tarde.
 `last_search_instance`, `images_path`, `animes_persistence`, `anime_provider_mgr`,
 **`user_persistence`**, `sidebar_frame`, `content_frame`, `player_frame`, `episode_news`, `episode_refresher`,
 `franchise_service`, `anilist` (el cliente de AniList, uno para los dos medios), `recommended_order`,
-`is_waiting_for_recent_animes` y `start_view`. Versión **0.19**.
+`is_waiting_for_recent_animes` y `start_view`.
 
 **Las páginas de las vistas** *(2026-10-28, B13)*:
 
@@ -895,7 +889,7 @@ contenido de `content_frame`.
 (cómo se llama cada estado de cara al usuario), `EPISODES_SHOWN = 25`, `FOCUS_DELAY_MS = 50` /
 `FOCUS_SCROLL_MARGIN = 24` (la apertura por un episodio), `RECOMMENDATION_ORDERS` y las claves de pestaña `TAB_EPISODES` / `TAB_RELATIONS` / `TAB_RECOMMENDATIONS`.
 
-Versión **0.27**. Sigue siendo el módulo más grande, aunque la 0.6.0 le sacó nueve piezas —cabecera,
+Sigue siendo el módulo más grande, aunque la 0.6.0 le sacó nueve piezas —cabecera,
 carátula, textos, géneros, estados, barra de vistos, «Te puede interesar», historial y reparto— a `gui/components/` y
 `gui/sheet_history.py`, que comparte con la ficha de manga.
 

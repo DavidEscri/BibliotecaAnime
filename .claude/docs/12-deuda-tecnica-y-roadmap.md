@@ -21,7 +21,7 @@ que git no cuenta:
 - ⚠️ Los tags `v0.1.0` y `v0.2.0` apuntaban a commits distintos en local y en GitHub el 2026-08-18, y `git fetch` no
   reescribe los que ya existen. Cuál manda lo decide **el usuario**.
 - ✅ El 2026-07-30, 3 de las 25 filas tenían la sinopsis con mojibake de antes del arreglo de A5 y se volvieron a
-  descargar. La copia previa, en `resources/DB/backups/DB_Animes_20260730_013507.db`.
+  descargar.
 
 ---
 

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fecha** | 2026-12-27 |
-| **Cubre** | los 118 módulos con contenido de `src/` |
+| **Cubre** | los módulos con contenido de `src/` |
 | **Última revisión** | 2026-12-27: contrastado con el código |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -15,7 +15,7 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ## 1. Cabecera de módulo — **obligatoria**
 
-✅ Presente en los 118 módulos con contenido, y los 118 con su nombre bien puesto en `__module__` (2026-12-27). Plantilla copiable:
+✅ Presente en todos los módulos con contenido, y todos con su nombre bien puesto en `__module__` (2026-12-27). Plantilla copiable:
 
 ```python
 __author__ = "Jose David Escribano Orts"
