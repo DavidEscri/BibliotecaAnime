@@ -46,6 +46,7 @@ gui/
 │   ├── sheet_*.py, status_buttons.py, seen_bar.py, recommendations_tab.py, counterpart_panel.py
 │   │                        las piezas de una ficha: las usan la del anime y la del manga (0.6.0, §8)
 │   ├── media_icons.py, notice_card.py, blurred_popup.py, pick_popup.py       comunes (0.6.0)
+│   ├── sidebar_foot.py, settings_popup.py, window_cover.py                   el pie de la barra, los ajustes y el fundido del tema
 │   └── continue_panel, release_section, chapter_list, page_pipeline, manga_reader, reader_*, chapter_end
 │                            solo del manga ([14](14-manga.md))
 ├── library_item.py          LibraryItem — una obra guardada, lista para pintar (0.6.0)
@@ -183,7 +184,8 @@ llegó a dejar la pantalla de carga puesta para siempre.
 ## 3. `Sidebar` — la barra lateral
 
 Sustituye a los seis `CTkButton` que se pintaban solos. Contiene cabecera con el botón de plegado,
-los siete destinos —«Inicio» y las seis vistas—, el bloque de proveedor (desplegable + pin) y el de apariencia.
+los siete destinos —«Inicio» y las seis vistas—, el bloque de proveedor (desplegable + pin) y el pie (`SidebarFoot`): «Ajustes» y el sol o la
+luna, en fila con la barra desplegada y en columna con ella plegada.
 
 **Dos anchos**: 224 px desplegada, 84 px plegada (`Metrics.SIDEBAR_W` /
 `SIDEBAR_COLLAPSED_W`). El estado se **persiste** en `DB_user.db` (`sidebar_collapsed`, ver
@@ -758,11 +760,21 @@ servidor está en §12.
 
 ## 9. Temas claro/oscuro
 
-`change_appearance_mode_event()` es **una línea**: `ctk.set_appearance_mode(...)`. Antes había que
-recorrer los hijos de la barra reconfigurando fondo, hover, color de texto e icono uno a uno, porque
-los botones se habían construido con literales.
+**Cómo se cambia** (2026-12-27): con el sol o la luna del pie de la barra, que pasa del claro al oscuro, o en «Ajustes», que
+además tiene «Sistema». Lo elegido se guarda (`appearance`) y se pone **antes de crear la ventana**, así que no nace con otro.
+Sin nada guardado, el de Windows, y si Windows cambia con la aplicación abierta, ella también.
 
-Reglas que hay que respetar para que siga siendo una línea:
+**El fundido**: `change_appearance_mode_event()` tapa la ventana con su propia foto (`WindowCover`), cambia el tema debajo y
+desvanece la tapa. Va en una ventana aparte porque Tk solo da transparencia a una entera. ✅ Con todas las vistas de los dos
+medios abiertas, unos 300 ms del clic al primer fotograma —la foto y los ~360 widgets— y después 60 por segundo.
+
+- 🔴 **`MainWindow` sustituye `_windows_set_titlebar_color()`** de CustomTkinter, que esconde la ventana y la vuelve a enseñar
+  para que cambie la barra de título: con eso no hay fundido. En Windows 11 basta con cambiar el atributo ✅. En Windows 10 se
+  deja el suyo, y parpadea como siempre ⚠️ (sin probar: no hay equipo).
+- 🔴 `BlurredPopup` lleva de fondo una foto y no sigue al tema: con «Ajustes» abiertos hay que **volver a abrirlos**, y antes
+  pedir a Windows que repinte ([trampa 47](10-invariantes-y-trampas.md)). Lo hace `__refresh_settings()`.
+
+Que CustomTkinter lo repinte todo solo depende de estas reglas:
 
 1. **Ningún color literal fuera de `theme.py`.** Si hace falta uno que no está, se añade el token.
 2. **Texto sobre `ACCENT` va con `ACCENT_INK`** (blanco en claro, casi negro en oscuro); texto sobre

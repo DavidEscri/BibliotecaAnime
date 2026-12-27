@@ -1091,7 +1091,9 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de ocho.
 - [ ] Marcar un estado desde la ficha **mueve el contador en el acto**
       ([trampa 18](10-invariantes-y-trampas.md)).
 - [ ] Plegar (««»): la barra baja a 84 px, quedan los iconos a 48 × 48 y el contador pasa a globo
-      arriba a la derecha. El pie pierde las etiquetas y el desplegable de apariencia.
+      arriba a la derecha. El pie pierde las etiquetas; el pin, «Ajustes» y el sol o la luna quedan en columna.
+- [ ] El sol o la luna cambia el tema con un fundido, sin que la ventana parpadee, y se recuerda al volver a abrir.
+- [ ] «Ajustes»: elegir otro tema cambia también el fondo difuminado; Escape, la ✕ y pulsar fuera la cierran.
 - [ ] Desplegar la devuelve exactamente a como estaba.
 - [ ] El **pin** sale azul si el proveedor que usas es tu predeterminado, gris si te has desviado.
 

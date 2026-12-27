@@ -321,6 +321,9 @@ class Metrics:
     NAV_COLLAPSED_ICON: int = 20
     NAV_BADGE: int = 15
 
+    #: Lado de los botones del pie de la barra.
+    FOOT_BUTTON: int = 36
+
     #: Cabecera de vista y márgenes del contenido.
     VIEW_HEADER_H: int = 80
     CONTENT_PAD_X: int = 28
@@ -419,6 +422,8 @@ class Metrics:
     READER_END_W: Tuple[int, int] = (480, 660)
     #: Ancho de la ayuda de las teclas.
     READER_HELP_W: int = 760
+    #: Y el de los ajustes.
+    SETTINGS_W: int = 560
     #: Alto del aviso de una página que no ha llegado, y su botón.
     READER_NOTICE_H: int = 330
     READER_NOTICE_BUTTON: Tuple[int, int] = (150, 38)

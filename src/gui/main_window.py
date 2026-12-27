@@ -1,12 +1,13 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui"
 __module__ = "main_window.py"
-__version__ = "0.19"
+__version__ = "0.20"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import copy
 import ctypes
 import os
+import sys
 import threading
 import time
 import tkinter
@@ -33,12 +34,15 @@ from gui.sidebarButtons.recentAnimes.recentAnimes import RecentAnimeButton
 from gui.sidebarButtons.searchAnimes.searchAnimes import SearchButton
 from gui.sidebarButtons.watchingAnimes.watchingAnimes import WatchingAnimeButton
 from gui.anime_source import AnimeCatalogSource, AnimeLibrarySource
+from gui.components.blurred_popup import repaint
 from gui.components.counterpart_panel import CounterpartPanel, PanelActions, PanelState, PanelStatus
 from gui.components.empty_state import EmptyState
 from gui.components.media_icons import manga_nav_icon
+from gui.components.settings_popup import SettingsPopup
 from gui.components.sheet_header import SheetHeader
 from gui.components.sidebar import Sidebar
 from gui.components.view_header import ViewHeader
+from gui.components.window_cover import WindowCover
 from gui.episode_news import EpisodeNews
 from gui.episode_refresher import EpisodeRefresher
 from gui.franchise_service import FranchiseService
@@ -103,12 +107,23 @@ class MainWindow(ctk.CTk):
     HOME_REQUEST_DELAY_MS = 60
     #: Veces que insiste el hilo de arranque en entregar lo leído. Cada una espera hasta 1 s a que empiece el bucle de Tk.
     STARTUP_ATTEMPTS = 30
+    #: Lo que se deja a Tk para dibujar lo que Windows le ha pedido repintar, antes de retratar la ventana.
+    REPAINT_MS = 20
+    #: Desde aquí Windows repinta la barra de título en cuanto se le cambia el tono.
+    WINDOWS_11_BUILD = 22000
 
     #: True mientras falte mostrar por primera vez una ventana que no cabe a su
     #: tamaño de diseño. De clase, porque CTk puede llamar a deiconify() al construirse.
     __start_maximized: bool = False
+    #: Los ajustes, si están abiertos. De clase por lo mismo: el tema puede cambiar al construirse.
+    __settings: Optional[SettingsPopup] = None
 
     def __init__(self):
+        self.user_persistence: UserPersistence = UserPersistenceSingleton()
+        self.user_persistence.start()
+        #: Tema elegido: "system", "light" o "dark". Se pone antes de crear la ventana, para que nazca con él.
+        self.__theme: str = self.user_persistence.get_appearance()
+        ctk.set_appearance_mode(self.__theme)
         super().__init__()
         self.__config_main_window()
         self.__config_main_frames()
@@ -120,11 +135,6 @@ class MainWindow(ctk.CTk):
         self.anime_provider_mgr.register(JKAnimeSingleton())
         self.anime_provider_mgr.register(AnimeFLVSingleton())
 
-        # Se leen aquí, de forma síncrona (SQLite local, no red), porque el
-        # desplegable de proveedor y el predeterminado deben estar listos antes
-        # de la primera llamada a get_recent_animes().
-        self.user_persistence: UserPersistence = UserPersistenceSingleton()
-        self.user_persistence.start()
         # Proveedor fijado con el pin. None = sin preferencia guardada, en cuyo
         # caso manda el predeterminado del registro.
         self.__pinned_provider_id: AnimeProviderId | None = None
@@ -158,7 +168,9 @@ class MainWindow(ctk.CTk):
         self.__is_anime_home_pending: bool = False
         #: True si los estrenos de anime aún no han llegado: se piden con «Inicio» ya a la vista.
         self.is_waiting_for_recent_animes: bool = False
-        self.__saving_mode_lock = threading.Lock()
+        self.__saving_lock = threading.Lock()
+        #: Quién tenía el teclado al abrir los ajustes, para devolvérselo.
+        self.__focus_before_settings: Optional[tkinter.Misc] = None
         #: Sube con cada gesto que lleva a otro sitio: una ficha que llega con un número viejo ya no se quiere.
         self.__navigation: int = 0
         #: La ficha que se está esperando, para no pedirla otra vez si se insiste en ella.
@@ -615,7 +627,6 @@ class MainWindow(ctk.CTk):
             context = self.__waiting_manga_context()
         self.sidebar_frame = Sidebar(self, context, on_media=self.set_mode if MANGA_ENABLED else None)
         self.sidebar_frame.refresh_pin_button()
-        ctk.set_appearance_mode("System")
 
     def refresh_sidebar_counts(self) -> None:
         """Repinta los contadores de la barra lateral.
@@ -748,7 +759,7 @@ class MainWindow(ctk.CTk):
         """Guarda el medio en uso, en un hilo: en un disco mecánico son más de 100 ms."""
         def _save() -> None:
             # Se lee dentro del cerrojo: tras dos cambios seguidos, los dos hilos guardan el último.
-            with self.__saving_mode_lock:
+            with self.__saving_lock:
                 self.user_persistence.set_last_media_mode(self.__media.value)
 
         # Sin daemon: cerrar justo después de cambiar no puede dejarlo a medias.
@@ -1127,9 +1138,110 @@ class MainWindow(ctk.CTk):
             self.__recent_animes_button.show_frame()
         start_thread(self.__preload_recent_animes_info, generation)
 
-    def change_appearance_mode_event(self, new_appearance_mode):
-        """Cambia el tema claro/oscuro; CustomTkinter repinta todos los widgets."""
-        ctk.set_appearance_mode(new_appearance_mode)
+    # ------------------------------------------------------------------
+    # Tema y ajustes
+    # ------------------------------------------------------------------
+    def change_appearance_mode_event(self, new_appearance_mode: str) -> None:
+        """Cambia de tema con un fundido y lo guarda. CustomTkinter repinta todos los widgets.
+
+        :param new_appearance_mode: "system", "light" o "dark".
+        """
+        self.__theme = new_appearance_mode.lower()
+        cover = WindowCover.over(self) if self.__is_dark(self.__theme) != self.__is_dark() else None
+        ctk.set_appearance_mode(self.__theme)
+        # Con el del sistema, CustomTkinter lo mira por su cuenta un poco después: así cambia ya, debajo de la tapa.
+        ctk.AppearanceModeTracker.init_appearance_mode()
+        self.__save_theme()
+
+        def _uncover() -> None:
+            if cover is not None:
+                self.update_idletasks()
+                cover.fade_out()
+
+        self.__refresh_settings(_uncover)
+
+    def toggle_theme(self) -> None:
+        """Pasa del tema claro al oscuro, o al revés. Deja de seguir al de Windows."""
+        self.change_appearance_mode_event("light" if self.__is_dark() else "dark")
+
+    @staticmethod
+    def __is_dark(theme: Optional[str] = None) -> bool:
+        """:return: Si se ve oscuro un tema o, sin decir cuál, lo que hay ahora."""
+        if theme == "system":
+            return ctk.AppearanceModeTracker.detect_appearance_mode() == 1
+        return (theme or ctk.get_appearance_mode()).lower() == "dark"
+
+    def __save_theme(self) -> None:
+        """Guarda el tema en un hilo, como el medio en uso."""
+        def _save() -> None:
+            with self.__saving_lock:
+                self.user_persistence.set_appearance(self.__theme)
+
+        start_thread(_save, daemon=False)
+
+    def _set_appearance_mode(self, mode_string: str) -> None:
+        super()._set_appearance_mode(mode_string)
+        if self.__settings is not None:
+            # Lo ha podido cambiar Windows. Después de los demás widgets, a los que aún no les ha llegado.
+            self.after(0, self.__refresh_settings)
+
+    def _windows_set_titlebar_color(self, color_mode: str) -> None:
+        """Cambia el tono de la barra de título sin esconder la ventana, que es como lo hace CustomTkinter.
+
+        Antes de Windows 11 puede no repintarse hasta que la ventana se vuelve a mostrar: ahí se deja como lo hace él.
+        """
+        if not self._window_exists or sys.getwindowsversion().build < self.WINDOWS_11_BUILD:
+            super()._windows_set_titlebar_color(color_mode)
+            return
+        # 20 = DWMWA_USE_IMMERSIVE_DARK_MODE.
+        is_dark = ctypes.c_int(color_mode.lower() == "dark")
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(int(self.wm_frame(), 16)), 20, ctypes.byref(is_dark), ctypes.sizeof(is_dark))
+
+    def open_settings(self) -> None:
+        """Abre los ajustes encima de lo que haya. Sin efecto si ya lo están."""
+        if self.__settings is not None:
+            return
+        self.__focus_before_settings = self.focus_get()
+        self.__show_settings()
+
+    def close_settings(self) -> None:
+        """Cierra los ajustes y devuelve el teclado a quien lo tenía."""
+        if self.__settings is None:
+            return
+        self.__settings.destroy()
+        self.__settings = None
+        before, self.__focus_before_settings = self.__focus_before_settings, None
+        (before if before is not None and before.winfo_exists() else self).focus_set()
+
+    def __show_settings(self) -> None:
+        accent = MANGA_ACCENT if self.__media is MediaType.MANGA else ANIME_ACCENT
+        self.__settings = SettingsPopup(self, self.__theme, accent, self.change_appearance_mode_event, self.close_settings)
+
+    def __refresh_settings(self, on_ready: Optional[Callable[[], None]] = None) -> None:
+        """Pone al día los ajustes, si están abiertos. Con otro tono se abren otra vez: llevan de fondo una foto.
+
+        :param on_ready: Se llama cuando ya están, o en el acto si no hay nada que esperar.
+        """
+        def _is_stale() -> bool:
+            return self.__settings is not None and self.__settings.tone != int(self.__is_dark())
+
+        def _reopen() -> None:
+            if _is_stale():
+                self.__settings.destroy()
+                self.__show_settings()
+            if on_ready is not None:
+                on_ready()
+
+        if _is_stale():
+            # Sin la tarjeta delante, para que la foto salga entera con el tema nuevo.
+            self.__settings.place_forget()
+            repaint(self)
+            self.after(self.REPAINT_MS, _reopen)
+            return
+        if self.__settings is not None:
+            self.__settings.show_theme(self.__theme)
+        if on_ready is not None:
+            on_ready()
 
     # ------------------------------------------------------------------
     # Arranque

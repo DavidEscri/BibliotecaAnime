@@ -23,7 +23,7 @@ Dos piezas sostienen todo lo demás:
   ni hereda del padre — sale del gris por defecto de CustomTkinter, que no es de `Theme`. No hay
   literal que buscar, porque el problema es la **ausencia** de uno. Le pasaba a la pantalla de carga
   hasta el 2026-08-31 ([regla R7](10-invariantes-y-trampas.md)).
-- **`gui/components/`** — **43** piezas compartidas (inventario en [`docs/02`](02-mapa-de-modulos.md)): `Sidebar`, `ViewHeader`, `PosterGrid`, `Pager`,
+- **`gui/components/`** — **46** piezas compartidas (inventario en [`docs/02`](02-mapa-de-modulos.md)): `Sidebar`, `ViewHeader`, `PosterGrid`, `Pager`,
   `AnimeRow`, `SidePanel`, `ResumeBand`, `RatingStars`, `StatusPill`, `GenreChips`, `EmptyState`,
   desde el 2026-09-24 **`VideoPlayer`** (`video_player.py`, ver *El reproductor acoplado* más abajo),
   desde el 2026-10-21 **`OrderMenu`**, el desplegable de orden de tres vistas, y desde la 0.5.0

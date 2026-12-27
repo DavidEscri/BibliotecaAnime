@@ -24,6 +24,7 @@ SLIDE_MS = 200
 BAR_MS = 380
 FADE_MS = 220
 ZOOM_MS = 180
+THEME_MS = 260
 #: Entre un interruptor y el siguiente al mover varios de golpe, y lo que tarda como mucho en empezar el último.
 CASCADE_MS = 22
 CASCADE_MAX_MS = 300

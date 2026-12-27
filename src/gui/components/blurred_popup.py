@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "blurred_popup.py"
-__version__ = "0.3"
+__version__ = "0.4"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Una tarjeta que flota sobre la ventana, con lo de detrás difuminado.
@@ -40,7 +40,7 @@ _SHADOW_ALPHA = 110
 _SUPERSAMPLE = 2
 
 
-def _photograph(window: tkinter.Misc) -> Optional[Image.Image]:
+def photograph(window: tkinter.Misc) -> Optional[Image.Image]:
     """:return: Lo que enseña ahora la ventana, sin su marco, aunque otra la tape; None si Windows no la da."""
     user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
     for function in (user32.GetWindowDC, gdi32.CreateCompatibleDC, gdi32.CreateCompatibleBitmap, gdi32.SelectObject):
@@ -67,6 +67,13 @@ def _photograph(window: tkinter.Misc) -> Optional[Image.Image]:
         gdi32.DeleteObject(bitmap)
         gdi32.DeleteDC(memory)
         user32.ReleaseDC(handle, source)
+
+
+def repaint(window: tkinter.Misc) -> None:
+    """Hace que Windows repinte ya una ventana entera, con lo que tenía tapado: por su cuenta no lo hace, y saldría viejo en la foto."""
+    window.update_idletasks()
+    # 0x181 = RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW.
+    ctypes.windll.user32.RedrawWindow(wintypes.HWND(int(window.wm_frame(), 16)), None, None, 0x181)
 
 
 class CardPen:
@@ -168,6 +175,11 @@ class BlurredPopup(tkinter.Canvas):
         self.bind("<Motion>", lambda event: self.configure(cursor="hand2" if self.__hot_at(event) else ""))
         self.place(relx=0, rely=0, relwidth=1, relheight=1)
 
+    @property
+    def tone(self) -> int:
+        """:return: 0 si se pintó con el tema claro y 1 si con el oscuro. No lo sigue: si cambia, hay que abrir otra."""
+        return self.__tone
+
     def redraw(self) -> None:
         """Vuelve a dibujar la tarjeta porque ha cambiado lo que cuenta."""
         size, self.__painted_size = self.__painted_size, (0, 0)
@@ -189,7 +201,7 @@ class BlurredPopup(tkinter.Canvas):
     def __blur(self, window: tkinter.Misc) -> Image.Image:
         """:return: La foto de la ventana, pequeña y difuminada, con un velo del color del tema."""
         try:
-            photo = _photograph(window)
+            photo = photograph(window)
         except Exception as exc:
             print(f"No se pudo retratar la ventana para difuminarla: {exc}")
             photo = None

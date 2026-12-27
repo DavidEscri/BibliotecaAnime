@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "DataPersistence"
 __module__ = "userPersistence.py"
-__version__ = "0.6"
+__version__ = "0.7"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 import json
@@ -75,6 +75,8 @@ class UserSettingKey(Enum):
     #: Hasta qué episodio se conocía cada anime que se sigue, la última vez que se abrió su
     #: ficha: un objeto JSON de anime_id a número. Lo que pase de ahí es nuevo.
     SEEN_ANIME_EPISODES = "seen_anime_episodes"
+    #: Tema elegido: "system", "light" o "dark".
+    APPEARANCE = "appearance"
 
 
 # ---------------------------------------------------------------------------
@@ -124,9 +126,10 @@ class UserPersistence(ServiceDB):
     PENDING_ORDER_TITLE    = "title"
     PENDING_ORDERS = (PENDING_ORDER_SHORTEST, PENDING_ORDER_LONGEST, PENDING_ORDER_TITLE)
 
-    #: Valores admitidos para LAST_MEDIA_MODE y READER_MODE; el primero es el de fábrica.
+    #: Valores admitidos para LAST_MEDIA_MODE, READER_MODE y APPEARANCE; el primero es el de fábrica.
     MEDIA_MODES  = ("anime", "manga")
     READER_MODES = ("strip", "paged", "double")
+    APPEARANCES  = ("system", "light", "dark")
 
     #: Cuántas obras recuerda LAST_OPENED_MEDIA entre los dos medios.
     MAX_LAST_OPENED = 12
@@ -378,6 +381,13 @@ class UserPersistence(ServiceDB):
     def set_default_manga_provider_id(self, provider_id: Optional[str]) -> bool:
         """:param provider_id: Proveedor que se fija; None lo desfija."""
         return self.set_setting(UserSettingKey.DEFAULT_MANGA_PROVIDER, provider_id)
+
+    def get_appearance(self) -> str:
+        """:return: Uno de APPEARANCES; por defecto, el de Windows."""
+        return self.__get_choice(UserSettingKey.APPEARANCE, self.APPEARANCES)
+
+    def set_appearance(self, appearance: str) -> bool:
+        return self.__set_choice(UserSettingKey.APPEARANCE, self.APPEARANCES, appearance)
 
     def get_last_media_mode(self) -> str:
         """:return: "anime" o "manga"; "anime" si no hay nada guardado."""

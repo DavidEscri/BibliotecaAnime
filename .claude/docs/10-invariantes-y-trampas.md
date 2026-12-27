@@ -933,6 +933,12 @@ comparar con la última tecla sin soltar y no atender la misma orden en 0,6 s (`
 **Síntoma**: una clase que hereda de él y llama así a lo suyo pierde el fondo o revienta al redibujarse, lejos de donde está el
 error. **Invariante**: otros nombres para lo propio; en `CanvasBoard` son `_board` y `_paint`.
 
+### 47. Lo que tapaba un widget no se repinta para la foto si no se pide 🔴 ✅
+
+Al quitar un widget que cubre la ventana, `PrintWindow` sigue dando lo de antes en ese sitio, y esperar no lo arregla: igual a
+los 750 ms. **Síntoma**: el fondo difuminado de «Ajustes» sale con el tema viejo, o con la tarjeta anterior mezclada.
+**Invariante**: `repaint()` (`blurred_popup.py`) antes de `photograph()` si se acaba de quitar algo o de cambiar de tema.
+
 ---
 
 ## Reglas que sostienen arreglos
