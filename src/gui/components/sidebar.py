@@ -264,7 +264,7 @@ class Sidebar(ctk.CTkFrame):
             _NavItem(self, key, context, on_click=self.__on_item_click) for key in context.destinations
         ]
         self.__build_provider_block()
-        self.__foot = SidebarFoot(self, main_window.open_settings, main_window.toggle_theme)
+        self.__foot = SidebarFoot(self, main_window.open_settings, main_window.toggle_theme, main_window.hide_adults)
 
         self.__apply_collapsed_layout()
         self.refresh_counts()
@@ -602,6 +602,10 @@ class Sidebar(ctk.CTkFrame):
             variants: Tuple[Image.Image, Image.Image] = (_tint("light", accent.base[0]), _tint("dark", accent.base[1]))
             self.__tinted_pins[accent] = ctk.CTkImage(*variants, size=(20, 20))
         return self.__tinted_pins[accent]
+
+    def set_adults(self, shown: bool) -> None:
+        """Pone o quita la señal «+18» del pie."""
+        self.__foot.set_adults(shown)
 
     def set_provider_name(self, provider_name: str) -> None:
         """Pone el desplegable en un proveedor concreto, sin disparar su comando."""

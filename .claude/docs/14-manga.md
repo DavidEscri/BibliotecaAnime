@@ -58,7 +58,7 @@ de un capítulo es su número normalizado (§1.5); una *tira*, un capítulo que 
 ### 1.2 · Reglas de todo proveedor
 
 1. 🔴 **Falla lanzando.** `[]` solo significa que el sitio contestó y no hay. Si el HTML no tiene la forma esperada, `SiteError("parse", …)`: es lo que evita la [trampa 9](10-invariantes-y-trampas.md).
-2. 🔴 **Quita lo que es para adultos**, en listados y en ficha. 🔴 **Solo cuenta lo que el sitio marca como +18** (decisión del usuario, 2026-12-23): un género de `ADULT_GENRES` o un «+18» en el título. `mature`, `smut` o `ecchi` no cuentan **por sí solos**: si además lo dice AniList, la aplicación la aparta de los listados (§1.11).
+2. 🔴 **Quita lo que es para adultos**, en listados y en ficha, salvo que `includes_adults` diga lo contrario: entonces lo da marcado con `is_adult` (§1.12). 🔴 **Solo cuenta lo que el sitio marca como +18** (decisión del usuario, 2026-12-23): un género de `ADULT_GENRES` o un «+18» en el título. `mature`, `smut` o `ecchi` no cuentan **por sí solos**: si además lo dice AniList, la aplicación la aparta de los listados (§1.11).
 3. 🔴 **Solo capítulos en español.**
 4. Sin red al importar ni al construirse. Toda petición pasa por su `SiteClient`.
 5. Cabeceras: las de ese sitio y ninguna más ([05 §9](05-proveedores-y-scraping.md)).
@@ -95,9 +95,11 @@ de un capítulo es su número normalizado (§1.5); una *tira*, un capítulo que 
 🔴 **Las tarjetas de sus listados no dicen si una obra es para adultos**: solo se sabe en su ficha. Preguntar por cada una serían 90 peticiones, así que `prepare()` recorre sus catálogos de adultos y guarda los ids.
 
 - ✅ 369 obras en 15 peticiones (unos 18 s con 1 s entre ellas): `adult`, `hentai`, `lolicon` y `shotacon`. Vale 7 días.
-- El primer listado espera a tenerla. Una vieja se sigue usando hasta que alguien llame a `prepare()`.
+- El primer listado espera a tenerla. Una vieja se sigue usando mientras `keep_up()` la renueva.
 - `export_state()` y `restore_state()` la conservan entre sesiones, en `PROVIDER_STATE` (§3.2).
 - Si sale vacía, **falla**: es preferible quedarse sin portada a enseñarlas.
+- **Dos métodos**: `prepare()` pide lo imprescindible antes de pintar, y `keep_up()`, lo que puede llegar después o se ha quedado viejo, por partes. `is_ready()` dice si falta lo primero.
+- **Si se enseña lo que es para adultos, lo imprescindible es otra cosa**: solo qué no se puede ver nunca. ✅ Son 6 peticiones y unos 6 s: los dos géneros, y `adult` y `hentai` cruzados con los dos temas, que el sitio sabe filtrar a la vez. Da las mismas 33 obras que recorrer los catálogos enteros (31 peticiones, 35 s). Cuáles de las demás son +18 solo hace falta para marcarlas, y llega con la portada ya pintada.
 - `mature` y `smut` no cuentan: el primero lo llevan Berserk y 20th Century Boys; el segundo, romances corrientes.
 - Lo que el sitio no marca **se enseña**, aunque el título haga sospechar, salvo lo que averigüe §1.11.
 - 🔴 **`loli` no está en `ADULT_GENRES`, y no hay que añadirlo sin más.** ✅ En LeerCapitulo es un **tema** con 258 obras, y lo llevan *A Certain Magical Index*, *Bakemonogatari* o *Darwin's Game*: sus fichas dejarían de abrirse. *Immoral Guild* lo lleva junto a `adult`, y con eso ya se quita.
@@ -171,7 +173,7 @@ hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar 
 1. Su miembro en `MangaProviderId`, en el puesto en que se prefiere. El `value` no se cambia nunca.
 2. `APIs/manga/<sitio>/<sitio>.py`, con los tres métodos obligatorios y su `SiteClient`. `chapters` va en la ficha solo si llega en la misma petición; si no, `get_chapters()`.
 3. `CAPABILITIES`: `LATEST` lo pone en el desplegable, `GENRES` en la búsqueda por género, `FORMATS` saca el desplegable de «Te puede interesar», `VOLUMES` y `PAGE_SIZES` son de §5.4 y §2b.6. Con `GENRES`, también `can_combine()`.
-4. Lo que no sea de fiar: `DECLARES_STATUS`, `DATES_ARE_REAL`, `HOSTS_ITS_IMAGES`, `CLEAN_WEBSITE`, `LARGE_CATALOGUE`.
+4. `SEPARATES_ADULTS`, **solo si distingue lo que no se enseña nunca** (§1.12). Lo que no sea de fiar: `DECLARES_STATUS`, `DATES_ARE_REAL`, `HOSTS_ITS_IMAGES`, `CLEAN_WEBSITE`, `LARGE_CATALOGUE`.
 5. Una línea en `MangaHub.__init__` y otra en `hiddenimports`.
 6. Probarlo con `arnes/proveedores2.py` (`guardado`, `fallos`, `pares` y `red`), y **mirar los títulos y las páginas**: los dos fallos de identidad que ha habido salieron así.
 
@@ -193,9 +195,34 @@ hilos por búsqueda, la aplicación se congelaba 2 de cada 5 veces tras cambiar 
 - ✅ **Lo que cuesta la primera vez**: lo coreano de la portada desaparece a los 40 s y lo japonés, a los 2 min. El resto va a unas 17 obras por minuto: ⚠️ calculado, unas 2 h con la aplicación abierta, que se reparten entre sesiones, y unas 900 fichas de LeerCapitulo.
 - Se guarda en `PROVIDER_STATE` cada 10 respuestas y al cerrar, también el «no está». Eso solo se vuelve a preguntar a los 30 días, y si se tiene delante.
 - Tres fallos seguidos lo paran 10 minutos. Mientras, todo se enseña.
-- 🔴 **Se filtra al pintar, nunca en el proveedor ni en `MangaCatalog`**: `Feed` viene entera, porque el refresco de la biblioteca deduce de ella qué no ha cambiado, y `find_in_site()` tiene que encontrar una guardada que cambie de id. Por eso tampoco lanza `AdultContentError`: **una guardada se abre, se refresca y se lee igual**, aunque no salga en la portada ni en «Buscar».
+- 🔴 **Estas se filtran al pintar, no en el proveedor ni en `MangaCatalog`**: `Feed` viene entera, porque el refresco de la biblioteca deduce de ella qué no ha cambiado, y `find_in_site()` tiene que encontrar una guardada que cambie de id. Por eso no lanza `AdultContentError`: **la que se guardó con ello oculto se abre, se refresca y se lee igual**, aunque no salga en la portada ni en «Buscar».
 - **En los demás sitios** se quita la que `same_work()` da por la misma, y un resultado juntado de varios se quita entero. ⚠️ Una que allí se llame de otra manera se sigue viendo.
 - Se comprueba con `arnes/gui_filtro.py` (sin red), `arnes/filtro_real.py` (con red; deja la lista de lo que quita) e `investigacion/adultos/comprobar_filtro.py` (la regla contra los veredictos).
+
+### 1.12 · Enseñar el contenido para adultos *(2026-12-27)*
+
+Está **oculto por defecto**. Se enseña en «Ajustes» —la primera vez pregunta la edad (`is_of_age`)— y mientras se ve hay una señal «+18» en el pie de la barra, que lo oculta con un clic. La elección se guarda (`shows_adults`).
+
+- 🔴 **Lo que sexualiza a menores no se enseña nunca**, con ningún ajuste: los géneros `lolicon` y `shotacon` (`NEVER_GENRES`), y los temas `loli` y `shota` (`NEVER_THEMES`) en una obra para adultos o, en MangaDex, `erotica`. ✅ En LeerCapitulo son 33 de las 369. Esos temas **solos** no bastan: los llevan obras corrientes (§1.4).
+- 🔴 **Solo dan contenido para adultos los sitios que permiten distinguirlo**: LeerCapitulo y MangaDex (`SEPARATES_ADULTS`). ✅ Mirado el 2026-12-27: ManhwaWeb y AnimeBBG no tienen ninguna etiqueta para ello, HeavenManga tiene `loli` pero no la otra, e InManga no dice nada. Siguen cerrados.
+- **Ocultarlo es inmediato y enseñarlo no.** Con ello oculto ni se pide ni se guarda en memoria; al enseñarlo se vuelve a pedir la portada. Al ocultarlo basta con volver a pintar: ✅ 140 ms con la red de verdad.
+
+- **Que no se note la espera**: se adelanta al encender el interruptor, aunque no se haya entrado nunca en el manga (`MainWindow.set_shows_adults()`), y al abrir la aplicación si ya estaba encendido (`MangaCatalog.prepare_ahead()`). ✅ Con la red de verdad y sin nada aprendido, la portada está a los 9 s sin haber salido del anime, y todo lo demás, a los 57.
+- 🔴 **Ocultarlo antes de saber cuáles son** quita la portada entera de ese sitio y vuelve a prepararla: `hides()` no da por bueno nada de un sitio que no esté listo.
+- 🔴 Una sospechosa confirmada (§1.11) no se enseña hasta saber si se puede. Solo con ello **a la vista**: aplicarlo con ello oculto la quitaría de los listados del proveedor, y una guardada no se volvería a encontrar.
+
+| Pieza | Qué hace |
+|---|---|
+| `MangaProviderManager.set_includes_adults()` | El único sitio que dice qué se pide. `__may_pass()` lo repasa **al llegar** la respuesta: una que venía de camino al ocultarlo no pasa |
+| `MangaInfo.is_adult` · `by_name_only` | Para adultos · `erotica` de MangaDex: se encuentra por su nombre y no sale en listados |
+| `AdultFilter.hides()` | La única puerta al pintar. Suma lo que marca el sitio, lo confirmado por AniList (§1.11) y lo guardado que está oculto |
+| `MANGAS.is_adult` | 🔴 **Solo la lleva lo que se guardó estando a la vista.** Lo guardado con ello oculto no desaparece nunca |
+| `MangaHub.library()` | No devuelve las ocultas: para las vistas, los contadores, «Inicio» y el refresco, no existen. No se borra nada |
+| `MangaHub.set_shows_adults()` · `MainWindow.set_shows_adults()` | Lo cambian en todas partes. La ficha de una de ellas, su lector o una ficha con enlace para volver a ella llevan a «Inicio» |
+
+- **«Buscar» no dice que haya algo oculto**, pero tampoco que ningún sitio lo tenga: «No ha aparecido…».
+- 🔴 Quien guarde títulos de obras fuera de la biblioteca (un historial, un aviso) tiene que poder olvidarlos: `SheetVisit.is_adult` está por eso.
+- Se comprueba con `arnes/gui_adultos.py`: `manga`, `otra` (con `ARNES_SIGUE=1` y la misma salida), `primera`, `prisa` y `anime`.
 
 ---
 
@@ -446,6 +473,7 @@ Columnas de `MANGAS` que no se explican solas:
 | `resume_hidden` | Quitada de «Retomar». Vuelve sola al leer | `set_resume_hidden()` |
 | `volumes` | El tomo de cada capítulo: `{"10": [[48,49]]}`. Se pide una vez por obra, al abrir su ficha, si está en MangaDex. Es parcial | `save_volumes()` |
 | `anilist_status`, `anilist_checked_at` | Si AniList la da por acabada: un voto más del veredicto. Se mira como mucho cada 7 días, al abrir su ficha | `save_anilist_status()` |
+| `is_adult` | Si se guardó con el contenido para adultos a la vista y lo era: se oculta con él (§1.12). `LATEST_SEEN` tiene la misma | `create_work()` |
 
 `[]` es «no tiene» y `NULL`, «no se sabe», como en §1. Un proveedor retirado del código o un JSON roto se ignoran con un aviso: la obra se sigue viendo.
 
@@ -591,7 +619,7 @@ Se recortan a 2:3 y no se amplían: las de LeerCapitulo miden 200 × 300. Un 403
 | Hilo | Cuántos | Vuelve a Tk |
 |---|---|---|
 | Abrir el modo manga | 1, una vez | `after(0, __on_manga_ready)` |
-| Portada | 1 por sitio, como mucho uno a la vez. Después de entregar, `prepare()` si toca | `MangaHub.post()` |
+| Portada | 1 por sitio, como mucho uno a la vez. Después de entregar, y nunca antes, `keep_up()`: el sitio atiende de una en una, y le quitaría el turno | `MangaHub.post()` |
 | Búsqueda | 1 por sitio | Igual, dentro del cerrojo de la búsqueda, para que lleguen en orden |
 | Carátulas | 1 que reparte entre 4 | Igual |
 | Refresco | 1 por sitio (`ProviderQueue`) | `after(0, …)` |

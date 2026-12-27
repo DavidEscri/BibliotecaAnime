@@ -55,6 +55,7 @@ Se cita por el nombre del símbolo, sin número de línea.
 | `src/utils/threads.py` | infraestructura |
 | `src/utils/utils.py` | infraestructura |
 | `src/gui/theme.py` | GUI · tokens |
+| `src/gui/components/adult_sign.py` | GUI · componente |
 | `src/gui/components/anime_row.py` | GUI · componente |
 | `src/gui/components/blurred_popup.py` | GUI · componente |
 | `src/gui/components/canvas_board.py` | GUI · componente |
@@ -98,6 +99,7 @@ Se cita por el nombre del símbolo, sin número de línea.
 | `src/gui/components/status_pill.py` | GUI · componente |
 | `src/gui/components/tab_bar.py` | GUI · componente |
 | `src/gui/components/text_line.py` | GUI · componente |
+| `src/gui/components/toast.py` | GUI · componente |
 | `src/gui/components/video_player.py` | GUI · componente |
 | `src/gui/components/view_header.py` | GUI · componente |
 | `src/gui/components/window_cover.py` | GUI · componente |
@@ -640,7 +642,7 @@ ningún componente. Cómo se usa: [regla R35](10-invariantes-y-trampas.md).
 
 ---
 
-## `src/gui/components/` — las 46 piezas compartidas
+## `src/gui/components/` — las 48 piezas compartidas
 
 Todas viven en `gui/components/` y **ninguna conoce la biblioteca ni los proveedores** (`sidebar.py` sí lee las preferencias): reciben datos
 (`LibraryItem`, no `AnimeRecord`), callbacks y, si van en los dos medios, `accent=` y `media=`. Una vista **compone**; si necesita una variante, se añade un **parámetro**,
@@ -679,8 +681,10 @@ nunca una copia del fichero.
 | `media_icons.py` | iconos por medio, y la carátula de una obra o su relleno: `cover_or_placeholder()`. El relleno es el mismo en los dos medios, con el icono de cada uno | otros 15 componentes, «Inicio», las dos fichas, la fuente de manga y `MainWindow` |
 | `notice_card.py` | «Ha vuelto …», encima de «Leyendo» | «Viendo» / «Leyendo» |
 | `blurred_popup.py` · `pick_popup.py` · `reader_help.py` | una tarjeta sobre la ventana difuminada, y dos usos suyos | manga |
-| `settings_popup.py` | `SettingsPopup`: los ajustes, otra tarjeta como esas. Hoy, solo el tema | `MainWindow` |
-| `sidebar_foot.py` | `SidebarFoot`: «Ajustes» y el sol o la luna, que sigue al tema lo cambie quien lo cambie | `sidebar.py` |
+| `settings_popup.py` | `SettingsPopup`: los ajustes, otra tarjeta como esas. El tema y el contenido para adultos | `MainWindow` |
+| `adult_sign.py` | `draw_adult_sign()`: la señal «+18», entera, tachada o a medias | `sidebar_foot.py`, `settings_popup.py` |
+| `toast.py` | `Toast`: un aviso al pie de la ventana, que puede ofrecer algo. El lector tiene el suyo | `MainWindow` |
+| `sidebar_foot.py` | `SidebarFoot`: «Ajustes», el sol o la luna, que sigue al tema lo cambie quien lo cambie, y la señal «+18» mientras haga falta | `sidebar.py` |
 | `window_cover.py` | `WindowCover.over(ventana)` y `fade_out()`: tapa la ventana con su foto y la desvanece ([06 §9](06-gui-y-vistas.md)) | `MainWindow` |
 | `canvas_board.py` | `CanvasBoard`: un lienzo con tarjetas que se pulsan y se encienden | `start_boards.py` y `release_section.py` |
 | `start_boards.py` | `ResumeBoard`, `NewsBoard` y `PendingBoard`: los tres bloques de «Inicio» ([14 §7](14-manga.md)) | «Inicio» |
@@ -861,6 +865,7 @@ Flujo en [03 §18](03-flujos-de-ejecucion.md).
 | `__reload_recent_animes_worker(gen)` | **hilo daemon**: red + pósters; devuelve al hilo de UI con `after(0, …)` |
 | `__on_recent_animes_reloaded(animes, gen)` | **hilo de UI**: descarta resultados de una generación caducada |
 | `change_appearance_mode_event(mode)` · `toggle_theme()` | cambian de tema con un fundido y lo guardan en un hilo ([06 §9](06-gui-y-vistas.md)) |
+| `set_shows_adults(shown)` · `hide_adults()` | enseñan u ocultan el contenido para adultos en todas partes ([14 §1.12](14-manga.md)) |
 | `open_settings()` · `close_settings()` | la tarjeta de ajustes; al cerrarla, el teclado vuelve a quien lo tenía |
 | `__open_libraries()` | *(0.7.0)* tapa la ventana con `Theme.BG` y lee la biblioteca en un **hilo daemon**, sin red ([03 §1](03-flujos-de-ejecucion.md)) |
 | `__on_libraries_open(hub, cover)` | **hilo de UI**: coloca la barra y enseña «Inicio» |

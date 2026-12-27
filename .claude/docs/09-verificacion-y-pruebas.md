@@ -978,7 +978,7 @@ script, **qué no mide** y si está validado. ⚠️ `.claude/plan-manga/` no va
 | El orden de «Buscar» en AnimeAV1, **con red** | `gui_orden.py` |
 | El `.exe`, manejado por dentro y **con red** | `en_exe.sh`: `anime`, `manga` y `vuelve` en carpeta limpia, e `interesa` y `arreglos` sobre una copia de la biblioteca |
 | Las animaciones, sin red | `gui_animaciones.py`: `mueve` y `fugas`, a la vez; `tiempos`, solo. Si quedan bien, hay que mirarlo |
-| «Inicio», el filtro +18 y las carátulas, sin red | `gui_inicio.sh`, `gui_filtro.py` y `gui_caratulas.py` |
+| «Inicio», el filtro +18, enseñar y ocultar lo +18, y las carátulas, sin red | `gui_inicio.sh`, `gui_filtro.py`, `gui_adultos.py` y `gui_caratulas.py` |
 | Fichas que llegan tarde, sin red | `gui_tarde.sh` (~70 s): retiene cada respuesta y la suelta cuando dice el guion |
 | Todo el manga de una vez | `todo_manga.sh` (~6 min) |
 | Lo mismo contra los sitios de verdad | el modo `real` de cada uno. **Es el que encontró los fallos de identidad** |

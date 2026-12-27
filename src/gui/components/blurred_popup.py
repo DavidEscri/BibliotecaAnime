@@ -128,6 +128,15 @@ class CardPen:
         rounded = round_corners(picture, size, round(radius * zoom))
         self.__image.paste(rounded, (round(x * zoom), round(y * zoom)), rounded)
 
+    def drawing(self, x: float, y: float, side: float, draw: Callable[[int], Image.Image]) -> None:
+        """Un dibujo cuadrado con transparencia, centrado en un punto.
+
+        :param draw: Lo dibuja al lado que se le pida, en píxeles.
+        """
+        zoom = self.__scale * _SUPERSAMPLE
+        drawn = draw(round(side * zoom))
+        self.__image.paste(drawn, (round((x - side / 2) * zoom), round((y - side / 2) * zoom)), drawn)
+
     def widget(self, x: float, y: float, widget: tkinter.Misc) -> None:
         """Coloca un widget de verdad, para lo que no se puede dibujar: un campo de texto."""
         place = self.__left + x * self.__scale, self.__top + y * self.__scale
@@ -180,10 +189,15 @@ class BlurredPopup(tkinter.Canvas):
         """:return: 0 si se pintó con el tema claro y 1 si con el oscuro. No lo sigue: si cambia, hay que abrir otra."""
         return self.__tone
 
-    def redraw(self) -> None:
-        """Vuelve a dibujar la tarjeta porque ha cambiado lo que cuenta."""
-        size, self.__painted_size = self.__painted_size, (0, 0)
-        self.__paint(*size)
+    def redraw(self, size: Optional[Tuple[int, int]] = None) -> None:
+        """Vuelve a dibujar la tarjeta porque ha cambiado lo que cuenta.
+
+        :param size: Su ancho y alto nuevos, a escala 1; None si no cambian.
+        """
+        if size is not None:
+            self.__size = (round(size[0] * self.__scale), round(size[1] * self.__scale))
+        window, self.__painted_size = self.__painted_size, (0, 0)
+        self.__paint(*window)
 
     def __hot_at(self, event) -> Optional[Callable[[], None]]:
         """:return: Lo que hace pulsar en ese punto, si hace algo."""

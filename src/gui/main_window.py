@@ -41,6 +41,7 @@ from gui.components.media_icons import manga_nav_icon
 from gui.components.settings_popup import SettingsPopup
 from gui.components.sheet_header import SheetHeader
 from gui.components.sidebar import Sidebar
+from gui.components.toast import Toast
 from gui.components.view_header import ViewHeader
 from gui.components.window_cover import WindowCover
 from gui.episode_news import EpisodeNews
@@ -48,7 +49,7 @@ from gui.episode_refresher import EpisodeRefresher
 from gui.franchise_service import FranchiseService
 from gui.media_mode import MANGA_ENABLED, MANGA_TITLES, DestinationKey, MediaContext, has_mangas, is_manga_known
 from gui.media_source import SearchPage
-from gui.sheet_history import SheetVisit
+from gui.sheet_history import BackLink, SheetVisit
 from gui.start_view import StartView
 from gui.theme import ANIME_ACCENT, MANGA_ACCENT, Metrics, Theme
 
@@ -124,6 +125,9 @@ class MainWindow(ctk.CTk):
         #: Tema elegido: "system", "light" o "dark". Se pone antes de crear la ventana, para que nazca con él.
         self.__theme: str = self.user_persistence.get_appearance()
         ctk.set_appearance_mode(self.__theme)
+        #: Si se enseña el contenido para adultos, que solo hay en el manga.
+        self.__shows_adults: bool = MANGA_ENABLED and self.user_persistence.get_shows_adults()
+        self.__toast: Optional[Toast] = None
         super().__init__()
         self.__config_main_window()
         self.__config_main_frames()
@@ -627,6 +631,7 @@ class MainWindow(ctk.CTk):
             context = self.__waiting_manga_context()
         self.sidebar_frame = Sidebar(self, context, on_media=self.set_mode if MANGA_ENABLED else None)
         self.sidebar_frame.refresh_pin_button()
+        self.sidebar_frame.set_adults(self.__shows_adults)
 
     def refresh_sidebar_counts(self) -> None:
         """Repinta los contadores de la barra lateral.
@@ -863,6 +868,8 @@ class MainWindow(ctk.CTk):
             self.__contexts[MediaType.MANGA] = hub.build_context()
             hub.catalog.subscribe(self.__on_manga_feed)
             self.start_view.add_library(hub.library_source)
+            # Ha podido cambiar mientras se abría.
+            hub.set_shows_adults(self.__shows_adults)
 
     def __on_manga_feed(self, _feed: Any) -> None:
         """Cuenta a «Inicio» si el sitio de la portada ha contestado. Con el anime puesto, quien lo dice son los estrenos."""
@@ -1215,20 +1222,88 @@ class MainWindow(ctk.CTk):
 
     def __show_settings(self) -> None:
         accent = MANGA_ACCENT if self.__media is MediaType.MANGA else ANIME_ACCENT
-        self.__settings = SettingsPopup(self, self.__theme, accent, self.change_appearance_mode_event, self.close_settings)
+        self.__settings = SettingsPopup(self, self.__theme, accent, self.change_appearance_mode_event, self.close_settings,
+                                        self.__shows_adults if MANGA_ENABLED else None, self.user_persistence.get_is_of_age(),
+                                        self.__set_adults_from_settings)
 
-    def __refresh_settings(self, on_ready: Optional[Callable[[], None]] = None) -> None:
+    # ------------------------------------------------------------------
+    # Contenido para adultos
+    # ------------------------------------------------------------------
+    def __set_adults_from_settings(self, shown: bool) -> None:
+        if shown:
+            self.user_persistence.set_is_of_age(True)
+        self.set_shows_adults(shown)
+
+    def hide_adults(self) -> None:
+        """Oculta el contenido para adultos. Es lo que hace la señal de la barra."""
+        self.set_shows_adults(False)
+
+    def set_shows_adults(self, shown: bool) -> None:
+        """Enseña u oculta el contenido para adultos en todas partes, y lo guarda.
+
+        Ocultarlo no espera a nada. Enseñarlo vuelve a pedir la portada: lo oculto no se había pedido.
+        """
+        if shown == self.__shows_adults:
+            return
+        cover = WindowCover.over(self) if self.__settings is not None else None
+        self.__shows_adults = shown
+        # Aquí y no en un hilo: si el manga se está abriendo ahora, lo lee.
+        if not self.user_persistence.set_shows_adults(shown):
+            print(f"No se pudo guardar si se enseña el contenido para adultos ({shown})")
+        self.sidebar_frame.set_adults(shown)
+        if self.__manga is not None:
+            self.__manga.set_shows_adults(shown)
+        elif shown:
+            # Quien lo pide va a entrar en el manga: que la portada esté cuando llegue.
+            self.__with_manga(lambda hub: hub.catalog.load_feed() if hub is not None else None)
+        self.__leave_or_reload(shown)
+        self.__refresh_settings(cover.destroy if cover is not None else None, is_outdated=True)
+        if not shown:
+            self.__show_toast("Contenido para adultos oculto", ("Deshacer", lambda: self.set_shows_adults(True)))
+        elif self.__toast is not None and self.__toast.winfo_exists():
+            self.__toast.destroy()
+
+    def __leave_or_reload(self, shown: bool) -> None:
+        """Pone al día lo que se está viendo o, si no puede seguir ahí, vuelve a «Inicio»."""
+        sheet = self.__manga.open_sheet if self.__manga is not None else None
+        if not shown and ((sheet is not None and sheet.is_adult) or self.__leads_to_adults()):
+            self.navigate_to(DestinationKey.START)
+        elif sheet is not None:
+            sheet.on_adults_changed()
+        else:
+            self.reload_shown_view()
+
+    def __leads_to_adults(self) -> bool:
+        """:return: True si la ficha abierta tiene un enlace para volver a la de una obra para adultos."""
+        pending = list(tkinter.Misc.winfo_children(self.content_frame))
+        while pending:
+            widget = pending.pop()
+            if isinstance(widget, BackLink):
+                return widget.leads_to_adults
+            pending += tkinter.Misc.winfo_children(widget)
+        return False
+
+    def __show_toast(self, text: str, action: Optional[Tuple[str, Callable[[], None]]] = None) -> None:
+        """Enseña un aviso al pie, en lugar del que hubiera."""
+        if self.__toast is not None and self.__toast.winfo_exists():
+            self.__toast.destroy()
+        self.__toast = Toast(self, text, action)
+
+    def __refresh_settings(self, on_ready: Optional[Callable[[], None]] = None, is_outdated: bool = False) -> None:
         """Pone al día los ajustes, si están abiertos. Con otro tono se abren otra vez: llevan de fondo una foto.
 
+        :param is_outdated: Si ha cambiado lo que hay detrás, y hay que abrirlos otra vez aunque el tono sea el mismo.
         :param on_ready: Se llama cuando ya están, o en el acto si no hay nada que esperar.
         """
         def _is_stale() -> bool:
-            return self.__settings is not None and self.__settings.tone != int(self.__is_dark())
+            return self.__settings is not None and (is_outdated or self.__settings.tone != int(self.__is_dark()))
 
         def _reopen() -> None:
             if _is_stale():
                 self.__settings.destroy()
                 self.__show_settings()
+                if self.__toast is not None and self.__toast.winfo_exists():
+                    self.__toast.lift()
             if on_ready is not None:
                 on_ready()
 

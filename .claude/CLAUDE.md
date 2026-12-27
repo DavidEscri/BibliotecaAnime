@@ -149,9 +149,9 @@ saber antes de tocar nada:
 - 🔴 **Identidad**: dentro del manga, `same_work()`, y lo dudoso se pregunta. **Entre un anime y su manga, nunca
   `title_similarity()`**, que da 0 a toda segunda temporada: se va por el id de MyAnimeList y las relaciones de AniList
   (`bridge_rules.py`).
-- 🔴 **Las obras para adultos no se enseñan nunca** y no hay ajuste. Cuenta lo que el sitio marca como +18 y, desde el
-  2026-12-25, lo que LeerCapitulo solo insinúa si AniList lo confirma (`AdultFilter`). Eso último **se filtra al pintar los
-  listados**: una obra guardada se abre y se refresca igual. La regla, en [`docs/14 §1.11`](docs/14-manga.md).
+- 🔴 **Las obras para adultos están ocultas por defecto** y se enseñan desde «Ajustes», solo de LeerCapitulo y MangaDex.
+  **Las que sexualizan a menores no se enseñan nunca**, y un sitio que no permita distinguirlas no da nada para adultos. Qué
+  cuenta como +18 y quién lo decide, en [`docs/14 §1.11 y §1.12`](docs/14-manga.md).
 - 🔴 **Nada de saltarse protecciones**: un sitio que ponga un reto se retira. Un 403 o un 429 lo deja en pausa 30 minutos.
 - **La ficha** (`manga_window.py`) usa las piezas de la del anime; quién es la obra y qué se escribe lo decide `Work`
   (`work.py`, sin Tk). La lista de capítulos es **un lienzo**: One Piece tiene 1 280 filas.

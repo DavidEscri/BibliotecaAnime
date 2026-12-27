@@ -70,6 +70,10 @@ class Theme:
     #: Identidad partida (el aviso de la ficha).
     WARN: ColorToken = ("#B45309", "#FBBF24")
 
+    #: La señal «+18»: el aro cuando se ve ese contenido, que es también la barra que la tacha, y cuando está oculto.
+    ADULT_ON: ColorToken = ("#C8201A", "#E5534B")
+    ADULT_OFF: ColorToken = ("#8A8F98", "#5A616D")
+
     #: Fondo transparente, para no repetir la cadena suelta por ahí.
     TRANSPARENT: str = "transparent"
 

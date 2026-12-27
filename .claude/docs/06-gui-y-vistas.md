@@ -185,7 +185,8 @@ llegó a dejar la pantalla de carga puesta para siempre.
 
 Sustituye a los seis `CTkButton` que se pintaban solos. Contiene cabecera con el botón de plegado,
 los siete destinos —«Inicio» y las seis vistas—, el bloque de proveedor (desplegable + pin) y el pie (`SidebarFoot`): «Ajustes» y el sol o la
-luna, en fila con la barra desplegada y en columna con ella plegada.
+luna, en fila con la barra desplegada y en columna con ella plegada. Entre los dos, la señal «+18», solo mientras se ve ese
+contenido ([14 §1.12](14-manga.md)).
 
 **Dos anchos**: 224 px desplegada, 84 px plegada (`Metrics.SIDEBAR_W` /
 `SIDEBAR_COLLAPSED_W`). El estado se **persiste** en `DB_user.db` (`sidebar_collapsed`, ver

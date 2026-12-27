@@ -4,7 +4,7 @@ __module__ = "sidebar_foot.py"
 __version__ = "0.1"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
-"""El pie de la barra lateral: «Ajustes» y el botón que cambia de tema.
+"""El pie de la barra lateral: «Ajustes», el botón que cambia de tema y, si se ve contenido para adultos, su señal.
 
 El sol y la luna son un mismo dibujo en dos puntos de un recorrido: el disco crece, los
 rayos se recogen y otro círculo le da el bocado.
@@ -17,7 +17,8 @@ from typing import Callable, Optional
 import customtkinter as ctk
 from PIL import Image, ImageDraw
 
-from gui.animation import THEME_MS, animator
+from gui.animation import CROSS_MS, THEME_MS, animator
+from gui.components.adult_sign import draw_adult_sign
 from gui.components.media_icons import media_icon
 from gui.components.painted_frame import PaintedFrame
 from gui.theme import ColorToken, Metrics, Theme
@@ -32,6 +33,8 @@ _BITE_RADIUS = 7.2
 #: Dónde empieza y acaba cada rayo, desde el centro, y lo que giran todos al recogerse, en grados.
 _RAY = (7.6, 10.0)
 _RAY_TURN = 70
+#: Lo que se queda la señal «+18» ya tachada antes de irse, en milisegundos.
+_CROSSED_MS = 450
 
 
 def draw_sun_moon(side: int, color: str, moon: float) -> Image.Image:
@@ -146,22 +149,81 @@ class ThemeButton(_FootButton):
         return ctk.CTkImage(light_image=light, dark_image=dark, size=(self._ICON, self._ICON))
 
 
-class SidebarFoot(ctk.CTkFrame):
-    """Los dos botones: en fila con la barra desplegada y en columna con ella plegada."""
+class _AdultButton(_FootButton):
+    """La señal «+18», que se tacha antes de irse."""
 
-    def __init__(self, parent: ctk.CTkFrame, on_settings: Callable[[], None], on_theme: Callable[[], None]):
+    _ICON = 30
+
+    def __init__(self, parent: ctk.CTkFrame, on_click: Callable[[], None]):
+        super().__init__(parent, on_click)
+        self.__crossed = 0.0
+
+    def uncross(self) -> None:
+        """La deja en color."""
+        animator.cancel(self, "cross")
+        self.__set_crossed(0.0)
+
+    def cross_out(self) -> None:
+        """La tacha."""
+        animator.run(self, "cross", CROSS_MS, self.__set_crossed)
+
+    def __set_crossed(self, crossed: float) -> None:
+        self.__crossed = crossed
+        self._repaint()
+
+    def _icon(self) -> ctk.CTkImage:
+        side = round(self._ICON * self._get_widget_scaling())
+        light, dark = (draw_adult_sign(side, tone, self.__crossed) for tone in (0, 1))
+        return ctk.CTkImage(light_image=light, dark_image=dark, size=(self._ICON, self._ICON))
+
+
+class SidebarFoot(ctk.CTkFrame):
+    """Los botones: en fila con la barra desplegada y en columna con ella plegada."""
+
+    def __init__(self, parent: ctk.CTkFrame, on_settings: Callable[[], None], on_theme: Callable[[], None], on_adults: Callable[[], None]):
         """
         :param on_settings: Abre los ajustes.
         :param on_theme: Pasa del tema claro al oscuro, o al revés.
+        :param on_adults: Oculta el contenido para adultos.
         """
         super().__init__(parent, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.settings_button = _SettingsButton(self, on_settings)
         self.theme_button = ThemeButton(self, on_theme)
+        self.adult_button = _AdultButton(self, lambda: on_adults() if self.__shows_adults else None)
+        self.__shows_adults = False
+        self.__is_collapsed = False
+        self.__leaving_job: Optional[str] = None
+
+    def set_adults(self, shown: bool) -> None:
+        """Pone la señal «+18» porque se ve ese contenido, o la tacha y la quita porque ya no."""
+        if shown == self.__shows_adults:
+            return
+        self.__shows_adults = shown
+        if self.__leaving_job is not None:
+            self.after_cancel(self.__leaving_job)
+            self.__leaving_job = None
+        if shown:
+            self.adult_button.uncross()
+            self.__place_adult_button()
+        else:
+            self.adult_button.cross_out()
+            self.__leaving_job = self.after(CROSS_MS + _CROSSED_MS, self.__remove_adult_button)
+
+    def __place_adult_button(self) -> None:
+        self.adult_button.grid(row=1 if self.__is_collapsed else 0, column=0 if self.__is_collapsed else 1,
+                               padx=0 if self.__is_collapsed else (4, 0), pady=(4, 0) if self.__is_collapsed else 0)
+
+    def __remove_adult_button(self) -> None:
+        self.__leaving_job = None
+        self.adult_button.grid_remove()
 
     def show(self, collapsed: bool) -> None:
         """Coloca los botones según esté la barra."""
+        self.__is_collapsed = collapsed
         self.grid_columnconfigure(0, weight=0 if collapsed else 1)
         self.settings_button.show_text(not collapsed)
         self.settings_button.grid(row=0, column=0, sticky="" if collapsed else "ew")
-        self.theme_button.grid(row=1 if collapsed else 0, column=0 if collapsed else 1,
+        if self.adult_button.winfo_manager():
+            self.__place_adult_button()
+        self.theme_button.grid(row=2 if collapsed else 0, column=0 if collapsed else 2,
                                padx=0 if collapsed else (4, 0), pady=(4, 0) if collapsed else 0)
