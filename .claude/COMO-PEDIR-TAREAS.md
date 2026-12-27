@@ -227,8 +227,7 @@ Ejemplos que funcionan bien:
 
 ## 7 · Documentar
 
-Existe el comando **`/documentar-proyecto`**, que hace el trabajo completo (leer todo, verificar
-empíricamente, regenerar `.claude/docs/`). Es caro. Para retoques, pide directo:
+Pide directamente el documento y qué ha cambiado:
 
 ```
 Actualiza docs/<fichero> porque <qué cambió>.
@@ -284,7 +283,6 @@ Frases cortas que cambian mi comportamiento de forma fiable:
 
 | Comando | Para qué |
 |---|---|
-| `/documentar-proyecto` | Regenera `.claude/docs/` entero, con verificación empírica |
 | `/code-review` | Revisa tu diff actual (lo lanzas tú, no yo) |
 | `/security-review` | Revisión de seguridad de los cambios pendientes |
 | `/simplify` | Limpieza de calidad sobre lo ya cambiado — no busca bugs |
