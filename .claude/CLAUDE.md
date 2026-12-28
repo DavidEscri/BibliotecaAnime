@@ -66,6 +66,9 @@ Desde la **0.8.0** (2026-12-25) **«Te puede interesar» busca por los géneros 
 salen como fichas y se cambian con un clic. En el manga se elige además el tipo de obra, y «Buscar» en AnimeAV1 ordena de verdad
 por calificación y por título.
 
+Desde la **0.8.3** (2026-12-28) hay **«Ajustes»** en el pie de la barra: el tema, que se recuerda, y si se enseña el contenido
+para adultos del manga, oculto por defecto. La interfaz lleva animaciones cortas y el manga se prepara solo al arrancar.
+
 ---
 
 ## Comandos

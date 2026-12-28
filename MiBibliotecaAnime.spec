@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-APP_VERSION = "0.8.2"
+APP_VERSION = "0.8.3"
 
 block_cipher = None
 
