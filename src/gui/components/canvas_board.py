@@ -22,10 +22,15 @@ from typing import Callable, Dict, List, Optional, Tuple
 import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageTk
 
+from gui.animation import HOVER_MS, ZOOM_MS, animator
+from gui.components.adult_sign import cover_sign, sign_place
+from gui.components.cover_motion import zoomed
 from gui.theme import ColorToken, Theme
 
 #: Supermuestreo de las esquinas redondeadas.
 _SUPERSAMPLE = 4
+#: En cuántos pasos se enciende el resalte de una tarjeta. Cada uno es una imagen, que se dibuja una vez.
+_HOVER_LEVELS = 8
 
 
 @dataclass
@@ -36,6 +41,24 @@ class Target:
     action: Callable[[], None]
     #: Imagen que se enseña debajo al pasar el ratón, si la zona se resalta.
     highlight: Optional[int] = None
+    #: Se llama al entrar el ratón en la zona, con True, y al salir, con False.
+    on_hover: Callable[[bool], None] = lambda is_inside: None
+    #: Cuánto se ve ese resalte, de 0 a 1.
+    lit: float = 0.0
+    #: Nombre de la imagen del resalte encendido del todo. Lo apunta el lienzo la primera vez.
+    panel: str = ""
+
+
+@dataclass
+class _Zoom:
+    """Una carátula del lienzo que se está viendo ampliada."""
+
+    art: Image.Image
+    #: Lo que se enseña en su lugar, y el nombre de la imagen que hay que devolverle.
+    frame: ImageTk.PhotoImage
+    still: str
+    #: Cuánto está ampliada, de 0 a 1.
+    amount: float = 0.0
 
 
 class CanvasBoard(ctk.CTkFrame):
@@ -51,6 +74,11 @@ class CanvasBoard(ctk.CTkFrame):
         self.__images: List[ImageTk.PhotoImage] = []
         #: Rectángulos de lo que se está dibujando: casi todas las tarjetas usan los mismos.
         self.__panels: Dict[tuple, ImageTk.PhotoImage] = {}
+        #: Los mismos sin pasar a Tk, por el nombre de su imagen, y sus pasos intermedios al encenderse.
+        self.__panel_drawings: Dict[str, Image.Image] = {}
+        self.__faded_panels: Dict[Tuple[str, int], ImageTk.PhotoImage] = {}
+        #: Las carátulas ampliadas, por su elemento del lienzo.
+        self.__zooms: Dict[int, _Zoom] = {}
         #: Lo que se puede pulsar. Lo último añadido queda por encima.
         self._targets: List[Target] = []
         self.__hovered: Optional[Target] = None
@@ -85,10 +113,16 @@ class CanvasBoard(ctk.CTkFrame):
         if self.__relayout_job is not None:
             self.after_cancel(self.__relayout_job)
             self.__relayout_job = None
+        self.__clear()
+        super().destroy()
+
+    def __clear(self) -> None:
         self.__images.clear()
         self.__panels.clear()
+        self.__panel_drawings.clear()
+        self.__faded_panels.clear()
+        self.__zooms.clear()
         self._targets.clear()
-        super().destroy()
 
     # ------------------------------------------------------------------
     # Escala, tema y ancho
@@ -127,9 +161,7 @@ class CanvasBoard(ctk.CTkFrame):
         self.__drawn_width = width
         self.__hovered = None
         self._board.delete("all")
-        self.__images.clear()
-        self.__panels.clear()
-        self._targets.clear()
+        self.__clear()
         self._board.configure(bg=self._tone(Theme.BG), cursor="")
         self._board.configure(height=self._paint(width))
 
@@ -164,7 +196,9 @@ class CanvasBoard(ctk.CTkFrame):
         """
         key = (width, height, radius, fill, border)
         if key not in self.__panels:
-            self.__panels[key] = self._keep(self.__draw_panel(width, height, self._px(radius), fill, border))
+            drawing = self.__draw_panel(width, height, self._px(radius), fill, border)
+            self.__panels[key] = self._keep(drawing)
+            self.__panel_drawings[str(self.__panels[key])] = drawing
         return self.__panels[key]
 
     def __draw_panel(self, width: int, height: int, radius: int, fill: ColorToken, border: Optional[ColorToken]) -> Image.Image:
@@ -192,6 +226,17 @@ class CanvasBoard(ctk.CTkFrame):
             image = tall
         return image
 
+    def _draw_adult_sign(self, x: int, y: int, cover_width: int, on_right: bool = False) -> None:
+        """Dibuja la señal «+18» en una esquina de arriba de una carátula. Hay que llamarla después de dibujarla.
+
+        :param x: Esquina de arriba a la izquierda de la carátula, en píxeles, y ``cover_width``, su ancho a escala 1.
+        :param on_right: Si va a la derecha, porque a la izquierda ya hay un sello.
+        """
+        side, inset = sign_place(cover_width)
+        left = self._px(cover_width) - self._px(side) - self._px(inset) if on_right else self._px(inset)
+        self._board.create_image(x + left, y + self._px(inset), anchor="nw", image=self._keep(
+            cover_sign(side, self._get_widget_scaling()).cget("light_image")))
+
     # ------------------------------------------------------------------
     # Interacción
     # ------------------------------------------------------------------
@@ -203,12 +248,76 @@ class CanvasBoard(ctk.CTkFrame):
         """Pone la mano y resalta lo que hay bajo el puntero, y apaga lo anterior."""
         if target is self.__hovered:
             return
-        if self.__hovered is not None and self.__hovered.highlight is not None:
-            self._board.itemconfigure(self.__hovered.highlight, state="hidden")
-        self.__hovered = target
-        if target is not None and target.highlight is not None:
-            self._board.itemconfigure(target.highlight, state="normal")
+        previous, self.__hovered = self.__hovered, target
+        for changed, is_inside in ((previous, False), (target, True)):
+            if changed is not None:
+                self.__light(changed, 1.0 if is_inside else 0.0)
+                changed.on_hover(is_inside)
         self._board.configure(cursor="hand2" if target is not None else "")
+
+    def __light(self, target: Target, end: float) -> None:
+        """Enciende o apaga poco a poco el resalte de una zona."""
+        if target.highlight is None:
+            return
+        target.panel = target.panel or self._board.itemcget(target.highlight, "image")
+        start = target.lit
+
+        def _step(t: float) -> None:
+            if target not in self._targets:
+                # Se ha dibujado todo otra vez mientras se encendía.
+                return
+            target.lit = start + (end - start) * t
+            self._board.itemconfigure(target.highlight, image=self.__faded(target.panel, target.lit),
+                                      state="normal" if target.lit else "hidden")
+
+        animator.run(self, f"highlight{target.highlight}", HOVER_MS, _step)
+
+    def __faded(self, panel: str, level: float) -> ImageTk.PhotoImage | str:
+        """:return: Un rectángulo encendido hasta un punto, de 0 a 1."""
+        step = round(level * _HOVER_LEVELS)
+        if step == _HOVER_LEVELS or panel not in self.__panel_drawings:
+            return panel
+        if (panel, step) not in self.__faded_panels:
+            faded = self.__panel_drawings[panel].copy()
+            faded.putalpha(faded.getchannel("A").point(lambda alpha: alpha * step // _HOVER_LEVELS))
+            self.__faded_panels[(panel, step)] = ImageTk.PhotoImage(faded, master=self._board)
+        return self.__faded_panels[(panel, step)]
+
+    def _zoom(self, cover: int, is_inside: bool, size: Tuple[int, int], radius: int, background: ColorToken,
+              load_art: Callable[[], Optional[Image.Image]]) -> None:
+        """Amplía una carátula del lienzo sin que crezca su marco, o la devuelve a su tamaño.
+
+        :param cover: Su elemento del lienzo.
+        :param size: Su tamaño, a escala 1, y ``radius``, el de sus esquinas.
+        :param background: Color que tiene detrás.
+        :param load_art: Da la carátula sin reducir, o None si no la hay: una de relleno no se mueve.
+        """
+        zoom, pixels, corner = self.__zooms.get(cover), (self._px(size[0]), self._px(size[1])), self._px(radius)
+        if zoom is None:
+            art = load_art() if is_inside else None
+            if art is None:
+                return
+            frame = ImageTk.PhotoImage("RGB", pixels, master=self._board)
+            zoom = self.__zooms[cover] = _Zoom(art.convert("RGB"), frame, self._board.itemcget(cover, "image"))
+        start, end = zoom.amount, 1.0 if is_inside else 0.0
+
+        def _step(t: float) -> None:
+            if self.__zooms.get(cover) is not zoom:
+                # Se ha dibujado todo otra vez, o ha llegado otra carátula.
+                return
+            zoom.amount = start + (end - start) * t
+            if zoom.amount:
+                zoom.frame.paste(zoomed(zoom.art, pixels, corner, zoom.amount, self._tone(background)))
+                self._board.itemconfigure(cover, image=zoom.frame)
+            else:
+                self._board.itemconfigure(cover, image=zoom.still)
+                del self.__zooms[cover]
+
+        animator.run(self, f"zoom{cover}", ZOOM_MS, _step)
+
+    def _forget_zoom(self, cover: int) -> None:
+        """Deja de ampliar una carátula, porque se le va a poner otra."""
+        self.__zooms.pop(cover, None)
 
     def refresh_hover(self) -> None:
         """Pone el resalte donde esté el puntero ahora. Hay que llamarla al volver a enseñarlo: Tk no avisa de que se escondió."""

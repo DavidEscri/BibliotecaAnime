@@ -22,7 +22,6 @@ from PIL import Image
 
 from APIs.common.manga_models import MangaGenre, MangaInfo, MangaOrder, PublicationStatus
 from APIs.common.manga_provider_mgr import Answer, Outcome
-from APIs.common.manga_rules import Match
 from APIs.common.models import MediaType
 from dataPersistence.library_status import LibraryStatus
 from dataPersistence.manga_records import ChapterProgress, MangaRecord
@@ -228,7 +227,8 @@ class MangaLibrarySource(_MangaFace, LibrarySource):
                 statuses=statuses_of(record),
                 rating=record.rating,
                 progress=_progress(record),
-                place=_place(record)
+                place=_place(record),
+                is_adult=self.__hub.is_marked_adult((), record)
             ))
         if missing:
             # Se verán en la siguiente visita: la ruta forma parte de la firma de la vista.
@@ -463,7 +463,7 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
 
         def _deliver(state: SearchState) -> None:
             adult_filter.check(info for work in state.works for info in work.infos)
-            shown = adult_filter.shown_works(state.works)
+            shown = adult_filter.shown_works(state.works, by_name=bool(request.text))
             on_page(SearchPage(
                 request=request,
                 items=self.found_items(shown),
@@ -481,7 +481,8 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
         """Quita de la última búsqueda lo que se acaba de saber que no hay que enseñar."""
         if self.last_search is None or self.__on_page is None:
             return
-        items = [item for item in self.last_search.items if not self.__hub.adult_filter.hides(item.payload.infos)]
+        by_name = bool(self.last_search.request.text)
+        items = [item for item in self.last_search.items if not self.__hub.adult_filter.hides(item.payload.infos, by_name)]
         lost = len(self.last_search.items) - len(items)
         if lost:
             self.__on_page(replace(self.last_search, items=items, hidden=self.last_search.hidden + lost))
@@ -489,7 +490,8 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
     def __waiting_text(self, provider_id) -> str:
         name = self.__hub.provider_mgr.get_provider_name(provider_id)
         # La primera vez de todas aparta las obras para adultos, y eso son unos segundos sin decir nada.
-        return f"{name}, que la primera vez tarda unos 20 segundos" if self.__hub.catalog.is_unprepared(provider_id) else name
+        catalog = self.__hub.catalog
+        return f"{name}, que la primera vez tarda {catalog.first_wait_text()}" if catalog.is_unprepared(provider_id) else name
 
     def __failure_texts(self, failures: Sequence[Answer]) -> Tuple[str, ...]:
         """Por qué no han contestado algunos sitios. Los que no saben buscar así se dicen todos juntos."""
@@ -518,13 +520,19 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
     def with_library(self, items: Sequence[CatalogItem]) -> List[CatalogItem]:
         index = self.__hub.library()
         completed: List[CatalogItem] = []
-        #: Sitios por los que ya ha salido cada obra guardada.
+        #: Sitios por los que ya ha salido cada obra guardada, y las que han salido por uno de sus vínculos.
         shown_from: Dict[int, set] = {}
+        shown_linked = set()
         for item in items:
             work: FoundWork = item.payload
             if self.__hub.adult_filter.hides(work.infos):
                 continue
-            record = next((record for record, match in map(index.find, work.infos) if match is Match.SAME), None)
+            record = index.find_any(work.infos)
+            if record is not None and any(index.by_link(info.provider_id, info.id) is record for info in work.infos):
+                # Un sitio puede tenerla dos veces, y estar enlazadas las dos.
+                if record.id in shown_linked:
+                    continue
+                shown_linked.add(record.id)
             if record is not None:
                 # Dos sitios la llaman de otra manera, pero la biblioteca sabe que es la misma: basta una vez.
                 sites, earlier = {info.provider_id for info in work.infos}, shown_from.setdefault(record.id, set())
@@ -536,7 +544,8 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
             else:
                 footer = f"Hasta el {chapter_number(work.last_chapter)}" if work.last_chapter else None
             completed.append(CatalogItem(item.key, record.title if record is not None else item.title,
-                                         self.cover_of(work.infos, record), seal_of(record), footer, work, item.doubt))
+                                         self.cover_of(work.infos, record), seal_of(record), footer, work, item.doubt,
+                                         self.__hub.is_marked_adult(work.infos, record)))
         return completed
 
     def cover_of(self, infos: Sequence[MangaInfo], record: Optional[MangaRecord]) -> Optional[str]:
@@ -593,15 +602,13 @@ class MangaCatalogSource(_MangaFace, CatalogSource):
             subject, action = f"obras de {self.__genres_text(request)}", "Quitar los filtros"
         else:
             subject, action = "ninguna obra", None
-        if page.hidden:
-            return EmptyTexts("Solo han aparecido obras para adultos",
-                              "No se enseñan. Si tienes alguna guardada, sigue en tu biblioteca.", action)
         if not page.answered:
             # Nadie ha podido contestar: decir que no lo tienen sería mentir.
             return EmptyTexts("No se ha podido buscar", f"{'. '.join(page.notes)}.", action)
         hint = "Prueba con otra escritura o con el título original." if request.text else "Prueba con menos filtros."
-        if page.notes:
-            return EmptyTexts(f"No ha aparecido {subject}", f"{'. '.join(page.notes)}. {hint}", action)
+        if page.notes or page.hidden:
+            # Si ha aparecido algo que está oculto, no se dice; pero tampoco que nadie lo tenga.
+            return EmptyTexts(f"No ha aparecido {subject}", f"{'. '.join(page.notes)}. {hint}" if page.notes else hint, action)
         number = _NUMBERS.get(page.answered, str(page.answered))
         return EmptyTexts(f"Ningún sitio tiene {subject}", f"Hemos mirado en los {number}. {hint}", action)
 

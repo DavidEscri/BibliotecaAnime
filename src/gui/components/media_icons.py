@@ -11,7 +11,9 @@ falta, en el tono de cada tema. También está aquí la carátula de relleno: lo
 ve mientras llega la de verdad.
 """
 
-from typing import Callable, Dict, List, Tuple
+import os
+
+from typing import Callable, Dict, List, Optional, Tuple
 
 import customtkinter as ctk
 from PIL import Image, ImageDraw
@@ -181,12 +183,21 @@ def _shrink(pen: _Pen) -> None:
         pen.line((x + outward_x, y), (x, y), (x, y + outward_y))
 
 
+def _sliders(pen: _Pen) -> None:
+    pen.line((4, 7), (13, 7))
+    pen.line((19, 7), (20, 7))
+    pen.circle(16, 7, 3)
+    pen.line((4, 17), (5, 17))
+    pen.line((11, 17), (20, 17))
+    pen.circle(8, 17, 3)
+
+
 _GLYPHS: Dict[str, Callable[[_Pen], None]] = {
     "chevron_left": _chevron_left, "chevron_up": _chevron_up, "chevron_down": _chevron_down,
     "arrow_left": _arrow_left, "close": _close, "strip": _strip, "page": _page,
     "spread": _spread, "keyboard": _keyboard, "expand": _expand, "shrink": _shrink,
     "home": _home, "clock": _clock, "heart": _heart, "book": _book, "list": _list, "check": _check,
-    "magnifier": _magnifier, "play": _play, "swap": _swap, "chevron": _chevron,
+    "magnifier": _magnifier, "play": _play, "swap": _swap, "chevron": _chevron, "sliders": _sliders,
 }
 
 #: Icono que distingue cada medio sin depender del color.
@@ -261,8 +272,24 @@ def cover_placeholder(size: Tuple[int, int], radius: int = 0, name: str = "book"
     return ctk.CTkImage(light_image=light, dark_image=dark, size=size)
 
 
+def cover_or_placeholder(path: Optional[str], size: Tuple[int, int], radius: int, media: MediaType) -> ctk.CTkImage:
+    """:return: La carátula que hay en esa ruta o, si no está en disco, la de relleno de su medio."""
+    if path is None or not os.path.exists(path):
+        return cover_placeholder(size, radius, MEDIA_GLYPHS[media])
+    return load_rounded_image(path, size, radius)
+
+
+def load_cover(path: Optional[str]) -> Optional[Image.Image]:
+    """:return: La carátula que hay en esa ruta sin reducir, o None si no se puede leer."""
+    if path is None:
+        return None
+    try:
+        with Image.open(path) as cover:
+            return cover.convert("RGB")
+    except OSError:
+        return None
+
+
 def item_poster(item: LibraryItem, size: Tuple[int, int], radius: int = 0) -> ctk.CTkImage:
-    """:return: La carátula de una obra guardada; si es un manga y aún no está en disco, la de relleno."""
-    if item.poster_path is None and item.media is MediaType.MANGA:
-        return cover_placeholder(size, radius)
-    return load_rounded_image(item.poster_path, size, radius)
+    """:return: La carátula de una obra guardada o, si aún no está en disco, la de relleno."""
+    return cover_or_placeholder(item.poster_path, size, radius, item.media)

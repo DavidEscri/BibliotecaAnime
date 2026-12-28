@@ -169,8 +169,14 @@ class Work:
     def related(self) -> List[Tuple[MangaProviderId, RelatedManga]]:
         """:return: Las obras relacionadas y el sitio que las da; vacío si ninguno las ha dado todavía."""
         catalog = self.__hub.catalog
+        shown = self.__hub.adult_filter.shown_related
         return next(([(link.provider_id, work) for work in works] for link in self.links.values()
-                     if (works := catalog.related(link.provider_id, link.manga_id))), [])
+                     if (works := shown(link.provider_id, catalog.related(link.provider_id, link.manga_id)))), [])
+
+    @property
+    def is_adult(self) -> bool:
+        """:return: True si es para adultos: de una guardada, si se guardó como tal."""
+        return self.record.is_adult if self.record is not None else self.__hub.adult_filter.is_adult(self.full_infos())
 
     def full_infos(self) -> List[MangaInfo]:
         """:return: Todo lo que se sabe de ella, para volver a abrirla sin salir a la red."""
@@ -613,7 +619,9 @@ class Work:
         if self.record is not None:
             return True
         links = list(self.links.values())
-        work_id = self.__hub.persistence.create_work(self.info, links)
+        # Con ello oculto no se marca: lo que se guarda viéndolo no puede desaparecer después.
+        is_adult = self.__hub.provider_mgr.includes_adults and self.is_adult
+        work_id = self.__hub.persistence.create_work(replace(self.info, is_adult=is_adult), links)
         if work_id is None:
             return False
         cover_name = self.__hub.persistence.get_work(work_id).cover_name

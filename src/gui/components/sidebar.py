@@ -1,10 +1,10 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.components"
 __module__ = "sidebar.py"
-__version__ = "0.8"
+__version__ = "0.9"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
-"""Barra lateral del rediseño: navegación, proveedor y apariencia.
+"""Barra lateral del rediseño: navegación, proveedor, ajustes y tema.
 
 Los destinos, los contadores y los proveedores se los da un ``MediaContext``:
 esta clase solo decide cómo se ven y cuál está activo, nunca qué hacen. Cambiar
@@ -29,8 +29,10 @@ from PIL import Image
 
 from APIs.common.models import MediaType
 from dataPersistence.userPersistence import UserPersistence
+from gui.animation import SLIDE_MS, animator
 from gui.components.media_icons import MEDIA_GLYPHS, media_icon
 from gui.components.painted_frame import PaintedFrame
+from gui.components.sidebar_foot import SidebarFoot
 from gui.media_mode import MEDIA_NAMES, DestinationKey, MediaContext
 from gui.theme import Accent, ColorToken, Metrics, Theme
 from utils.buttons.utilsButtons import SidebarButton
@@ -60,6 +62,8 @@ class _NavItem(PaintedFrame):
         #: «Inicio» va algo separado: es de los dos medios, y lo demás, del que esté puesto.
         self.__gap_below: int = Metrics.NAV_START_GAP if key is DestinationKey.START else 0
         self.__active = False
+        #: Cuánto se ve de la barra de acento, que crece desde el centro al activarse: de 0 a 1.
+        self.__accent_at = 1.0
         self.__collapsed = False
         self.__count: Optional[int] = None
         #: El icono en cada medio y forma. Leerlo cuesta más que todo lo demás, así que se hace
@@ -108,7 +112,17 @@ class _NavItem(PaintedFrame):
         if active == self.__active:
             return
         self.__active = active
+        self.__accent_at = 0.0
         self.__set_background(Theme.CARD if active else Theme.TRANSPARENT)
+
+        def _step(t: float) -> None:
+            self.__accent_at = t
+            self._repaint_part("accent", self.__draw_accent)
+
+        if active:
+            animator.run(self, "accent", SLIDE_MS, _step)
+        else:
+            animator.cancel(self, "accent")
 
     def set_count(self, count: Optional[int]) -> None:
         """Fija el contador. ``None`` lo deja en blanco (es el caso de Buscar)."""
@@ -119,7 +133,7 @@ class _NavItem(PaintedFrame):
     def __set_background(self, color: ColorToken | str) -> None:
         """Pone el fondo y repinta. Solo se redondea cuando se ve: dibujar las esquinas es lo que más tarda."""
         radius = Metrics.NAV_COLLAPSED_RADIUS if self.__collapsed else Metrics.RADIUS_CONTROL
-        self.configure(fg_color=color, corner_radius=0 if color == Theme.TRANSPARENT else radius)
+        self._fade_to(color, 0 if color == Theme.TRANSPARENT else radius)
 
     # ------------------------------------------------------------------
     # Disposición
@@ -174,7 +188,7 @@ class _NavItem(PaintedFrame):
             # La barra de acento tapa las esquinas de su lado, se vea o no.
             self._draw_rectangle(0, 0, accent_width, height, self._fg_color)
         if self.__active:
-            self._draw_box(0, 0, accent_width, Metrics.NAV_ITEM_H * self._get_widget_scaling(), 0, self.__accent.base)
+            self._draw_part("accent", self.__draw_accent)
         x = accent_width + self._px(Metrics.NAV_ITEM_PAD_X - self.__ACCENT_W)
         self._draw_image(x, self.__centered(height, icon_side), self.__icon())
         x += icon_side + self._px(Metrics.NAV_ITEM_GAP)
@@ -184,6 +198,13 @@ class _NavItem(PaintedFrame):
             count = str(self.__count)
             self._draw_text(width - self._px(self.__COUNT_PAD[1]) - self._text_width(count_font, count),
                             self.__centered(height, self._line_height(count_font)), count, count_font, Theme.TXT_3)
+
+    def __draw_accent(self) -> None:
+        """La barra de acento, que plegado no se enseña."""
+        if self.__active and not self.__collapsed:
+            full = Metrics.NAV_ITEM_H * self._get_widget_scaling()
+            shown = full * self.__accent_at
+            self._draw_box(0, round((full - shown) / 2), self._px(self.__ACCENT_W), shown, 0, self.__accent.base)
 
     def __paint_collapsed(self, width: int, height: int) -> None:
         icon_side = round(Metrics.NAV_COLLAPSED_ICON * self._get_widget_scaling())
@@ -207,7 +228,7 @@ class _NavItem(PaintedFrame):
 
 
 class Sidebar(ctk.CTkFrame):
-    """Barra lateral completa: selector de medio, destinos, proveedor y apariencia.
+    """Barra lateral completa: selector de medio, destinos, proveedor, ajustes y tema.
 
     Es el ``sidebar_frame`` de ``MainWindow``, que la coloca cuando hay algo que enseñar.
     """
@@ -220,7 +241,7 @@ class Sidebar(ctk.CTkFrame):
                  on_media: Optional[Callable[[MediaType], None]] = None):
         """Construye la barra lateral.
 
-        :param main_window: El hub, del que salen la preferencia de plegado y la apariencia.
+        :param main_window: El hub, del que salen la preferencia de plegado, los ajustes y el tema.
         :param context: Medio que se enseña de entrada.
         :param on_media: Se llama con el medio pulsado en el selector, también si es el
             que está en uso. Sin él no hay selector.
@@ -243,7 +264,7 @@ class Sidebar(ctk.CTkFrame):
             _NavItem(self, key, context, on_click=self.__on_item_click) for key in context.destinations
         ]
         self.__build_provider_block()
-        self.__build_appearance_block()
+        self.__foot = SidebarFoot(self, main_window.open_settings, main_window.toggle_theme, main_window.hide_adults)
 
         self.__apply_collapsed_layout()
         self.refresh_counts()
@@ -450,33 +471,6 @@ class Sidebar(ctk.CTkFrame):
         else:
             self.provider_optionmenu.set("")
 
-    def __build_appearance_block(self) -> None:
-        """Construye el desplegable de apariencia (claro/oscuro/sistema)."""
-        self.__appearance_label = ctk.CTkLabel(
-            self,
-            text="APARIENCIA",
-            font=Theme.font(*Theme.T_LABEL),
-            text_color=Theme.TXT_3,
-            anchor="w"
-        )
-        self.appearance_optionmenu = ctk.CTkOptionMenu(
-            self,
-            values=["Light", "Dark", "System"],
-            height=30,
-            corner_radius=Metrics.RADIUS_CONTROL,
-            font=Theme.font(*Theme.T_UI),
-            dropdown_font=Theme.font(*Theme.T_UI),
-            fg_color=Theme.CARD,
-            button_color=Theme.CARD,
-            button_hover_color=Theme.CARD_HOVER,
-            text_color=Theme.TXT,
-            dropdown_fg_color=Theme.CARD,
-            dropdown_hover_color=Theme.CARD_HOVER,
-            dropdown_text_color=Theme.TXT,
-            command=self.__main_window.change_appearance_mode_event
-        )
-        self.appearance_optionmenu.set("System")
-
     # ------------------------------------------------------------------
     # Plegado
     # ------------------------------------------------------------------
@@ -518,23 +512,21 @@ class Sidebar(ctk.CTkFrame):
         for index, item in enumerate(self.__items):
             item.show_at(index + 1, self.__collapsed)
 
-        # Pie: las etiquetas de sección solo tienen sentido desplegada, y el
-        # desplegable de apariencia no cabe a 84 px.
+        # Pie: la etiqueta de sección solo tiene sentido desplegada.
         footer_row = self.__SPACER_ROW + 1
         if self.__collapsed:
             self.__provider_label.grid_remove()
-            self.__appearance_label.grid_remove()
-            self.appearance_optionmenu.grid_remove()
             self.provider_optionmenu.grid_remove()
-            self.__provider_frame.grid(row=footer_row + 1, column=0, pady=(0, 16))
-            self.pin_provider_button.grid_configure(padx=0)
+            self.__provider_frame.grid(row=footer_row + 1, column=0, pady=0)
+            # En la columna del desplegable: en la suya quedaría a la derecha del centro.
+            self.pin_provider_button.grid_configure(column=0, padx=0)
         else:
             self.__provider_label.grid(row=footer_row, column=0, sticky="ew", padx=18, pady=(0, 6))
             self.__provider_frame.grid(row=footer_row + 1, column=0, sticky="ew", padx=18)
             self.provider_optionmenu.grid()
-            self.pin_provider_button.grid_configure(padx=(6, 0))
-            self.__appearance_label.grid(row=footer_row + 2, column=0, sticky="ew", padx=18, pady=(16, 6))
-            self.appearance_optionmenu.grid(row=footer_row + 3, column=0, sticky="ew", padx=18, pady=(0, 20))
+            self.pin_provider_button.grid_configure(column=1, padx=(6, 0))
+        self.__foot.show(self.__collapsed)
+        self.__foot.grid(row=footer_row + 2, column=0, sticky="" if self.__collapsed else "ew", padx=10, pady=(12, 14))
 
     # ------------------------------------------------------------------
     # Navegación
@@ -610,6 +602,10 @@ class Sidebar(ctk.CTkFrame):
             variants: Tuple[Image.Image, Image.Image] = (_tint("light", accent.base[0]), _tint("dark", accent.base[1]))
             self.__tinted_pins[accent] = ctk.CTkImage(*variants, size=(20, 20))
         return self.__tinted_pins[accent]
+
+    def set_adults(self, shown: bool) -> None:
+        """Pone o quita la señal «+18» del pie."""
+        self.__foot.set_adults(shown)
 
     def set_provider_name(self, provider_name: str) -> None:
         """Pone el desplegable en un proveedor concreto, sin disparar su comando."""

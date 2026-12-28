@@ -22,7 +22,7 @@ import threading
 import time
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, TypeVar
 
 import requests
 
@@ -36,7 +36,7 @@ USER_AGENT = "MiBiblioteca/0.8"
 _NODE = ("id idMal type format status title{romaji english native} synonyms popularity "
          "startDate{year month} coverImage{large}")
 _STAFF = "staff(perPage:6){edges{role node{name{full}}}}"
-_RATING = "isAdult countryOfOrigin format genres title{romaji english native} synonyms"
+_RATING = "isAdult countryOfOrigin format genres tags{name} title{romaji english native} synonyms"
 _TAGS = "genres tags{name rank isMediaSpoiler isGeneralSpoiler}"
 _MEDIA = f"{_NODE} {_STAFF} {_TAGS} relations{{edges{{relationType(version:2) node{{{_NODE} {_STAFF}}}}}}}"
 
@@ -127,6 +127,7 @@ class MediaRating:
     country: Optional[str] = None
     format: Optional[str] = None
     genres: Tuple[str, ...] = ()
+    tags: Tuple[str, ...] = ()
 
 
 class AniListClient:
@@ -138,6 +139,8 @@ class AniListClient:
     DEFAULT_PAUSE_S: float = 60
     #: Peticiones de cada minuto que lo que no corre prisa deja libres para lo demás.
     RESERVED: int = 8
+    #: Las obras por las que se puede preguntar a la vez dando sus ids.
+    IDS_PER_REQUEST: int = 50
     #: Lo que tarda en renovarse la cuenta de peticiones.
     LIMIT_WINDOW_S: float = 60
 
@@ -176,6 +179,18 @@ class AniListClient:
         data = self.__post("query($s:String){Page(perPage:10){media(search:$s,type:MANGA){" + _RATING + "}}}", {"s": title})
         try:
             return [_to_rating(raw) for raw in data["Page"]["media"]] if data is not None else []
+        except (KeyError, TypeError, ValueError) as exc:
+            raise SiteError("parse", "contesta algo que no se entiende") from exc
+
+    def adult_flags(self, anilist_ids: Sequence[int]) -> Dict[int, bool]:
+        """Si unos mangas son para adultos, por su id y en una sola petición. No corre prisa, como ratings().
+
+        :param anilist_ids: Como mucho, IDS_PER_REQUEST.
+        :return: Lo que dice de cada uno. Falta el que no exista.
+        """
+        data = self.__post("query($i:[Int]){Page(perPage:50){media(id_in:$i,type:MANGA){id isAdult}}}", {"i": list(anilist_ids)})
+        try:
+            return {int(raw["id"]): bool(raw["isAdult"]) for raw in data["Page"]["media"]} if data is not None else {}
         except (KeyError, TypeError, ValueError) as exc:
             raise SiteError("parse", "contesta algo que no se entiende") from exc
 
@@ -263,7 +278,8 @@ def _titles(raw: Dict[str, Any]) -> List[str]:
 
 
 def _to_rating(raw: Dict[str, Any]) -> MediaRating:
-    return MediaRating(tuple(_titles(raw)), bool(raw["isAdult"]), raw["countryOfOrigin"], raw["format"], tuple(raw["genres"] or ()))
+    return MediaRating(tuple(_titles(raw)), bool(raw["isAdult"]), raw["countryOfOrigin"], raw["format"], tuple(raw["genres"] or ()),
+                       tuple(tag["name"] for tag in raw.get("tags") or ()))
 
 
 def _to_node(raw: Dict[str, Any]) -> MediaNode:

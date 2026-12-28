@@ -10,6 +10,7 @@ from typing import Callable
 
 import customtkinter as ctk
 
+from gui.components.adult_sign import marked_cover
 from gui.components.media_icons import item_poster
 from gui.library_item import LibraryItem
 from gui.theme import Accent, Metrics, Theme
@@ -29,7 +30,8 @@ class NoticeCard(ctk.CTkFrame):
         super().__init__(parent, width=1, height=1, corner_radius=Metrics.RADIUS_CARD, fg_color=Theme.CARD, border_width=1,
                          border_color=Theme.LINE)
         self.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(self, text="", font=Theme.font(*Theme.T_UI), image=item_poster(item, _POSTER, 5)
+        cover = marked_cover(item_poster(item, _POSTER, 5), item.is_adult, ctk.ScalingTracker.get_widget_scaling(self))
+        ctk.CTkLabel(self, text="", font=Theme.font(*Theme.T_UI), image=cover
                      ).grid(row=0, column=0, rowspan=2, padx=(16, 15), pady=12)
         self.__texts = ctk.CTkFrame(self, width=1, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
         self.__texts.grid(row=0, column=1, rowspan=2, sticky="ew")

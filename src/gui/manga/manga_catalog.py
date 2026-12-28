@@ -1,7 +1,7 @@
 __author__ = "Jose David Escribano Orts"
 __subsystem__ = "gui.manga"
 __module__ = "manga_catalog.py"
-__version__ = "0.4"
+__version__ = "0.5"
 __info__ = {"subsystem": __subsystem__, "module_name": __module__, "version": __version__}
 
 """Lo que dan los sitios de manga: la portada del elegido, las búsquedas en todos a la vez,
@@ -23,7 +23,7 @@ from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tup
 
 from APIs.common.manga_models import (Capability, ChapterInfo, ChapterPages, MangaFormat, MangaGenre, MangaInfo, MangaOrder,
                                       MangaProviderId, RelatedManga)
-from APIs.common.manga_provider_mgr import Answer, MangaProvider, MangaProviderManager, Outcome
+from APIs.common.manga_provider_mgr import Answer, MangaProviderManager, Outcome
 from APIs.common.manga_rules import Match, chapter_order, same_work
 from APIs.common.provider_base import ProviderRegistry
 from dataPersistence.mangasPersistence import MangasPersistence
@@ -125,6 +125,8 @@ class MangaCatalog:
         self.__feed_at: Dict[MangaProviderId, float] = {}
         #: Portadas que se están pidiendo, también las que ya se enseñan y solo se renuevan.
         self.__loading: Set[MangaProviderId] = set()
+        #: Las que, al llegar, ya no valen: mientras venían ha cambiado lo que hay que pedir.
+        self.__outdated: Set[MangaProviderId] = set()
         self.__listeners: List[Callable[[Feed], None]] = []
         #: Qué sitios tenían más tras cada página de una búsqueda, para no preguntar a los demás.
         self.__continues: Dict[tuple, Set[MangaProviderId]] = {}
@@ -141,6 +143,9 @@ class MangaCatalog:
         #: Obras de las que ya se ha pedido el reparto en tomos.
         self.__volumes_asked: Set[int] = set()
         self.__state_lock = threading.Lock()
+        #: Se llama en el hilo de Tk cuando un sitio ha aprendido algo que puede cambiar lo que se enseña. Lo pone MangaHub.
+        self.on_learned: Callable[[], None] = lambda: None
+        self.__keeping_up = threading.Lock()
         #: Lo que ha contestado el usuario de dos resultados parecidos: si son la misma obra.
         self.__answers: Dict[FrozenSet[Tuple[MangaProviderId, str]], bool] = {}
 
@@ -186,8 +191,55 @@ class MangaCatalog:
         """:return: True si el sitio va a tener que prepararse antes de su primer listado, que entonces tarda."""
         if provider_id is None:
             return False
-        provider = self.__provider_mgr.get(provider_id)
-        return type(provider).prepare is not MangaProvider.prepare and provider.export_state() is None
+        return not self.__provider_mgr.get(provider_id).is_ready()
+
+    def forget_listings(self, with_feeds: bool) -> None:
+        """Olvida los listados pedidos porque ha cambiado qué se pide a los sitios.
+
+        La portada de un sitio que aún no sabe qué hay que ocultar se quita sin esperar a la nueva.
+
+        :param with_feeds: También las demás portadas: se siguen viendo hasta que llegue la nueva.
+        """
+        self.__by_genres.clear()
+        self.__continues.clear()
+        self.__missing.clear()
+        for provider_id in {*self.__feeds, *self.__loading}:
+            is_unprepared = self.is_unprepared(provider_id)
+            if is_unprepared and not self.__provider_mgr.includes_adults:
+                self.__feeds.pop(provider_id, None)
+            if (with_feeds or is_unprepared) and provider_id in self.__loading:
+                self.__outdated.add(provider_id)
+            if with_feeds or is_unprepared:
+                self.__feed_at[provider_id] = float("-inf")
+
+    def prepare_ahead(self) -> None:
+        """Adelanta en un hilo lo que los sitios necesitan antes de su primer listado.
+
+        Nada más: lo que puede esperar le quitaría el turno a la portada, que quizá se esté pidiendo.
+        """
+        def _prepare_all() -> None:
+            for provider_id in self.__provider_mgr.list_providers():
+                if self.is_unprepared(provider_id):
+                    self.__prepare(provider_id)
+
+        start_thread(_prepare_all)
+
+    def __keep_up(self) -> None:
+        """Pone al día lo que saben los sitios, parte a parte, y avisa tras cada una. Sale a la red."""
+        # Si ya hay otro hilo en ello, sobra.
+        if not self.__keeping_up.acquire(blocking=False):
+            return
+        try:
+            for provider_id in self.__provider_mgr.list_providers():
+                while (answer := self.__provider_mgr.ask(provider_id, "keep_up")).ok and answer.value:
+                    self.save_provider_state(provider_id)
+                    self.__post(self.on_learned)
+        finally:
+            self.__keeping_up.release()
+
+    def first_wait_text(self) -> str:
+        """:return: Lo que tarda un sitio en prepararse antes de su primer listado."""
+        return "unos segundos" if self.__provider_mgr.includes_adults else "unos 20 segundos"
 
     def __prepare(self, provider_id: MangaProviderId) -> Answer:
         """Deja al sitio listo para listar y guarda lo aprendido si es nuevo. Sale a la red."""
@@ -212,13 +264,18 @@ class MangaCatalog:
             current = {info.id for info in answer.value.items}
             earlier = [info for info in self.__persistence.get_latest(provider_id) if info.id not in current]
         self.__post(self.__on_feed, provider_id, answer, tuple(earlier))
-        if answer.ok and not first_time:
-            # Ya pintada la portada, renueva lo que el sitio tenga que saber si es viejo.
-            self.__prepare(provider_id)
+        if answer.ok:
+            # Con la portada ya pintada, lo que no hacía falta para ello.
+            self.__keep_up()
 
     def __on_feed(self, provider_id: MangaProviderId, answer: Answer, earlier: Tuple[MangaInfo, ...]) -> None:
         """Guarda la portada recién llegada y avisa. Si falla una renovación, se queda la que había."""
         self.__loading.discard(provider_id)
+        if provider_id in self.__outdated:
+            self.__outdated.discard(provider_id)
+            self.__feed_at[provider_id] = float("-inf")
+            self.load_feed()
+            return
         self.__feed_at[provider_id] = time.monotonic()
         current = self.__feeds.get(provider_id)
         if answer.ok:

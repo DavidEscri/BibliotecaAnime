@@ -123,12 +123,18 @@ SAME_WORK_THRESHOLD = 0.97
 _COLOR_EDITION = re.compile(r"(?i)\b(full ?colou?r|colou?red|a color|digital colou?r\w*|colou?r edition)\b")
 
 
-def same_work(a: MangaInfo, b: MangaInfo) -> Tuple[Match, str]:
+def title_signs(title: str) -> List[str]:
+    """:return: Las admiraciones e interrogaciones de un título, que normalizarlo pierde: «100 Days!!» no es «100 DAYS»."""
+    return sorted(char for char in title if char in "!?")
+
+
+def same_work(a: MangaInfo, b: MangaInfo, mind_signs: bool = True) -> Tuple[Match, str]:
     """Dice si dos fichas de sitios distintos son la misma obra.
 
     Manda un identificador externo común; si no lo hay, el título y los
     alternativos, y luego los autores. Prefiere dudar a juntar dos obras distintas.
 
+    :param mind_signs: Si es dudoso que lo sean cuando sus títulos solo se distinguen por las admiraciones e interrogaciones.
     :return: Veredicto y su porqué, para el registro.
     """
     ids = [(x, y) for x, y in ((a.external_ids.anilist, b.external_ids.anilist), (a.external_ids.mal, b.external_ids.mal),
@@ -139,7 +145,7 @@ def same_work(a: MangaInfo, b: MangaInfo) -> Tuple[Match, str]:
         return Match.OTHER, "una es la edición a color"
 
     titles_a, titles_b = [a.title, *(a.alt_titles or [])], [b.title, *(b.alt_titles or [])]
-    shared = _shared_title(titles_a, titles_b)
+    shared, has_same_signs = _shared_title(titles_a, titles_b)
     if shared is None:
         # Un derivado suele llevar también el título original de la obra de la que sale.
         if _native_titles(titles_a) & _native_titles(titles_b):
@@ -149,23 +155,33 @@ def same_work(a: MangaInfo, b: MangaInfo) -> Tuple[Match, str]:
     people_a, people_b = _people(a), _people(b)
     if people_a and people_b and not any(x & y for x in people_a for y in people_b):
         return Match.DOUBTFUL, f"coincide el título {shared!r}, pero no los autores"
+    if mind_signs and not has_same_signs and not (people_a and people_b):
+        return Match.DOUBTFUL, f"coincide el título {shared!r}, pero no sus signos"
     return Match.SAME, f"coincide el título {shared!r}"
 
 
-def _shared_title(titles_a: List[str], titles_b: List[str]) -> Optional[str]:
-    """Primer título de `a` que casa con alguno de `b`. Mismo criterio que title_similarity() >= SAME_WORK_THRESHOLD,
+def _shared_title(titles_a: List[str], titles_b: List[str]) -> Tuple[Optional[str], bool]:
+    """Un título de `a` que casa con alguno de `b`. Mismo criterio que title_similarity() >= SAME_WORK_THRESHOLD,
     pero descartando antes por números y por longitud: cada obra trae decenas de alternativos.
+
+    :return: El título, mejor uno con los mismos signos, y si los tiene. None si no casa ninguno.
     """
     normalize = ProviderRegistry.normalize_title
     # normalize_title() se queda solo con lo latino: «ONE PIECE学園», que es otra obra, sería «one piece».
-    normalized_b = {text for text in map(normalize, (title for title in titles_b if not has_native_letters(title))) if text}
-    pending = []
+    normalized_b: Dict[str, List[List[str]]] = {}
+    for title in titles_b:
+        text = "" if has_native_letters(title) else normalize(title)
+        if text:
+            normalized_b.setdefault(text, []).append(title_signs(title))
+    pending, loose = [], None
     for title in titles_a:
         if has_native_letters(title):
             continue
         text = normalize(title)
         if text in normalized_b:
-            return title
+            if title_signs(title) in normalized_b[text]:
+                return title, True
+            loose = loose or title
         if text:
             pending.append((title, text, ProviderRegistry.title_numbers(text)))
     candidates_b = [(text, ProviderRegistry.title_numbers(text)) for text in normalized_b]
@@ -174,8 +190,10 @@ def _shared_title(titles_a: List[str], titles_b: List[str]) -> Optional[str]:
             if numbers != other_numbers or 2 * min(len(text), len(other)) < SAME_WORK_THRESHOLD * (len(text) + len(other)):
                 continue
             if difflib.SequenceMatcher(None, text, other).ratio() >= SAME_WORK_THRESHOLD:
-                return title
-    return None
+                if title_signs(title) in normalized_b[other]:
+                    return title, True
+                loose = loose or title
+    return loose, False
 
 
 def _native_titles(titles: List[str]) -> Set[str]:

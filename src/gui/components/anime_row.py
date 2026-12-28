@@ -33,10 +33,11 @@ from typing import Callable, Optional, Tuple
 
 import customtkinter as ctk
 
+from gui.components.adult_sign import cover_sign, sign_place
 from gui.components.media_icons import item_poster
 from gui.components.painted_frame import PaintedFrame
 from gui.library_item import LibraryItem, Progress
-from gui.theme import ANIME_ACCENT, Accent, Metrics, Theme
+from gui.theme import ANIME_ACCENT, Accent, ColorToken, Metrics, Theme
 from utils.utils import refactor_genre_text
 
 #: Aire de la fila: por los lados, entre la carátula y los textos y la columna derecha, y por arriba y por abajo.
@@ -92,6 +93,7 @@ class _RowBody(PaintedFrame):
         """
         self.__poster: Optional[ctk.CTkImage] = item_poster(item, poster_size, Metrics.RADIUS_CONTROL)
         self.__poster_size = poster_size
+        self.__is_adult = item.is_adult
         # Una sola línea: en una cascada el título compite con el progreso y dos
         # líneas descuadran la fila entera.
         self.__title = Theme.ellipsize(item.title, Theme.font(*Theme.T_ROW), text_width, 1)
@@ -111,7 +113,16 @@ class _RowBody(PaintedFrame):
         self.__has_news = False
         #: Dónde va la píldora de acción, en píxeles; None si no lleva o si aún no se ha dibujado.
         self.action_place: Optional[Tuple[int, int]] = None
+        #: Se llama con el color del fondo mientras cambia, para la píldora que va encima.
+        self.on_background: Callable[[ColorToken | str], None] = lambda color: None
         super().__init__(parent, width=1, height=height, corner_radius=Metrics.RADIUS_POSTER, fg_color=Theme.TRANSPARENT)
+
+    def set_lit(self, is_lit: bool) -> None:
+        """Enciende o apaga el fondo."""
+        self._fade_to(Theme.CARD_HOVER if is_lit else Theme.TRANSPARENT, Metrics.RADIUS_POSTER)
+
+    def _on_background(self, color: ColorToken | str) -> None:
+        self.on_background(color)
 
     def destroy(self) -> None:
         # Aquí, y no cuando pase el recolector: soltar una imagen de Tk hay que hacerlo en su hilo.
@@ -151,7 +162,11 @@ class _RowBody(PaintedFrame):
     # ------------------------------------------------------------------
     def _paint(self, width: int, height: int) -> None:
         poster_width, poster_height = self.__poster_pixels()
-        self._draw_image(self._px(_PAD_X), (height - poster_height) // 2, self.__poster)
+        poster_y = (height - poster_height) // 2
+        self._draw_image(self._px(_PAD_X), poster_y, self.__poster)
+        if self.__is_adult:
+            side, inset = sign_place(self.__poster_size[0])
+            self._draw_image(self._px(_PAD_X + inset), poster_y + self._px(inset), cover_sign(side, self._get_widget_scaling()))
 
         meta_font = self._font_of(Theme.font(*Theme.T_META))
         news_font = self._font_of(Theme.font(Theme.T_META[0], True))
@@ -316,6 +331,7 @@ class AnimeRow(PaintedFrame):
         self.__show_contents()
         self.__body.place(x=0, y=0, relwidth=1)
 
+        self.__body.on_background = self.__tint_action
         self.__body.bind("<Enter>", self.__handle_enter)
         self.__body.bind("<Leave>", self.__handle_leave)
         if on_click is not None:
@@ -382,6 +398,12 @@ class AnimeRow(PaintedFrame):
         scaling = self._get_widget_scaling()
         left, top = self.__body.action_place
         self.__action_holder.place(x=left / scaling, y=top / scaling)
+
+    def __tint_action(self, color: ColorToken | str) -> None:
+        """Pone detrás de la píldora el color que lleva la fila: por sus esquinas se ve."""
+        if self.__is_lit and self.__action_holder is not None:
+            self.__action_holder.configure(bg_color=color)
+            self.__action_button.configure(bg_color=color)
 
     def __build_action(self) -> None:
         """Crea la píldora de acción, sin colocarla."""
@@ -473,8 +495,8 @@ class AnimeRow(PaintedFrame):
         if self.__is_lit:
             return
         self.__is_lit = True
-        self.__body.configure(fg_color=Theme.CARD_HOVER)
         self.__show_action()
+        self.__body.set_lit(True)
 
     def __handle_leave(self, _event=None) -> None:
         # Tk manda Leave también al pasar del cuerpo a la píldora. Se comprueba
@@ -487,7 +509,7 @@ class AnimeRow(PaintedFrame):
     def __clear_hover(self) -> None:
         """Apaga el resaltado y esconde la píldora."""
         self.__is_lit = False
-        self.__body.configure(fg_color=Theme.TRANSPARENT)
+        self.__body.set_lit(False)
         if self.__action_holder is not None:
             self.__action_holder.place_forget()
 

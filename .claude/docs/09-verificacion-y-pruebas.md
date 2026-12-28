@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Fecha** | 2026-12-25 · rama `hotfix/0.8.1` |
-| **Última revisión** | 2026-12-25 (**0.8.1**): §6n con las fichas que llegan tarde. 2026-12-25 (**0.8.0**): §6n y §7 con «Te puede interesar» por género y el orden de «Buscar». 2026-12-25 (**0.7.0**): §1 y §7.1 con el arranque nuevo, §6m con lo que ha engañado y §6n con el arnés nuevo. 2026-12-24 (**versión 0.6.0, el manga**): §6n nuevo (el arnés del manga), §6m con lo que ha engañado durante el plan, §4 arreglado —su script ya no funcionaba—, §7.9 con la ficha de hoy y **§7.14**, el checklist del manga |
+| **Fecha** | 2026-12-27 |
+| **Última revisión** | 2026-12-27: contrastado con el código |
 | **Cubre** | procedimiento; scripts ejecutados el 2026-07-28 contra el código de `src/` |
 
 Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ sin verificar.
@@ -26,10 +26,13 @@ Procedencia: ✅ verificado en ejecución · 📖 leído en código · ⚠️ si
 
 ## 1. Arrancar la app
 
-```bash
+```powershell
 cd "D:\Proyectos Python\BibliotecaAnime"
 biblio_anime_env\Scripts\python.exe src/app.py
 ```
+
+🔴 **Esto abre las bibliotecas reales, y el arranque escribe en ellas**: el refresco actualiza la columna `episodes`
+([§6](#6-prueba-de-humo-con-gui)). Para una prueba, la copia de [§6j](#6j-medir-fugas-de-memoria-widgets-e-imágenes-2026-10-21).
 
 📖 Debe lanzarse **como script**: eso pone `src` en `sys.path` y hace funcionar los imports absolutos.
 `python -m src.app` **no** funciona. El cwd es irrelevante (`get_resource_path`), pero los ejemplos de
@@ -59,7 +62,7 @@ Guarda como `<scratchpad>\v1_providers.py`:
 import sys, time
 sys.path.insert(0, r"D:\Proyectos Python\BibliotecaAnime\src")
 
-from APIs.anime.animeflv.animeflv import AnimeFLVSingleton
+from APIs.anime.jkanime.jkanime import JKAnimeSingleton
 from APIs.anime.animeav1.animeav1 import AnimeAV1Singleton
 from APIs.common.models import AnimeGenreFilter, AnimeOrderFilter
 
@@ -70,9 +73,9 @@ def show(label, obj, n=3):
     print(f"  len={len(obj)}")
     for x in obj[:n]: print("   ", x)
 
-for name, prov in (("AnimeAV1", AnimeAV1Singleton()), ("AnimeFLV", AnimeFLVSingleton())):
+for name, prov in (("AnimeAV1", AnimeAV1Singleton()), ("JKAnime", JKAnimeSingleton())):
     print(f"\n############ {name} ({prov.BASE_URL}) ############")
-    probe = "one-piece" if name == "AnimeAV1" else "one-piece-tv"
+    probe = "one-piece"
     try:
         show("get_recent_animes", prov.get_recent_animes())
     except Exception as e: print("  EXC:", type(e).__name__, e)
@@ -105,15 +108,16 @@ $env:PYTHONIOENCODING="utf-8"
 biblio_anime_env\Scripts\python.exe <scratchpad>\v1_providers.py
 ```
 
-✅ **Resultados del 2026-07-28** — úsalos como línea base:
+✅ **Línea base** (AnimeAV1, del 2026-07-28; JKAnime, del 2026-08-06, [05 §2](05-proveedores-y-scraping.md)). AnimeFLV ha
+cerrado y no se prueba:
 
-| Método | AnimeAV1 | AnimeFLV |
+| Método | AnimeAV1 | JKAnime |
 |---|---|---|
-| `get_recent_animes` | 20 | 24 |
-| `get_anime_info` | 1171 eps, **ascendentes** | 1167 eps, **descendentes** |
-| `search_animes_by_query("naruto")` | 19, `last_page=1` | 12, `last_page=1` |
-| `search_by_genres_and_order` | 20, `last_page=50` | 24, `last_page=79` |
-| `get_anime_episode_servers` | **5** | **0** ❌ |
+| `get_recent_animes` | 20 | 49 |
+| `get_anime_info` | 1171 eps, **ascendentes** | 1172 eps, **ascendentes** |
+| `search_animes_by_query("naruto")` | 19, `last_page=1` | sin medir; `last_page=1` y 30 como mucho |
+| `search_by_genres_and_order` | 20, `last_page=50` | 30, `last_page=58`: de dos géneros usa solo el primero |
+| `get_anime_episode_servers` | **5** | **3**, varía por episodio |
 
 `PYTHONIOENCODING=utf-8` es necesario o la consola de Windows peta con los títulos y tildes.
 
@@ -247,26 +251,15 @@ nueva `CONFIG`, BD desde cero, idempotencia y rollback ante SQL inválido.
 
 ## 3c. Cómo se verificó la columna `provider_id` *(2026-08-16)*
 
-**351 comprobaciones en 8 scripts, 0 fallos.** Todos en el scratchpad de la sesión —**no en el
-repo**—, todos sobre una **copia** de la BD real. Sirven de plantilla para el siguiente cambio grande.
-
-| Script | Comprobaciones | Qué cubre |
-|---|---:|---|
-| `test_fase1.py` | 31 | `AnimeProviderId` / `ProviderInfo`, `provider_info()`, validación de `__init_subclass__`, los 3 proveedores registrando bien |
-| `test_fase2.py` | 50 | la columna: esquema, migración sobre copia, serialización, `update_anime_provider_id` |
-| `test_fase3.py` | 20 | estampado (`__stamp_provider`) en las 3 formas de resultado + autorrelleno |
-| `test_fase4.py` | 44 | `provider_for_saved_anime()` y los 4 casos del orden de prioridad |
-| `test_fase5.py` | 26 | el proveedor visible en las vistas y en la ficha |
-| `test_buscador.py` | 49 | `filter_animes_by_title`, `match_animes_from_search`, `SavedAnimeSearch` |
-| `test_fase6.py` | 105 | migración de identidad, aviso de duplicado, movimiento de pósters |
-| `test_fase6_gui.py` | 26 | **CTk real** (`withdraw()`): los 4 estados del bloque de proveedor, su posición en el grid y el `wraplength` |
+Con 351 comprobaciones sobre una **copia** de la BD real, sin fallos. Los guiones eran de una sesión y no se conservan: si
+hacen falta, se reescriben. Lo que se reaprovecha son las técnicas.
 
 ### Las cinco técnicas que hicieron falta
 
 1. **Dobles de las dependencias que no se pueden ejercitar sin usuario.** `MessageBoxFalso` registra
    qué diálogo se abriría y devuelve la respuesta programada; `HiloFalso` ejecuta el `target` en el
    acto, así que un flujo con hilo + `after()` se prueba de forma **síncrona y determinista**.
-2. **CTk real, pero con la ventana oculta.** `root.withdraw()` + `get_anime_image` parcheada (⚠️ desde el 2026-10-21 se llama `download_poster` y solo la usa la ficha) permite
+2. **CTk real, pero con la ventana oculta.** `root.withdraw()` y `download_poster` parcheada permiten
    comprobar el layout de verdad —a qué `row`/`column` fue cada widget— sin abrir una ventana.
    ⚠️ En una ventana oculta `winfo_width()` no vale: hay que **capturar el ancho en el momento de
    pintar**, no leerlo después.
@@ -279,19 +272,15 @@ repo**—, todos sobre una **copia** de la BD real. Sirven de plantilla para el 
    renombrado» sobre un anime que no está en ninguna categoría **pasa siempre**, porque no hay nada
    que renombrar. Un `check` previo de «la fila de prueba está en alguna categoría» es lo que destapó
    dos comprobaciones vacías.
-5. **Demostrar el bug antes de arreglarlo.** La sección 6b de `test_fase6.py` construye el viewer
-   **como estaba** y comprueba que un solo clic crea la fila duplicada. Sin eso, «lo arreglé» es una
-   afirmación sin respaldo.
-
-> ⚠️ **Estos scripts no están en el repo y no son una suite.** No hay `TESTS/` del proyecto y esto no
-> lo cambia: son verificaciones de una sesión. Si el siguiente cambio los necesita, se reescriben.
+5. **Demostrar el bug antes de arreglarlo.** Se construye el viewer **como estaba** y se comprueba que
+   un solo clic crea la fila duplicada. Sin eso, «lo arreglé» es una afirmación sin respaldo.
 
 ---
 
 ## 3d. Verificar un proveedor nuevo contra el sitio real *(2026-08-06)*
 
 Un proveedor no toca la BD, así que aquí **sí se ejecuta contra la red**. Sé educado: peticiones en
-serie y `time.sleep(1.5)` entre ellas ([README §4](README.md)).
+serie y `time.sleep(1.5)` entre ellas (regla de oro 4 del [README](README.md)).
 
 El patrón que se usó para JKAnime — un `check(nombre, condición, detalle)` que cuenta aciertos y
 acumula fallos, en vez de `assert`, para que una comprobación rota no oculte las 40 siguientes:
@@ -417,39 +406,30 @@ u.download_animes_poster(d, animes[:1]); print("tras purga:", sorted(os.listdir(
 
 | Comprobación | Resultado |
 |---|---|
-| Tamaño en disco | **130×185 JPEG** exacto |
+| Tamaño en disco | **248×372 JPEG** (`POSTER_CACHE_SIZE`) 📖 |
 | Segunda llamada (ya cacheado) | **0,00 s**, `mtime` intacto |
 | Llamada con lista reducida | el póster sobrante **se borra** |
-| `get_anime_image` con el póster solo en `watching/` | ✅ **0,01 s desde disco**, `(195, 275)` — desde `83a8448`. Antes iba a la red (0,12 s) y devolvía **20×20** |
-| `get_anime_image` con el póster en `favourite/` | 0,009 s, `(195, 275)` ✅ |
-| `load_image` con ruta inexistente | placeholder gris `(130, 185)` |
-| `os.remove` con un `CTkImage` vivo | **`PermissionError`** hasta `del` + `gc.collect()` |
 
 ---
 
 ## 6. Prueba de humo con GUI
+
+🔴 **Esta orden abre las bibliotecas reales, y el arranque escribe en ellas**: en cuanto contesta una portada se refrescan
+«Viendo» y «Pendientes», y a la fila que tenga capítulos nuevos se le escribe la columna `episodes`
+([03 §11](03-flujos-de-ejecucion.md)). Para una prueba que no pueda tocarlas, la copia de [§6j](#6j-medir-fugas-de-memoria-widgets-e-imágenes-2026-10-21).
 
 ```powershell
 cd "D:\Proyectos Python\BibliotecaAnime"
 biblio_anime_env\Scripts\python.exe -u src/app.py *> <scratchpad>\gui_smoke.log
 # en otra consola, tras ~20 s:
 Get-Process python | Select-Object Id, MainWindowTitle
-Stop-Process -Id <id>
+Stop-Process -Id <id>      # solo si es la tuya: §8
 ```
 
-✅ **Verificado el 2026-07-28**: la ventana abre con título «Mi Biblioteca de Anime» —hoy «Mi
-Biblioteca»—, el arranque
-completa, no hay traceback, y **`DB_Animes.db` no cambia de `LastWriteTime`** (el arranque solo lee).
+🔴 `Get-Process` no distingue tu instancia de la del usuario: antes de parar nada, mira de quién es ([§8](#8-limpieza)).
 
-⚠️ **Lo que NO se verificó con GUI** — requiere interacción manual y no se hizo:
-
-- Clic en un anime y apertura de la ficha.
-- Marcar/desmarcar episodios en pantalla.
-- Los 4 botones de estado.
-- Buscador, filtros de género, paginación.
-- Cambio de tema claro/oscuro.
-
-Todo lo de esa lista está marcado como 📖 en el resto de documentos.
+✅ **Verificado el 2026-07-28**: la ventana abre —hoy se titula «Mi Biblioteca»—, el arranque
+completa y no hay traceback.
 
 ---
 
@@ -482,6 +462,9 @@ Cuatro cosas que hacen la diferencia entre encontrar el fallo y darlo por bueno:
 - `app.winfo_containing(x, y)` dice **qué widget hay debajo del puntero**, con su ruta de Tk
   (`.!ctkframe.!episoderow4.!ctkswitch.!ctkcanvas`). Es lo que enseña de un vistazo que los hijos de
   un widget de CustomTkinter son nietos y hermanos, no lo que parece desde el código.
+
+⚠️ Hoy `EpisodeRow` es un `PaintedFrame` sin hijos, y el resaltado se funde en `HOVER_MS` (140 ms): hay que esperar a que acabe
+antes de contar. La receta sigue valiendo tal cual para lo que sí lleva widgets encima, como la píldora de `AnimeRow`.
 
 ✅ **Ejecutada el 2026-09-01** sobre `EpisodeRow`: recorridos de 1 px por tres columnas, saltos de 52,
 26 y 7 px, una diagonal de ~300 pasos, salidas por los dos laterales y entrada directa sobre el
@@ -518,12 +501,13 @@ los cuatro estados, título y póster.
 
 **3) El repintado, con la raíz de Tk oculta.** `root = ctk.CTk(); root.withdraw()`, se construye la
 `ResumeBand` **real** con filas leídas en modo `ro`, y se lee el resultado del widget en vez de
-mirarlo: `band.grid_slaves(row=1, column=i)[0]` da la tarjeta, y dentro, el pie y la barra.
-✅ `update_record()` con una fila de un episodio más → el pie pasa de «… de 10» a «… de 11» y la barra
+mirarlo: `band.grid_slaves(row=1, column=i)[0]` da la tarjeta. Es un `PaintedFrame` sin hijos
+([regla R33](10-invariantes-y-trampas.md)): el pie y la barra se leen de `tarjeta.item.progress` o de los ítems de su lienzo.
+✅ `update_item()` con una fila de un episodio más → el pie pasa de «… de 10» a «… de 11» y la barra
 de 0,90 a 0,8182; con un `anime_id` que no está en la banda devuelve `False` y **no toca ninguna
 tarjeta**.
 
-Tres detalles que costaron un intento cada uno:
+Cuatro detalles que costaron un intento cada uno:
 
 - ⚠️ **`USER_SETTINGS` no tiene columnas `key` / `value`**, sino `setting_key` / `setting_value`.
 - ⚠️ **`EpisodeInfo` es `(id, anime)`**, no `(id, anime_id)`.
@@ -610,9 +594,9 @@ La segunda mitad ejercita el gesto, y tiene **dos requisitos que no son negociab
    solo se mide y ocultar la raíz no estorba.)*
 4. 🔴 **Se pulsa el hijo interno, no el widget de CustomTkinter** — es la [trampa 21](10-invariantes-y-trampas.md).
    La píldora es un `CTkButton`: hay que buscar dentro su `!label`, que es donde cae el ratón de
-   verdad porque tapa el marco entero. Lo mismo para el título de la fila: la `CTkLabel` es un marco y
-   su `Label` interno la cubre.
-5. Si el widget solo existe en hover —la píldora va con `grid_remove()`—, **encenderlo primero**
+   verdad porque tapa el marco entero. El título de la fila va dibujado: se pulsa el lienzo de su cuerpo
+   (`_canvas` de `_RowBody`).
+5. Si el widget solo existe en hover —la píldora no se crea hasta entonces—, **encenderlo primero**
    (`row._AnimeRow__handle_enter()`) y `update()` antes de pulsar.
 6. Comprobar las dos direcciones: clic en el botón → **solo** su acción; clic en el título → **solo**
    `on_click`. Un fallo de este tipo se manifiesta como *las dos cosas* o como *la que no era*.
@@ -693,8 +677,8 @@ mira. ⚠️ La ventana maximizada queda en `(-8,-8)`: la Y de un clic es la que
 
 ## 6g. Comprobar la normalización de la sinopsis *(2026-09-02)*
 
-`wrap_synopsis()` (`anime_window.py`) es texto puro: se importa y se prueba sin GUI, con
-`sys.path.insert(0, "src")` y `from gui.anime_window import wrap_synopsis`. Importar el módulo trae
+`wrap_synopsis()` (`gui/components/sheet_text.py`) es texto puro: se importa y se prueba sin GUI, con
+`sys.path.insert(0, "src")` y `from gui.components.sheet_text import wrap_synopsis`. Importar el módulo trae
 CustomTkinter, pero no crea ninguna raíz de Tk, así que no hace falta pantalla.
 
 Dos mitades, y hacen falta las dos:
@@ -802,13 +786,13 @@ lo pinte.
 
 **El arnés**, en el scratchpad y nunca en el repo:
 
-1. **Copia de las dos BD** en un *sandbox* y **`get_resource_path` desviado** a él **antes** de
-   importar ningún módulo de la GUI: seis módulos hacen `from utils.utils import get_resource_path`
+1. **Copia de las tres BD** en un *sandbox* y **`get_resource_path` desviado** a él **antes** de
+   importar ningún módulo de la GUI: nueve módulos hacen `from utils.utils import get_resource_path`
    y se quedan con la función que hubiera al importarse. Así se lanza el `MainWindow` **del `src/`
    real**, no una copia, y abrir fichas o terminar episodios —que **escriben**— cae en la copia.
 2. `webbrowser.open` **interceptado** (se apunta la URL), para comprobar la degradación sin abrir
    pestañas en el navegador del usuario.
-3. `sha256` de la BD real **antes y después**.
+3. `sha256` de `DB_Animes.db` y `DB_Mangas.db`, las reales, **antes y después**.
 4. **Clics de verdad** (`SetCursorPos` + `mouse_event`), pero **solo** si `WindowFromPoint` da una
    ventana de este proceso **y** `winfo_containing(x, y)` es el widget o uno de sus descendientes; si
    no, se anota como descartado. `Esc` solo si el primer plano es nuestro.
@@ -825,9 +809,9 @@ lo pinte.
   Windows**, y el hilo de Tk se queda parado dentro de `mainloop` hasta el siguiente clic o tecla.
   **Parece un cuelgue de la app y no lo es.** El truco de «`Alt` + `SetForegroundWindow`» solo se usa
   si el primer plano **no** es nuestro.
-- **Con la portada vacía, la app saca un `messagebox` modal** («conexión lenta») que deshabilita la
-  ventana. Con `-topmost` el aviso queda tapado y **los clics no llegan a nada**. El arnés lo suprime
-  (`main_window.messagebox.showwarning`).
+- **Un `messagebox` modal deshabilita la ventana**, y con `-topmost` queda tapado: **los clics no llegan a nada**. El
+  arnés lo suprime (`main_window.messagebox.showwarning`). Hoy no sale al arrancar, sino al cambiar de proveedor o pulsar
+  «Reintentar» en la portada sin que conteste, o si no se puede abrir la biblioteca de manga.
 - **`faulthandler.enable()` en Windows vuelca también excepciones ya manejadas**: `terminate()` de mpv
   lanza y captura excepciones de LuaJIT (`0xe24c4a02`) que parecen cuelgues sin serlo; el proceso
   sigue y sale con 0. Para diagnosticar un cuelgue de verdad, `faulthandler.dump_traceback_later()`,
@@ -851,7 +835,8 @@ Así se encontraron y se cerraron las [reglas R16-R18](10-invariantes-y-trampas.
 
 **Montaje**: un script en el scratchpad que copia `resources/` a un sandbox, parchea
 `utils.utils.get_resource_path` para todas las rutas `resources*` y **comprueba con `assert`** que las
-dos BD apuntan al sandbox. Después construye `MainWindow` y la maneja con `after()`, sin teclas
+tres BD apuntan al sandbox; la de manga también, porque el arranque la busca por su cuenta (`has_mangas()`, que usa el
+`get_resource_path` de `gui.media_mode`). Después construye `MainWindow` y la maneja con `after()`, sin teclas
 sintéticas: `navigate_to()`, `open_saved_anime()`, `change_appearance_mode_event()`,
 `state("zoomed")` y un `VideoPlayer` con `av://lavfi:testsrc2` a volumen 0.
 
@@ -882,7 +867,7 @@ el slice es otra lista.
 
 Antes del arreglo: 49 → 239 MB y 6 893 zombis.
 
-🆕 **Con las vistas conservadas** (2026-10-28, B13) cambia el punto de partida, no la regla: tras
+**Con las vistas conservadas** (2026-10-28, B13) cambia el punto de partida, no la regla: tras
 visitar las seis vistas una vez hay ~1 100 ventanas de Tk más y ~30 MB más de memoria privada
 (54 → 84 MB), **una sola vez**. Con una ficha abierta en cada vuelta, de la vuelta 2 a la 10 quedan
 **iguales** las ventanas de Tk (1 469), las imágenes (213) y los comandos Tcl (4 413). Para medir,
@@ -898,8 +883,8 @@ mueven. Sin el `deletecommand`, +50.
 
 **Probar lo que el arreglo cambió en el hilo de Tk**: sustituir `download_poster` por una versión que
 duerma 2 s, para ver que la ficha se pinta antes y la descarga no corre en `MainThread`. Para la rama
-sin estrenos del arranque, parchear `get_recent_animes` para que devuelva `[]` y
-`messagebox.showwarning`, y comprobar en qué hilo corren `show_frame` y `CTkProgressBar.set`.
+sin estrenos, parchear `get_recent_animes` para que devuelva `[]`, y comprobar que «Inicio» dice «Sin conexión.» y que
+`show_frame` corre en `MainThread`.
 
 ## 6k. Medir conexiones y el `<Configure>` de la raíz *(2026-10-27)*
 
@@ -912,11 +897,11 @@ y `navigate_to()`, sin teclas ni clics—, más esto, **antes de importar la GUI
 | Tiempo de cada petición, por sitio e hilo | envolver `requests.adapters.HTTPAdapter.send` |
 | Handshakes TCP + TLS | envolver `urllib3.connection.HTTPSConnection.connect` y contar por `host` |
 | Que todas lleven timeout | anotar `kw.get("timeout")` en el envoltorio de `send` |
-| Precarga, pósters del arranque y refresco | envolver `MainWindow._MainWindow__preload_recent_animes_info`, `utils.utils.download_animes_poster` y `EpisodeRefresher._EpisodeRefresher__work` |
+| Precarga, pósters del arranque y refresco | envolver `MainWindow._MainWindow__preload_recent_animes_info`, `utils.utils.download_animes_poster` y `ProviderQueue._ProviderQueue__work` |
 | Pasos a Python del `<Configure>` de la raíz | envolver `MainWindow._MainWindow__on_window_configure` y `ctk.CTk._update_dimensions_event` **en la clase**, antes de crear la ventana |
 
 Para que el arranque **baje pósters de verdad**, vaciar `recent_animes/` en la copia. Esperar a que
-termine la precarga y no quede ningún hilo `refresco-*` antes de medir la GUI.
+termine la precarga y a que se vacíe la cola del refresco antes de medir la GUI.
 
 **Cambio de vista**: `navigate_to()` + `update_idletasks()` cronometrado, y **después** `update()`,
 porque los `<Configure>` encolados llegan al procesar eventos. Con `cProfile`, las llamadas a
@@ -937,14 +922,14 @@ ventana no lo cambia: la prueba sale verde sin probar nada—; `geometry(f"{w}x{
 
 ## 6l. El arnés de la 0.5.0: ficha, pestañas y vistas sin castigar a los sitios *(2026-10-28)*
 
-Con el que se verificaron las fases 3-5 del plan `plan-050/`. Resuelve tres problemas que la prueba
+Con el que se verificaron las fases 3-5 de la 0.5.0. Resuelve tres problemas que la prueba
 de humo de §6 no resuelve: un arranque normal hace **decenas de peticiones** ajenas a lo que se mide
 (estrenos, precarga, `EpisodeRefresher`), el coste de abrir la ficha se mueve **15-30 ms** entre
 arranques, y lo nuevo de la 0.5.0 tiene caminos que en vivo casi nunca salen (segunda página, fallo,
 reintento).
 
 1. **App sobre copia**, como §6j: `resources/` copiado al sandbox, `get_resource_path` desviado y
-   `assert` de que **las dos** BD apuntan allí. Recuento y `sha256` de la real antes y después.
+   `assert` de que **las tres** BD apuntan allí. Recuento y `sha256` de las dos bibliotecas reales antes y después.
 2. **Sin precarga ni refresco**: se sustituyen `__preload_recent_animes_info` y
    `EpisodeRefresher.refresh` por funciones vacías, y los estrenos salen de un *pickle* guardado en el
    primer arranque.
@@ -988,13 +973,14 @@ script, **qué no mide** y si está validado. ⚠️ `.claude/plan-manga/` no va
 | Comparar la aplicación de anime entera entre dos `src/`, sin red | `gui_anime.sh` y `gui_comparar.sh`: capturas píxel a píxel, y BD, contadores, pósters y peticiones tras 40 gestos |
 | Solo la ficha de anime | `gui_ficha.sh` |
 | El gestor de anime, sin red | `foto_anime.py` (sustituye al script de §4 para comparar dos versiones) |
-| La aplicación en el modo manga, sin red | `gui_manga.py`, `gui_ficha_manga.py`, `gui_lector.py`, `gui_sitios.py`, `gui_puente.py`, `gui_estado.py`, `gui_paginas.py`, `gui_tipos.py` 🆕 |
-| «Te puede interesar» por género, en los dos medios, sin red 🆕 | `gui_generos.py` |
-| El orden de «Buscar» en AnimeAV1, **con red** 🆕 | `gui_orden.py` |
-| El `.exe`, manejado por dentro y **con red** | `en_exe.sh`: `anime`, `manga` y `vuelve` en carpeta limpia, e `interesa` 🆕 sobre una copia de la biblioteca |
-| «Inicio», el filtro +18 y las carátulas, sin red 🆕 | `gui_inicio.sh`, `gui_filtro.py` y `gui_caratulas.py` |
-| Fichas que llegan tarde, sin red 🆕 | `gui_tarde.sh` (~70 s): retiene cada respuesta y la suelta cuando dice el guion |
-| Todo el manga de una vez 🆕 | `todo_manga.sh` (~6 min) |
+| La aplicación en el modo manga, sin red | `gui_manga.py`, `gui_ficha_manga.py`, `gui_lector.py`, `gui_sitios.py`, `gui_puente.py`, `gui_estado.py`, `gui_paginas.py`, `gui_tipos.py` |
+| «Te puede interesar» por género, en los dos medios, sin red | `gui_generos.py` |
+| El orden de «Buscar» en AnimeAV1, **con red** | `gui_orden.py` |
+| El `.exe`, manejado por dentro y **con red** | `en_exe.sh`: `anime`, `manga` y `vuelve` en carpeta limpia, e `interesa` y `arreglos` sobre una copia de la biblioteca |
+| Las animaciones, sin red | `gui_animaciones.py`: `mueve` y `fugas`, a la vez; `tiempos`, solo. Si quedan bien, hay que mirarlo |
+| «Inicio», el manga preparado al arrancar, el filtro +18, enseñar y ocultar lo +18, su señal y las carátulas, sin red | `gui_inicio.sh`, `gui_adelanto.py`, `gui_filtro.py`, `gui_adultos.py`, `gui_marca.py` y `gui_caratulas.py` |
+| Fichas que llegan tarde, sin red | `gui_tarde.sh` (~70 s): retiene cada respuesta y la suelta cuando dice el guion |
+| Todo el manga de una vez | `todo_manga.sh` (~6 min) |
 | Lo mismo contra los sitios de verdad | el modo `real` de cada uno. **Es el que encontró los fallos de identidad** |
 | Una caja de arena con 18 mangas de ejemplo, para usarla con las manos | `probar.py` |
 
@@ -1064,36 +1050,33 @@ Guarda el método de entrega (`deliver`), y con él `self`: la ficha.
 | Una caja de arena reutilizada | «Leído · 44 de 89» en vez de 41 | Borrarla al empezar |
 | Una respuesta guardada envejece | Una portada sin «Ayer» | Ver si falla también sin el cambio |
 | Esperar a «que haya panel» | Encuentra el de la ficha anterior | Esperar a que sea **otro** |
-| Un comparador al que le faltan las dos carpetas 🆕 | «0 distintos», y parece que todo está igual | Cero ficheros es un fallo |
-| El equipo ocupado por otra cosa 🆕 | Los tramos agotan su tope, también con el código de antes | `ALAVEZ=2 ARNES_TOPE=200`, y repetir con el código de antes |
-| El arnés sale del bucle de Tk entre tramos, y `after()` desde un hilo se rinde al segundo 🆕 | Una respuesta que a veces no llega: parece un fallo de la aplicación | `app_manga.py` insiste |
-| La caja de arena copia la biblioteca **real** 🆕 | Una prueba falla o pasa según lo que tenga guardado el usuario ese día | Comparar siempre con el código de antes, el mismo día |
+| Un comparador al que le faltan las dos carpetas | «0 distintos», y parece que todo está igual | Cero ficheros es un fallo |
+| El equipo ocupado por otra cosa | Los tramos agotan su tope, también con el código de antes | `ALAVEZ=2 ARNES_TOPE=200`, y repetir con el código de antes |
+| El arnés sale del bucle de Tk entre tramos, y `after()` desde un hilo se rinde al segundo | Una respuesta que a veces no llega: parece un fallo de la aplicación | `app_manga.py` insiste |
+| La caja de arena copia la biblioteca **real** | Una prueba falla o pasa según lo que tenga guardado el usuario ese día | Comparar siempre con el código de antes, el mismo día |
 | Medir en un disco que no es el de la aplicación | 5 ms en C:, 125 en D:, que es mecánico | Medir donde vive la aplicación |
 
 ## 7. Checklist de regresión manual por vista
 
 Sin tests automáticos, esto es lo que hay. Marca lo que compruebes.
 
-> ✅ **Reescrito el 2026-08-21** tras el rediseño de interfaz (fases 1-9). Lo que decía antes de
-> «Abrir filtro de animes», de los botones que cambian de texto o del GIF de búsqueda ya no existe.
-
 ### 7.0 Las cuatro dimensiones
 
-El recorrido completo es **7 vistas × 2 temas × 2 estados de barra**. No es tanto como parece: el
-tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
+El recorrido completo es **8 vistas × 2 temas × 2 estados de barra**. No es tanto como parece: el
+tema y el plegado no cambian de vista, así que se hacen dos pasadas de ocho.
 
 | Dimensión | Valores |
 |---|---|
-| Vistas | Nuevos lanzamientos · Favoritos · Viendo · Pendientes · Finalizados · Buscar · Ficha |
+| Vistas | Inicio · Nuevos lanzamientos · Favoritos · Viendo · Pendientes · Finalizados · Buscar · Ficha |
 | Tema | `Light` · `Dark` · y **`System`**, que es el valor de fábrica |
 | Barra | desplegada (224 px) · plegada (84 px) |
 | Biblioteca | con datos · **vacía** (los estados vacíos solo se ven así) |
 
 ### 7.1 Arranque
-- [ ] 🆕 Se abre en **«Inicio»**, en ~1 s, con lo guardado y sin esperar a la red.
-- [ ] 🆕 Con la red en marcha, **nada cambia de sitio**: solo textos y sellos.
-- [ ] 🆕 Un clic en una tarjeta retoma: el episodio que toca, o el manga por su página.
-- [ ] 🆕 Sin ningún manga guardado: ni `DB_Mangas.db` ni una petición a esos sitios, y una invitación en su lugar.
+- [ ] Se abre en **«Inicio»**, en ~1 s, con lo guardado y sin esperar a la red.
+- [ ] Con la red en marcha, **nada cambia de sitio**: solo textos y sellos.
+- [ ] Un clic en una tarjeta retoma: el episodio que toca, o el manga por su página.
+- [ ] Sin ningún manga guardado: una invitación en su lugar, y nada a esos sitios hasta 5 s después.
 - [ ] **El fondo es uno solo** mientras se abre ([regla R7](10-invariantes-y-trampas.md)). A ojo se falla: muestrear píxeles;
       `#14161A` en oscuro y `#F4F5F7` en claro.
 - [ ] 🔴 **Sin conexión**: «Inicio» sale entero, dice que no la hay y deja reintentar.
@@ -1103,34 +1086,36 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
 - [ ] «Inicio» y los seis destinos de siempre, en este orden: Inicio · Nuevos lanzamientos · Favoritos · Viendo · Pendientes ·
       Finalizados · Buscar. **Ninguno lleva la palabra «Anime»**.
 - [ ] El activo tiene fondo `CARD` y la barrita de 2 px en `ACCENT` a la izquierda.
-- [ ] 🔴 **Los seis se ven**. Si salen en blanco, es la [trampa 16](10-invariantes-y-trampas.md).
+- [ ] 🔴 **Los siete se ven**. Si salen en blanco, es la [trampa 16](10-invariantes-y-trampas.md).
 - [ ] Los contadores cuadran con lo que hay en cada pestaña.
-- [ ] 🆕 Marcar un estado desde la ficha **mueve el contador en el acto**
+- [ ] Marcar un estado desde la ficha **mueve el contador en el acto**
       ([trampa 18](10-invariantes-y-trampas.md)).
 - [ ] Plegar (««»): la barra baja a 84 px, quedan los iconos a 48 × 48 y el contador pasa a globo
-      arriba a la derecha. El pie pierde las etiquetas y el desplegable de apariencia.
+      arriba a la derecha. El pie pierde las etiquetas; el pin, «Ajustes» y el sol o la luna quedan en columna.
+- [ ] El sol o la luna cambia el tema con un fundido, sin que la ventana parpadee, y se recuerda al volver a abrir.
+- [ ] «Ajustes»: elegir otro tema cambia también el fondo difuminado; Escape, la ✕ y pulsar fuera la cierran.
 - [ ] Desplegar la devuelve exactamente a como estaba.
 - [ ] El **pin** sale azul si el proveedor que usas es tu predeterminado, gris si te has desviado.
 
 ### 7.3 Nuevos lanzamientos
 - [ ] Rejilla de **6 columnas** a 1440, pósters de 176 × 264 con esquinas redondeadas.
 - [ ] Paginador de **12** al pie: «Mostrando 1-12 de 20».
-- [ ] 🆕 **Maximizada son 8 columnas y «Mostrando 1-16 de 20»**, con las dos filas llenas y sin
+- [ ] **Maximizada son 8 columnas y «Mostrando 1-16 de 20»**, con las dos filas llenas y sin
       franja de fondo a la derecha. Al restaurar, vuelve a 6 y a 12.
 - [ ] Banda «Retomar donde lo dejaste» arriba con hasta **3** tarjetas, cada una con «Siguiente:
       episodio N de M» y su barra de progreso.
-- [ ] 🆕 **La banda no se pinta si no hay nada que retomar**: ni etiqueta ni hueco.
+- [ ] **La banda no se pinta si no hay nada que retomar**: ni etiqueta ni hueco.
 - [ ] Clic en una tarjeta de «Retomar» abre la ficha **del anime guardado**, no la de un homónimo.
 - [ ] Clic en la rejilla → cursor «watch» → ficha.
-- [ ] 🆕 **Un anime en emisión con capítulo nuevo se corrige solo**: con la fila desactualizada, al
+- [ ] **Un anime en emisión con capítulo nuevo se corrige solo**: con la fila desactualizada, al
       entrar en la vista la tarjeta pasa de «Lo has visto entero» a «Siguiente: episodio N de N» en
       un segundo o dos, **sin recargar la portada ni abrir la ficha**, y por consola sale
       «*X* pasa de N a M episodios» ([regla R9](10-invariantes-y-trampas.md)).
-- [ ] 🆕 **Sin conexión, la banda no se rompe ni se vacía**: las tarjetas siguen con el dato guardado
+- [ ] **Sin conexión, la banda no se rompe ni se vacía**: las tarjetas siguen con el dato guardado
       y no se escribe nada en la BD.
-- [ ] 🆕 **Salir de la vista mientras se piden los datos no revienta nada**: entrar y cambiar de
+- [ ] **Salir de la vista mientras se piden los datos no revienta nada**: entrar y cambiar de
       sección enseguida no debe dar `invalid command name …!ctkcanvas` por consola.
-- [ ] 🆕 *(2026-10-27)* **«Viendo» y «Pendientes» también se corrigen solos, y en el sitio**: con
+- [ ] *(2026-10-27)* **«Viendo» y «Pendientes» también se corrigen solos, y en el sitio**: con
       filas rebajadas en una **copia** de la BD, la barra, «N de M episodios», el subtítulo y la
       duración de «Pendientes» cambian sin reconstruir la lista; una fila sin episodios gana su barra
       y una vista entera gana su píldora «Episodio N →». «Pendientes» **no** se reordena hasta la
@@ -1143,7 +1128,7 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
 ### 7.4 Favoritos
 - [ ] Rejilla de **5 columnas** a 1440, pósters de 216 × 324 — los más grandes de la aplicación.
 - [ ] Paginador de **10**.
-- [ ] 🆕 **Maximizada son 7 columnas y paginador de 14**, con las estrellas y el proveedor alineados
+- [ ] **Maximizada son 7 columnas y paginador de 14**, con las estrellas y el proveedor alineados
       bajo cada título.
 - [ ] Cinco estrellas bajo cada título, con **medios puntos**, y la cifra a su derecha.
 - [ ] Pulsar la mitad izquierda de la tercera estrella pone 2,5; la derecha, 3,0.
@@ -1153,7 +1138,7 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
 - [ ] El desplegable ofrece «Mi calificación» y «Título (A-Z)», y **la elección sobrevive al
       reinicio** (`favourites_order`).
 - [ ] Ordenando por calificación, **lo no calificado va al final**, nunca primero.
-- [ ] 🆕 El sello sobre el póster dice qué **más** es el anime (Viendo / Pendiente / Finalizado), y
+- [ ] El sello sobre el póster dice qué **más** es el anime (Viendo / Pendiente / Finalizado), y
       **nunca «Favorito»**: sería el dato repetido que prohíbe el diseño.
 - [ ] 🔴 **El sello se lee sobre una carátula blanca** (prueba con *Dragon Ball Daima*), en los dos
       temas. Fondo oscuro opaco, texto blanco, color del estado solo en el glifo.
@@ -1162,17 +1147,17 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
 - [ ] Cascada de una fila por anime, póster de 70 × 100, fila de 132 px.
 - [ ] **Sin paginador**: caben de una vez.
 - [ ] Panel de 290 px a la derecha con «Lo último que veías» y su botón.
-- [ ] 🆕 El panel recorre los **tres** identificadores guardados: si el más reciente ya no está en
+- [ ] El panel recorre los **tres** identificadores guardados: si el más reciente ya no está en
       esta pestaña, enseña el siguiente.
 - [ ] Barra de progreso y «N / M vistos» en cada fila.
 - [ ] **Hover**: la fila se resalta con `CARD_HOVER` y aparece la píldora «Episodio N →».
 - [ ] 🔴 **La píldora no se apaga al ir a pulsarla**, y la fila **no cambia de ancho**
       ([trampa 20](10-invariantes-y-trampas.md)).
-- [ ] 🆕 **La píldora se colorea al pasar por encima** (`ACCENT_SOFT`), además de resaltarse la fila.
+- [ ] **La píldora se colorea al pasar por encima** (`ACCENT_SOFT`), además de resaltarse la fila.
       Hasta el 2026-09-01 no lo hacía: la fila le pisaba su hover ([regla R11](10-invariantes-y-trampas.md)).
-- [ ] 🆕 **Pulsar «Episodio N →» abre la ficha con ese episodio desplegado**, no arriba del todo, y
+- [ ] **Pulsar «Episodio N →» abre la ficha con ese episodio desplegado**, no arriba del todo, y
       con sus servidores a la vista.
-- [ ] 🆕 **«Seguir por el N» del panel hace lo mismo**; pulsar el **póster o el título** del panel
+- [ ] **«Seguir por el N» del panel hace lo mismo**; pulsar el **póster o el título** del panel
       abre la ficha a secas.
 - [ ] 🔴 Con un anime largo (One Piece, episodio 1164), la ficha enseña **ese episodio solo**, con los
       botones de anterior y siguiente y el número puesto en «Ir al episodio…»: cae fuera de los 25.
@@ -1189,15 +1174,15 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
       contadores de la barra**. Hasta el 2026-09-01 **no movía nada**: su `command` no llegaba a
       ejecutarse ([regla R11](10-invariantes-y-trampas.md)). Compruébalo volviendo a «Pendientes»:
       el anime ya no tiene que estar.
-- [ ] 🆕 Y abre la ficha **por el primer episodio**, desplegado y con sus servidores; la lista sale
+- [ ] Y abre la ficha **por el primer episodio**, desplegado y con sus servidores; la lista sale
       **de menor a mayor** y el botón de orden dice «Menor a mayor ↑».
-- [ ] 🆕 Con el episodio 1 a la vista, la ficha **no se desplaza**: el póster y la sinopsis siguen
+- [ ] Con el episodio 1 a la vista, la ficha **no se desplaza**: el póster y la sinopsis siguen
       arriba. Solo se desplaza cuando el episodio no cabría en pantalla.
 
 ### 7.7 Finalizados
 - [ ] Rejilla de **6** y paginador de **12** a 1440; **8 y 16** maximizada.
 - [ ] Sello «✓ N / M» sobre cada póster, arriba a la izquierda.
-- [ ] 🆕 Un finalizado **sin lista de episodios** dice «Finalizado», **no «0 / 0»**.
+- [ ] Un finalizado **sin lista de episodios** dice «Finalizado», **no «0 / 0»**.
 - [ ] Los números son los **reales y sin corregir**: un «3 / 12» significa que lo marcaste a mano.
 
 ### 7.8 Buscar
@@ -1206,13 +1191,13 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
 - [ ] Las fichas dicen **«Acción» y «Ciencia ficción», con tildes** (salen de `.name`, no de `.value`).
 - [ ] Tocar una ficha busca **en el acto**, sin botón de aplicar; la seleccionada pasa **primera**,
       con `ACCENT_SOFT`, borde `ACCENT` y una ✕.
-- [ ] 🆕 **La ficha seleccionada no se mete encima de la de al lado**: la ✕ se ve entera y el hueco
+- [ ] **La ficha seleccionada no se mete encima de la de al lado**: la ✕ se ve entera y el hueco
       hasta la siguiente es el mismo que entre dos fichas sin seleccionar. Probar con **varias**
       activas a la vez y con la fila desplegada («Más géneros»), que es cuando envuelve en varias
       líneas ([regla R10](10-invariantes-y-trampas.md)).
-- [ ] 🆕 **Plegar la barra lateral re-envuelve las fichas** sin solaparlas ni desbordar por la
+- [ ] **Plegar la barra lateral re-envuelve las fichas** sin solaparlas ni desbordar por la
       derecha, y sin meterse debajo del desplegable de orden.
-- [ ] 🆕 En AnimeAV1, «Orden: calificación» y «alfabético» son de todo el catálogo: la página 2 sigue donde acabó la 1.
+- [ ] En AnimeAV1, «Orden: calificación» y «alfabético» son de todo el catálogo: la página 2 sigue donde acabó la 1.
 - [ ] 🔴 **Texto y géneros no se combinan: manda el último gesto.** Buscar por texto apaga las fichas;
       tocar una ficha vacía el texto.
 - [ ] Mientras busca, la línea de estado dice «Buscando animes…» y la rejilla se vacía. **No hay GIF.**
@@ -1229,31 +1214,31 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
 ### 7.9 Ficha del anime
 - [ ] Póster de 248 × 372 redondeado, título a 30, sinopsis y fichas de género **con su contorno**.
 - [ ] Sinopsis de AnimeAV1 **con tildes correctas** («título», no «tÃ­tulo»).
-- [ ] 🆕 **Los estados van sobre la carátula** (0.6.0): el corazón se enciende y se apaga; el pie dice la sección, o
+- [ ] **Los estados van sobre la carátula** (0.6.0): el corazón se enciende y se apaga; el pie dice la sección, o
       «Marcar como…», y abre la lista hacia arriba. Pulsar fuera o Esc la cierran sin cambiar nada.
 - [ ] Elegir «Viendo» quita «Finalizado» y «Pendiente», y los contadores de la barra cambian.
 - [ ] Con el teclado: Tab llega al pie, las flechas recorren la lista y Entrar elige.
-- [ ] 🆕 **La información rodea la carátula**: con sinopsis larga, sigue por debajo a todo el ancho; con una corta, géneros
+- [ ] **La información rodea la carátula**: con sinopsis larga, sigue por debajo a todo el ancho; con una corta, géneros
       y barra de vistos acaban a la altura del pie. Al cambiar el ancho de la ventana, nada se monta.
-- [ ] 🆕 El panel **«El manga»** está a la derecha (debajo, en una ventana estrecha) y **no pide nada** hasta pulsarlo.
-- [ ] 🆕 Las filas de episodio dicen **«Episodio N»**, sin repetir el título del anime.
+- [ ] El panel **«El manga»** está a la derecha (debajo, en una ventana estrecha) y **no pide nada** hasta pulsarlo.
+- [ ] Las filas de episodio dicen **«Episodio N»**, sin repetir el título del anime.
 - [ ] Aparecen **25** como máximo, y **la lista lo dice** cuando hay más.
-- [ ] 🆕 El botón de orden dice **el orden que llega del proveedor**, no siempre «Mayor a menor».
+- [ ] El botón de orden dice **el orden que llega del proveedor**, no siempre «Mayor a menor».
 - [ ] Marcar el episodio 10 marca del 1 al 10; desmarcar el 5 desmarca **solo** el 5.
 - [ ] Clic en un episodio despliega los servidores debajo **sin empujar la lista**; volver a pulsar
-      los repliega. 🆕 Mientras carga, la fila y el hueco dicen «Buscando servidores…» y **la ventana
+      los repliega. Mientras carga, la fila y el hueco dicen «Buscando servidores…» y **la ventana
       se puede desplazar** (desde el 2026-09-24 la petición va en un hilo,
       [07 C5](07-concurrencia-e-hilos.md)). Plegar mientras carga no pinta nada al llegar la respuesta.
-- [ ] 🆕 🔴 **Bajar el ratón despacio por toda la lista de episodios**: en cada momento hay **una
+- [ ] 🔴 **Bajar el ratón despacio por toda la lista de episodios**: en cada momento hay **una
       sola** fila resaltada, y al sacar el ratón no queda ninguna. Si se quedan encendidas las que has
       recorrido, es la [regla R8](10-invariantes-y-trampas.md); recórrela de píxel en píxel
       ([§6b](#6b-recorrer-el-hover-con-el-puntero-2026-09-01)). El separador de 1 px que la provocaba
       se quitó en la 0.5.0, pero cualquier hijo nuevo de la fila sin atar la reabre.
-- [ ] 🆕 Al **plegar** los servidores con el ratón encima, la fila se queda en color de hover, no
+- [ ] Al **plegar** los servidores con el ratón encima, la fila se queda en color de hover, no
       apagada bajo el cursor.
-- [ ] 🆕 Los servidores que **no** se pueden ver dentro llevan **↗**; elegir uno de ellos abre el
+- [ ] Los servidores que **no** se pueden ver dentro llevan **↗**; elegir uno de ellos abre el
       navegador. Elegir uno sin ↗ abre el reproductor encima de la ficha (§7.13).
-- [ ] 🆕 Dos servidores con el mismo nombre salen como «Desu» y «Desu 2», y cada uno abre su URL
+- [ ] Dos servidores con el mismo nombre salen como «Desu» y «Desu 2», y cada uno abre su URL
       ([regla R14](10-invariantes-y-trampas.md)).
 - [ ] Con la red caída, el clic muestra un **diálogo de error** y no deja la app muda.
 - [ ] **Identidad partida**: con JKAnime seleccionado, abrir un anime guardado desde AnimeAV1 debe
@@ -1262,10 +1247,10 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
 - [ ] 🔴 **Salir de la ficha y entrar en otra vista**: la vista siguiente ocupa el ancho completo. Si
       sale apretada a la izquierda, es la [trampa 19](10-invariantes-y-trampas.md).
 
-**🆕 Pestañas, temporadas y «Te puede interesar»** (0.5.0, 2026-10-28):
+**Pestañas, temporadas y «Te puede interesar»** (0.5.0, 2026-10-28):
 
-- [ ] 🔴 **Abrir la ficha hace las mismas peticiones que antes**: 1 GET en AnimeAV1, GET + POST en
-      JKAnime, y **ninguna** más. Se comprueba contando peticiones (§6l); a ojo no se ve.
+- [ ] 🔴 **Abrir la ficha hace las mismas peticiones que antes**: 1 GET en AnimeAV1, de una a
+      tres en JKAnime ([05 §3b](05-proveedores-y-scraping.md)), y **ninguna** más; 0 si el refresco acaba de traerla. Se comprueba contando peticiones (§6l); a ojo no se ve.
 - [ ] La ficha abre en **«Episodios»**, con la barra de pestañas encima de la lista (contador, orden y
       «Ir al episodio…» a la derecha). Con solo «Episodios» (sin relacionados, o AnimeFLV), la barra
       sigue estando.
@@ -1280,7 +1265,7 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
 - [ ] 🔴 Abrir un relacionado **guardado** abre **su fila** (sus estados encendidos); marcar y
       desmarcar un estado no cambia el **recuento de filas** de la copia (trampa 13).
 - [ ] Abrir uno **no guardado**: 1 GET `strict=True` al proveedor de la ficha y ninguna fila nueva.
-- [ ] «← Volver a …» vuelve a la ficha anterior **sin red** y en «Episodios»; dos niveles se deshacen
+- [ ] «← Volver a …» vuelve a la ficha anterior **sin red** y por la pestaña en la que estaba; dos niveles se deshacen
       en orden. Cambiar de vista por la barra borra la cadena.
 - [ ] «Te puede interesar» aparece si algún género traduce. Empieza por lo que caracteriza al anime; pulsar otra ficha se ve en el
       acto y no mueve las demás. AnimeAV1 sustituye; JKAnime suma un género y una demografía. Abrirla = **1** búsqueda (3 como mucho);
@@ -1292,11 +1277,12 @@ tema y el plegado no cambian de vista, así que se hacen dos pasadas de siete.
       <secuela>», que abre la secuela por el episodio 1 con «← Volver a …».
 - [ ] Cambiar de ficha **mientras** se recorre la franquicia: sin `Traceback` ni `invalid command name`.
 
-### 7.10 Estados vacíos 🆕
+### 7.10 Estados vacíos
 
-Solo se ven con la biblioteca vacía o sin red. La receta para provocarlos sin tocar tus datos está en
-[§3](#3-probar-la-persistencia--sobre-una-copia): repuntar las dos persistencias a ficheros nuevos
-del scratchpad **antes** de construir `MainWindow`.
+Solo se ven con la biblioteca vacía o sin red. Para provocarlos sin tocar tus datos, la copia de
+[§6j](#6j-medir-fugas-de-memoria-widgets-e-imágenes-2026-10-21), con **todas** las rutas `resources*` desviadas, y borrar en
+ella los tres `.db` **antes** de construir `MainWindow`. 🔴 No basta con desviar la persistencia del anime y la de las
+preferencias: `has_mangas()` busca `DB_Mangas.db` por su cuenta y el arranque abriría la biblioteca real de manga.
 
 - [ ] Las **6** vistas tienen icono, frase y un botón que lleva a alguna parte.
 - [ ] 🔴 **La portada no dice «no tienes nada»**: dice «No se han podido cargar los estrenos» y
@@ -1308,36 +1294,37 @@ del scratchpad **antes** de construir `MainWindow`.
 ### 7.11 Tema y plegado
 - [ ] `Light`, `Dark` y `System` cambian el aspecto **sin reiniciar** y sin dejar textos negros sobre
       negro.
-- [ ] 🆕 El texto de la barra lateral nace correcto en los dos temas: los colores son tuplas
+- [ ] El texto de la barra lateral nace correcto en los dos temas: los colores son tuplas
       `(claro, oscuro)` y los resuelve CustomTkinter. *(La deuda que había aquí murió con la fase 1.)*
 - [ ] Texto sobre `ACCENT` legible en los dos temas (`ACCENT_INK`: blanco en claro, casi negro en
       oscuro).
-- [ ] Con la barra **plegada**, las 7 vistas se ensanchan a 1 356 px y **nada se sale ni se recorta**.
-- [ ] 🆕 La sinopsis de la ficha **sí** se ensancha al plegar y al maximizar: usa todo el ancho de su
+- [ ] Con la barra **plegada**, las 8 vistas se ensanchan a 1 356 px y **nada se sale ni se recorta**.
+- [ ] La sinopsis de la ficha **sí** se ensancha al plegar y al maximizar: usa todo el ancho de su
       columna. *(Tenía tope de 74 caracteres hasta el 2026-09-02; se quitó porque dejaba una franja
       vacía a la derecha.)*
-- [ ] 🆕 La sinopsis **envuelve al ancho de la ventana** y no conserva los renglones del proveedor,
+- [ ] La sinopsis **envuelve al ancho de la ventana** y no conserva los renglones del proveedor,
       pero **sí conserva sus párrafos**: «One Piece Film: Red» se lee en tres bloques separados por
       una línea en blanco ([regla R13](10-invariantes-y-trampas.md)).
 
 ### 7.12 Regresión global
 
-- [ ] 🆕 *(0.5.0)* **Volver a una vista ya visitada es inmediato** (37-136 ms frente a 226-466) y
+- [ ] *(0.5.0)* **Volver a una vista ya visitada es inmediato** (37-136 ms frente a 226-466) y
       enseña lo mismo que dejaste: el texto del buscador local y su filtro, y la página del paginador.
       El desplazamiento vuelve arriba.
-- [ ] 🆕 🔴 **Ninguna vista enseña datos viejos**: cambiar un estado desde la ficha, «Empezar» en
+- [ ] 🔴 **Ninguna vista enseña datos viejos**: cambiar un estado desde la ficha, «Empezar» en
       Pendientes, terminar un episodio o «Actualizar a X», y volver a cada vista afectada. Si alguna
       sigue igual, la firma no recoge ese dato ([03 §18](03-flujos-de-ejecucion.md)).
-- [ ] 🆕 Calificar en Favoritos y volver: el orden por calificación **se actualiza**
+- [ ] Calificar en Favoritos y volver: el orden por calificación **se actualiza**
       ([trampa 37](10-invariantes-y-trampas.md)).
-- [ ] 🆕 Maximizar con una vista de rejilla **oculta**: al volver, sus columnas son las que caben.
+- [ ] Maximizar con una vista de rejilla **oculta**: al volver, sus columnas son las que caben.
 - [ ] `SELECT COUNT(*) FROM ANIMES` antes y después de toda la sesión → el mismo número, salvo lo que
       hayas añadido a propósito.
 - [ ] `SELECT COUNT(*) FROM ANIMES WHERE provider_id IS NULL` → cuenta que **solo baja**, nunca sube.
-- [ ] 🆕 `sha256` de `DB_Animes.db` idéntico si la sesión era de solo mirar.
+- [ ] `sha256` de `DB_Animes.db` idéntico si la sesión era de solo mirar **y no ha salido ningún capítulo**: el refresco escribe
+      `episodes`, y lo dice por consola («*X* pasa de N a M episodios»).
 - [ ] `git grep -nE "#[0-9A-Fa-f]{6}" -- src/` devuelve **solo** `src/gui/theme.py`.
 
-### 7.13 Reproductor 🆕 *(2026-10-20)*
+### 7.13 Reproductor *(2026-10-20)*
 
 Contra el diseño aprobado. **Siempre sobre copia de la BD**
 si el anime está guardado: terminar un episodio escribe ([§6i](#6i-verificar-el-reproductor-en-la-aplicación-2026-10-20)).
@@ -1388,10 +1375,9 @@ si el anime está guardado: terminar un episodio escribe ([§6i](#6i-verificar-e
       procesos ni hilos de mpv.
 - [ ] La consola no tiene ni un `Traceback` ni un `invalid command name`.
 
+### 7.14 Manga *(2026-12-24, versión 0.6.0)*
 
-### 7.14 Manga 🆕 *(2026-12-24, versión 0.6.0)*
-
-- [ ] 🔴 **Sin entrar en el modo manga, nada cambia**: ni una petición a sitios de manga, ni `DB_Mangas.db`.
+- [ ] Sin entrar en el modo manga, nada cambia a la vista. Al entrar por primera vez, medio minuto después de arrancar, la portada ya está.
 - [ ] El otro medio, debajo del título de la barra, cambia de modo. Se vuelve a la portada de cada uno, y se arranca en
       el último. La primera vez de todas, la portada tarda unos 20 s ([14 §1.4](14-manga.md)).
 - [ ] La portada: arriba, por dónde ibas; abajo, lo nuevo por días. «Seguir leyendo» abre **en la página**.
@@ -1419,12 +1405,11 @@ git status    # debe mostrar SOLO lo que tenías antes de empezar
 ```
 
 - Ningún script de prueba dentro del repo.
-- `resources/DB/DB_Animes.db` con el `LastWriteTime` original.
+- `resources/DB/DB_Animes.db` y `DB_Mangas.db` con el `sha256` de antes, si no has lanzado la app sobre ellas.
 - ⚠️ Si has ejecutado la app, `resources/images/recent_animes/` **habrá cambiado** (se re-cachean
   pósters). Está en `.gitignore`, así que no ensucia `git status`.
-- ⚠️ Si has ejecutado la app, `resources/DB/DB_user.db` **existirá** (se crea en el primer arranque).
-  Es desechable y está en `.gitignore`. Para volver al estado prístino basta con borrar sus filas:
-  `DELETE FROM USER_SETTINGS`.
+- 🔴 `resources/DB/DB_user.db` son las preferencias **del usuario**: ni se borra ni se vacía al limpiar. Con ella se van el
+  proveedor fijado, los órdenes, «Retomar» y qué episodios son nuevos. Para probar sin preferencias, sobre una copia.
 - ⚠️ Si has lanzado la app desde un script en segundo plano, **comprueba que no queda ningún proceso
   vivo**: `Get-Process python`. La app no termina sola y una instancia huérfana sigue sirviendo la
   ventana y bloqueando la BD.

@@ -91,6 +91,8 @@ class LibraryItem:
     progress: Progress
     #: Por dónde retomarla. None si no se ha empezado, no queda nada o el medio no lo dice.
     place: Optional[ReadingPlace] = None
+    #: Si su carátula lleva la señal «+18».
+    is_adult: bool = False
 
 
 @dataclass(frozen=True)

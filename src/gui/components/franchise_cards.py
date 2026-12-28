@@ -29,10 +29,12 @@ import customtkinter as ctk
 from PIL import Image, ImageDraw
 
 from dataPersistence.library_status import LibraryStatus
+from gui.components.adult_sign import marked_cover
+from gui.components.cover_motion import fade_label, image_for
 from gui.components.painted_frame import PaintedFrame
 from gui.components.status_pill import StatusPill
 from gui.theme import ANIME_ACCENT, Accent, ColorToken, Metrics, Theme
-from utils.utils import round_image
+from utils.utils import round_corners, round_image
 
 #: Alto de la ficha de formato y relleno lateral de su texto.
 CHIP_H = 18
@@ -240,10 +242,19 @@ def _poster_slot(parent, size: Tuple[int, int], radius: int) -> ctk.CTkLabel:
                         font=Theme.font(*Theme.T_UI), fg_color=Theme.LINE_SOFT)
 
 
-def _show_poster(slot: ctk.CTkLabel, image: Image.Image, size: Tuple[int, int], radius: int) -> None:
-    """Pone el póster en su hueco. Un CTkImage nuevo por widget, nunca compartido."""
-    if slot.winfo_exists():
-        slot.configure(image=round_image(image, size, radius), fg_color=Theme.TRANSPARENT)
+def _gap(size: Tuple[int, int], radius: int) -> ctk.CTkImage:
+    """:return: El hueco gris de un póster, como imagen."""
+    return ctk.CTkImage(*(round_corners(Image.new("RGB", size, tone), size, radius) for tone in Theme.LINE_SOFT), size=size)
+
+
+def _show_poster(slot: ctk.CTkLabel, image: Image.Image, size: Tuple[int, int], radius: int, is_adult: bool = False) -> None:
+    """Pone el póster en su hueco, con un fundido si ya se está viendo. Un CTkImage nuevo por widget, nunca compartido."""
+    if not slot.winfo_exists():
+        return
+    slot.configure(fg_color=Theme.TRANSPARENT)
+    scaling, tone = ctk.ScalingTracker.get_widget_scaling(slot), 0 if ctk.get_appearance_mode() == "Light" else 1
+    before = image_for(marked_cover(_gap(size, radius), is_adult, scaling), tone, size)
+    fade_label(slot, before, marked_cover(round_image(image, size, radius), is_adult, scaling))
 
 
 def _status_pill(parent, status: Optional[LibraryStatus], text: Optional[str] = None) -> Optional[StatusPill]:
@@ -551,7 +562,7 @@ class RelatedCard(ClickableCard):
                  year: Optional[int] = None, format_text: Optional[str] = None, format_style: str = "solid",
                  source: Optional[str] = None,
                  status: Optional[LibraryStatus] = None, with_poster: bool = True,
-                 accent: Accent = ANIME_ACCENT, status_text: Optional[str] = None):
+                 accent: Accent = ANIME_ACCENT, status_text: Optional[str] = None, is_adult: bool = False):
         """
         :param kind: Tipo de relación tal como se lee («Otro», «Versión alternativa»).
         :param format_text: Formato, o None para no poner ficha.
@@ -561,14 +572,20 @@ class RelatedCard(ClickableCard):
         :param with_poster: False para la tarjeta de solo texto (el proveedor no da póster).
         :param accent: Acento del medio al que pertenece.
         :param status_text: Cómo se llama ese estado en su medio, si no es como en el anime.
+        :param is_adult: Si su póster lleva la señal «+18».
         """
         super().__init__(parent, on_click, fg_color=Theme.CARD, hover_color=Theme.CARD,
                          border_color=Theme.LINE_SOFT, hover_border_color=accent.base, corner_radius=9, height=1)
         self.__title = title
+        self.__is_adult = is_adult
         self.__slot: Optional[ctk.CTkLabel] = None
         self.grid_columnconfigure(1, weight=1)
         if with_poster:
             self.__slot = _poster_slot(self, RELATED_POSTER, 6)
+            if is_adult:
+                # También mientras llega, y si no llega.
+                self.__slot.configure(fg_color=Theme.TRANSPARENT, image=marked_cover(
+                    _gap(RELATED_POSTER, 6), True, ctk.ScalingTracker.get_widget_scaling(self)))
             self.__slot.grid(row=0, column=0, padx=(RELATED_PAD, 0), pady=RELATED_PAD)
 
         texts = ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=Theme.TRANSPARENT)
@@ -597,7 +614,7 @@ class RelatedCard(ClickableCard):
 
     def set_poster(self, image: Image.Image) -> None:
         if self.__slot is not None:
-            _show_poster(self.__slot, image, RELATED_POSTER, 6)
+            _show_poster(self.__slot, image, RELATED_POSTER, 6, self.__is_adult)
 
     def set_text_width(self, width: int) -> None:
         """Recorta el título a dos líneas del ancho dado."""

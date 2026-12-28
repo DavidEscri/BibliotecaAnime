@@ -100,6 +100,10 @@ class SearchButton(utilsButtons.SidebarButton):
         page = self.main_window.show_view(self, self.catalog.library_signature())
         if page is not None:
             self.__show_browser(page)
+        if self.catalog.is_outdated:
+            self.catalog.is_outdated = False
+            if self.catalog.last_search is not None:
+                self.__launch_search(self.catalog.last_search.request.page)
 
     def __show_browser(self, content: ctk.CTkFrame):
         self.__page = content
@@ -400,7 +404,8 @@ class SearchButton(utilsButtons.SidebarButton):
             badge=self.catalog.texts.statuses[item.status] if item.status is not None else None,
             badge_status=item.status,
             footer=item.footer,
-            data=item.doubt
+            data=item.doubt,
+            is_adult=item.is_adult
         )
 
     def __build_doubt(self, cell: ctk.CTkFrame, item: PosterItem) -> Optional[ctk.CTkFrame]:

@@ -274,7 +274,8 @@ class FavouritesButton(utilsButtons.SidebarButton):
             badge=self.library.texts.statuses[status] if status is not None else None,
             badge_status=status,
             footer=item.provider_name,
-            data=item
+            data=item,
+            is_adult=item.is_adult
         )
 
     def __build_rating(self, cell: ctk.CTkFrame, poster_item: PosterItem) -> ctk.CTkBaseClass:

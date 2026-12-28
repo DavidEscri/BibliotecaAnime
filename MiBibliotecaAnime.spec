@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-APP_VERSION = "0.8.2"
+APP_VERSION = "0.8.3"
 
 block_cipher = None
 
@@ -81,7 +81,9 @@ a = Analysis(
         'gui.sidebarButtons.recentAnimes.recentAnimes',
         'gui.sidebarButtons.searchAnimes.searchAnimes',
         'gui.sidebarButtons.watchingAnimes.watchingAnimes',
+        'gui.animation',
         'gui.theme',
+        'gui.components.adult_sign',
         'gui.components.anime_row',
         'gui.components.chapter_list',
         'gui.components.continue_panel',
@@ -93,6 +95,7 @@ a = Analysis(
         'gui.components.blurred_popup',
         'gui.components.canvas_board',
         'gui.components.chapter_end',
+        'gui.components.cover_motion',
         'gui.components.manga_reader',
         'gui.components.notice_card',
         'gui.components.reader_controls',
@@ -111,19 +114,23 @@ a = Analysis(
         'gui.components.resume_card',
         'gui.components.row_cascade',
         'gui.components.seen_bar',
+        'gui.components.settings_popup',
         'gui.components.sheet_flow',
         'gui.components.sheet_header',
         'gui.components.sheet_poster',
         'gui.components.sheet_text',
         'gui.components.side_panel',
         'gui.components.sidebar',
+        'gui.components.sidebar_foot',
         'gui.components.status_buttons',
         'gui.components.status_pill',
         'gui.components.start_boards',
         'gui.components.tab_bar',
         'gui.components.text_line',
+        'gui.components.toast',
         'gui.components.video_player',
         'gui.components.view_header',
+        'gui.components.window_cover',
         'gui.anime_source',
         'gui.anime_window',
         'gui.episode_news',

@@ -17,6 +17,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 import customtkinter as ctk
 
 from APIs.common.models import MediaType
+from gui.components.adult_sign import marked_cover
+from gui.components.cover_motion import fade_label, image_for
 from gui.components.media_icons import cover_placeholder, media_icon
 from gui.components.sheet_header import SheetHeader
 from gui.theme import ANIME_ACCENT, MANGA_ACCENT, Accent, Metrics, Theme
@@ -60,6 +62,8 @@ class Counterpart:
     cover_path: Optional[str] = None
     #: Lo que dice el botón: «Seguir leyendo», «Leer el manga».
     action: str = ""
+    #: Si su carátula lleva la señal «+18».
+    is_adult: bool = False
 
 
 @dataclass(frozen=True)
@@ -139,8 +143,8 @@ class CounterpartPanel(ctk.CTkFrame):
         self.__accent: Accent = MANGA_ACCENT if media is MediaType.MANGA else ANIME_ACCENT
         self.__actions = actions
         self.__state = PanelState(PanelStatus.UNASKED)
-        #: Etiqueta de cada carátula a la vista y su tamaño, por si llega después.
-        self.__covers: Dict[str, Tuple[ctk.CTkLabel, Tuple[int, int], int]] = {}
+        #: Etiqueta de cada carátula a la vista, su tamaño y si lleva la señal, por si llega después.
+        self.__covers: Dict[str, Tuple[ctk.CTkLabel, Tuple[int, int], int, bool]] = {}
         # De 2 px y medio fuera: un CTkFrame de 1 px no pinta nada.
         self.__rule = ctk.CTkFrame(header.side, width=2, height=2, corner_radius=0, fg_color=Theme.LINE)
         header.on_side_moved = self.__paint
@@ -163,8 +167,10 @@ class CounterpartPanel(ctk.CTkFrame):
         """Pone una carátula que ha llegado después que su obra."""
         if self.winfo_exists():
             if key in self.__covers:
-                label, size, radius = self.__covers[key]
-                label.configure(image=load_rounded_image(path, size, radius))
+                label, size, radius, is_adult = self.__covers[key]
+                tone = 0 if ctk.get_appearance_mode() == "Light" else 1
+                fade_label(label, image_for(label.cget("image"), tone, size),
+                           self.__marked(load_rounded_image(path, size, radius), is_adult))
             # También en el estado, se vea ahora o no: el panel se pinta entero otra vez al cambiar de sitio.
             self.__state = replace(self.__state, items=tuple(replace(item, cover_path=path) if item.key == key else item
                                                              for item in self.__state.items))
@@ -293,9 +299,13 @@ class CounterpartPanel(ctk.CTkFrame):
     def __cover(self, parent, item: Counterpart, size: Tuple[int, int], radius: int) -> ctk.CTkLabel:
         image = (load_rounded_image(item.cover_path, size, radius) if item.cover_path is not None
                  else cover_placeholder(size, radius, self.__words.icon))
-        label = ctk.CTkLabel(parent, text="", font=Theme.font(*Theme.T_UI), image=image)
-        self.__covers[item.key] = label, size, radius
+        label = ctk.CTkLabel(parent, text="", font=Theme.font(*Theme.T_UI), image=self.__marked(image, item.is_adult))
+        self.__covers[item.key] = label, size, radius, item.is_adult
         return label
+
+    def __marked(self, image: ctk.CTkImage, is_adult: bool) -> ctk.CTkImage:
+        """:return: Una carátula con la señal «+18», si le toca."""
+        return marked_cover(image, is_adult, ctk.ScalingTracker.get_widget_scaling(self))
 
     def __option(self, item: Counterpart) -> ctk.CTkFrame:
         """Una de las obras entre las que hay que elegir."""
